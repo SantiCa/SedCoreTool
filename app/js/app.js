@@ -1245,7 +1245,7 @@ const scheduleEngineRefresh = () => { clearTimeout(engineRefresh); engineRefresh
 const engineBridge = /** @type {any} */ (window).corantoolDesktop?.engine;
 const engineClient = engineBridge?.enabled === true ? createEngineClient(engineBridge) : null;
 const engineAnalysis = engineClient ? createEngineAnalysis({ client: engineClient, project: analysisProject, maskChanges, onNotice: (key) => toast(t(key), 6000), onChange: scheduleEngineRefresh }) : null;
-const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { applyCellEdits(c); applyComputedColumns(c, S.sheet.columns, fxText); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;
+const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // a fresh merge; its ages request hits the cache (card M8.5.8j)
 export const settleCoreAges = (cores = S.cores) => (engineAges ? engineAges.all(cores) : Promise.resolve()), retryCoreAges = (cores = S.cores) => (engineAges ? engineAges.restartAndRetry(cores) : Promise.resolve());
 export function analyzeSections(sections) {
   const maskless = (s) => s.frozen === 'engine' || s.frozen === 'store';   // no masks here: D2 of card M8.4.18; a missing stored version (M8.4.27)

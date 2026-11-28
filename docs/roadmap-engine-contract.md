@@ -1090,7 +1090,8 @@ computed columns until the output.
 1. With `interp` on, `applyComputedColumns` looks a referenced name up with `c.proxies[r]`, which also finds inherited names: a formula
    naming `constructor`, `toString`, `valueOf`, `hasOwnProperty`, `__proto__`… makes `fillLinear` throw a `TypeError` whose browser text
    is shown and kept in `col.error`; the method gives `noCol` (as `interp` off does today). The generator uses a null-prototype object.
-2. With the engine experiment on, `engineAges` publishes ages by calling `applyCellEdits` and `applyComputedColumns` again on a core
+2. *(Fixed by card M8.5.8j: the publication now merges the core again from its sources.)* With the engine experiment on, `engineAges`
+   published ages by calling `applyCellEdits` and `applyComputedColumns` again on a core
    whose `proxies` already hold the previous run's computed columns and edited cells: a name used before its formula, or after its
    formula failed, then finds the previous run's column instead of `noCol`, and each edit's original value (`o`) is overwritten by the
    edited one. This contract follows a fresh merge (`afterMerge`).

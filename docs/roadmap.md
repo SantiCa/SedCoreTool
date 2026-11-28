@@ -30,7 +30,8 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
   capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i**, **h2** and **i2** done (Z14 met after M8.5.8i2: columns 100,000 p95 ≤ 114 ms); next **M8.5.8j** (most capable, medium). V0.155 waits for more cards (maintainer, 27 Nov 2026).
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-j**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8k** (fast, medium); quirks of slice (a) → card
+  **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
   long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 and Z1-Z17 is approved.
@@ -1173,7 +1174,16 @@ after. The order is the order of this list; cards written later go before the ga
     the engine off reported (the matched formula reported, not gating); parity checked on every sample.
   - *Done when:* the result is recorded with its host (development gate; macOS and Linux not measured); a failed target records the
     measurement and the narrowest next correction, and that path's interface card waits for the maintainer.
-- [ ] **M8.5.8j - Computed columns and cell edits out of `app.js`.**
+- [x] **M8.5.8j - Computed columns and cell edits out of `app.js`** (done 28 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (28 Nov 2026; most capable / medium sub-agent; two commits; the fix reviewed line by line by the director):* (move) pure
+    module `app/js/computedcolumns.js` with `applyCellEdits(c)` verbatim and `applyComputedColumns(c, columns, errorText)` (the sheet
+    columns and `fxText` passed in); `app.js` imports them directly (a same-named wrapper would clash in the single-file build); `ORDER`,
+    `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL §1.4, §17.2-§17.3; `tests/app/computedcolumns.test.mjs` (9). `app.js` 4,602 →
+    4,573 lines, `APP_JS_CEILING` 4573. (fix) the `onPublish` of `createEngineAges` calls `refreshCoreData(c)`: a fresh merge, so a
+    formula no longer sees the previous run's column and an edit keeps its true original `o`; no loop (the ages request finds its settled
+    job by its inputs). 4 tests in `engine-ages.test.mjs`, 3 failing before the fix (tests 2-4 use a copy of the wiring; test 1 reads
+    `app.js`). Checks (Windows, after each part): `npm test` 759/759 then 763/763, typecheck, `build_standalone.py`, `desktop.mjs` engine
+    off and on (20 cores ready), `smoke.mjs`.
   - *Also (found in M8.5.8g, added 28 Nov 2026; a fix after the move, its own commit):* with the engine experiment on, `engineAges`'
     `onPublish` calls `applyCellEdits` and `applyComputedColumns` again on a core whose `proxies` already hold the previous run's computed
     columns and edited cells: a name used before its formula, or after its formula failed, finds the previous run's column instead of
@@ -1275,6 +1285,21 @@ after. The order is the order of this list; cards written later go before the ga
   - *Tests:* each function equals its method on the fixtures; argument errors (`ValueError`, `TypeError`) with their messages; the
     architecture test; every existing test unchanged. `pytest`, `ruff`.
   - *Done when:* development gate.
+- [ ] **M8.5.8p - Correct the JavaScript quirks ported in slice (a)** (asked by the maintainer on 28 Nov 2026; a design block first).
+  - *Goal:* the quirks that slice (a) recorded and ported exactly are corrected in both implementations (the JavaScript stays the default
+    until the engine is), each by a decision of the maintainer, with fixtures regenerated and the CHANGELOG "For users" entry.
+  - *Known quirks (contract §9.11, §9.12):* age-model text: an absent and an empty range cell are different rows (`5,10` / `5,10,` give
+    `dupDepth`); the first prefix match chooses a column (`age_min` before `age` becomes the age); a first line holding `Infinity` or
+    `1e400` is a header; a header without a depth name whose column 0 matches the age gives depth = age; `mínimo` is not a minimum; a lone
+    `\r` and U+2028 do not end a line; Bacon tables: an empty or blank cell reads 0, a decimal comma splits cells, `#` lines are not
+    skipped; formulas: in five places a string or bracketed name acts as an operator (`2 "^" 3` = 8); `mean`, `std` and `median` use
+    only their first argument; `movavg` with a negative n uses `slice` wrap-around; `round(-0.4)` gives −0; scalar results are not
+    filtered for finiteness (`if(exp(1000), 1, 2)` = 1); a text `n` or round digits are coerced.
+  - *Steps:* (1) a design block lists each quirk with options (keep, fix, error) and a recommendation, answered once by the maintainer;
+    (2) one card or step per group (age text, Bacon, formulas), each changing `core.js`/`sheet.js` and the Python methods together,
+    regenerating fixtures, and listing the changed results.
+  - *Model:* most capable, effort high for the design block; medium for the fixes.
+  - *Done when:* every listed quirk is decided and the decided fixes are delivered; development gate.
 - [ ] **M8.5.9 - Milestone gate of slice (a).** Before it come cards M8.5.8a-M8.5.8o (written by design card A2, 27 Nov 2026; decisions
   Z1-Z17). The record reader is not part of slice (a) (Z16).
   - *Goal:* the milestone gate on one commit, with the desktop end-to-end steps of every slice (a) path (`core.ages/1`, `core.depths/1`,

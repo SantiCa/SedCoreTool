@@ -19,6 +19,9 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
   malformed saved computed columns are dropped and a message says how many (card M8.5.8f). A formula whose cost is excessive (more than
   10⁸ cell operations, or more than 64 intermediate columns at once) shows «formula too costly» instead of slowing the program down or
   running out of memory (card M8.5.8h2).
+- **Experimental, off by default** (engine experiment): when a core's ages arrive from the engine, its computed columns and edited cells
+  are recalculated from freshly merged data, so a formula no longer sees a column from the previous calculation and an edited cell keeps
+  its true original value (card M8.5.8j).
 - **Fixed:** the single-file offline version (`SedCoreTool_V0.154.html`) stopped at start with a script error; it starts again.
 - **Experimental, off by default** (desktop program, engine experiment): a project with many cores no longer shows "engine busy"
   errors for the ages of some cores; the cores' requests now wait their turn (card M8.5.8a).

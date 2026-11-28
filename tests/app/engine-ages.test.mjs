@@ -287,3 +287,75 @@ test('M8.5.8a: superseded, failed, cleared and released jobs give their place ba
   assert.deepEqual(gate.stats(), { holders: 0, waiting: 0 });
   assert.equal(resolvers.size, 1, 'the released waiters never ran');
 });
+
+// Card M8.5.8j "Also" (contract §9.12, differences, item 2): engine ages are published from a fresh merge, so cell edits and computed
+// columns run once on the merged sources and never on a table that already holds the previous run's results.
+import fs from 'node:fs';
+import { applyCellEdits, applyComputedColumns } from '../../app/js/computedcolumns.js';
+
+/** The page's refresh (app.js::refreshCoreData) with the engine on: merge, edits, formulas, engine ages. */
+function pageWiring(client, columns) {
+  const published = [];
+  let engineAges = null;
+  const refresh = (c) => mergeCoreData(c, {
+    afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core, columns, (e) => e.key); },
+    resolveAges: (core, req) => { void engineAges.request(core, req); },
+    clearAges: (core) => engineAges.clear(core),
+  });
+  engineAges = createEngineAges({ client, onPublish: (c) => { published.push(c); refresh(c); } });
+  return { refresh, engineAges, published };
+}
+
+test('M8.5.8j: app.js publishes engine ages through refreshCoreData, not by applying edits and formulas again', () => {
+  const app = fs.readFileSync(new URL('../../app/js/app.js', import.meta.url), 'utf8');
+  const wiring = /createEngineAges\(\{[^\n]*?onPublish: \(c\) => \{([^}]*)\}/.exec(app);
+  assert.ok(wiring, 'the onPublish of createEngineAges is found in app.js');
+  assert.match(wiring[1], /\brefreshCoreData\(c\)/);
+  assert.doesNotMatch(wiring[1], /applyCellEdits|applyComputedColumns/);
+});
+
+test('M8.5.8j: after engine ages arrive, a name used before its formula still finds no column (no stale column)', async () => {
+  const { client, stats } = fakeClient(() => Promise.resolve({ tables: { ages: [{ name: 'age', unit: 'ka', values: [0, 50, 100, 150] }] }, summary: { rows: 4, outside: 0 } }));
+  const columns = [{ name: 'x', formula: 'y + 1' }, { name: 'y', formula: 'Ca * 10' }];
+  const { refresh, engineAges, published } = pageWiring(client, columns);
+  const core = makeCore({ depth: [0, 10], age: [0, 100] });
+  refresh(core);
+  assert.equal(columns[0].error, 'noCol');
+  await engineAges.all([core]);
+  assert.equal(published.length, 1);
+  assert.equal(core.ageAnalysis.state, 'ready');
+  assert.deepEqual(core.age, [0, 999, 100, 150]);
+  assert.equal(columns[0].error, 'noCol', 'x is still an error after the publish');
+  assert.equal(core.proxies.x, undefined, 'the previous run\'s y is not visible to x');
+  assert.deepEqual(core.proxies.y, [10, 20, 30, 40]);
+  assert.equal(stats().runCalls, 1, 'the refresh after the publish hits the cache: one engine run, no loop');
+});
+
+test('M8.5.8j: after engine ages arrive, an edit keeps the merged value before the edit as its original', async () => {
+  const { client, stats } = fakeClient(() => Promise.resolve({ tables: { ages: [{ name: 'age', unit: 'ka', values: [0, 50, 100, 150] }] }, summary: { rows: 4, outside: 0 } }));
+  const { refresh, engineAges, published } = pageWiring(client, [{ name: 'Ca2', formula: 'Ca * 2' }]);
+  const core = makeCore({ depth: [0, 10], age: [0, 100] });
+  core.edits = { Ca: { 5: { v: 20, at: '2026-11-28' } } };
+  refresh(core);
+  assert.equal(core.edits.Ca[5].o, 2);
+  await engineAges.all([core]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(published.length, 1, 'published once: the refresh inside the publish does not publish again');
+  assert.equal(core.edits.Ca[5].o, 2, 'the original is the merged value, not the edited one');
+  assert.deepEqual(core.proxies.Ca, [1, 20, 3, 4]);
+  assert.deepEqual(core.proxies.Ca2, [2, 40, 6, 8]);
+  assert.equal(stats().runCalls, 1);
+});
+
+test('M8.5.8j: an engine error is published once; the refresh inside the publish keeps the error and starts no new run', async () => {
+  const { client, stats } = fakeClient(() => Promise.reject(Object.assign(new Error('bad'), { code: 'INVALID_INPUT', field: 'age_model' })));
+  const { refresh, engineAges, published } = pageWiring(client, []);
+  const core = makeCore({ depth: [0, 10], age: [0, 100] });
+  refresh(core);
+  await engineAges.all([core]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(published.length, 1);
+  assert.equal(stats().runCalls, 1);
+  assert.deepEqual(core.ageAnalysis, { state: 'error', code: 'INVALID_INPUT', field: 'age_model' });
+  assert.deepEqual(core.age, [null, 999, null, null], 'imported ages only, no JavaScript fallback');
+});

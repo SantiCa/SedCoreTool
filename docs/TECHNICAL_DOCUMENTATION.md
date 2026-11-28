@@ -473,7 +473,7 @@ finite pairs. Age reversals remain flagged by the program rather than silently c
 
 Implementation: `depth.py::depth_to_age` (Python) and `core.js::parseAgeModel, interpAge, interpAgeRange,
 baconToAgeText` (program); engine method `core.ages/1` (`methods/core_ages.py`, [contract §9.8](roadmap-engine-contract.md)), which applies a
-validated model to a table of depths without extrapolation and matches the program's reference fixtures within 1e-9 age units. The interface does not request it yet.
+validated model to a table of depths without extrapolation and matches the program's reference fixtures within 1e-9 age units. With the engine experiment on, the interface requests it for each core (`engineages.js`, card M8.5.8).
 Engine methods `core.age_model/1` (`methods/core_age_model.py`) and `core.bacon/1` (`methods/core_bacon.py`, [contract §9.11](roadmap-engine-contract.md))
 read the age-model text and convert a Bacon table as `parseAgeModelDetailed` and `baconToAgeText` do, with the ECMAScript number, whitespace
 and `toPrecision(8)` rules of `kernels/jstext.py`; they reproduce the 65 reference fixtures of `tests/fixtures/age_model/` bit for bit. The
@@ -1428,6 +1428,8 @@ each interval layer at that row; it exports to CSV. Manual columns (`core.user`)
 editing values**, any value that is not in a computed column can be changed; the change is stored apart from the
 original in `core.edits[column][depth] = {v, o, at}` (new value, original value, date), applied to the combined data
 before computed columns (`computedcolumns.js::applyCellEdits`), marked in the table and listed in the CSV header (`# edited by hand: …`).
+With the engine experiment on, a core is merged again from its sources when its engine ages arrive, so edits and computed columns
+always run once on freshly merged data and `o` is the merged value before the edit.
 
 `datatab.js::tableModel(limit)` prepares numeric row values and interval labels only for the displayed prefix,
 initially 400 rows across the selected cores. **Show more** raises the limit by 1,000. The total count still

@@ -123,7 +123,7 @@ Never do any of these without an explicit request from the maintainer in the cur
   independent reference (hand-computed values, the literature or an established library) and approved by the maintainer. Until the
   engine becomes the default, the JavaScript path keeps its behaviour; before that switch, every accepted difference is listed for the
   maintainer and those users will see go into the changelog. Work already ported exactly (slice (a), up to card M8.5.8i2) stays as it is;
-  its JavaScript quirks are dropped when M8.6 retires the JavaScript. Before 1.0 (nothing is published as final yet) saved formats and
+  its JavaScript quirks are corrected later by their own card (M8.5.8p), in both implementations. Before 1.0 (nothing is published as final yet) saved formats and
   public interfaces may change when a design block decides it, provided older project files still open (their readers stay) and the
   compatibility identifiers of §3 item 4 are not renamed.
 - **Pure JavaScript modules** (listed in ARCHITECTURE §3.2) must not use the DOM, so Node can test them. A new
