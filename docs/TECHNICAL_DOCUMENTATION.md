@@ -165,6 +165,7 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `tiledit.js` | Editing the masks of tiled sections (card M8.4.16): the edit window (`EditWindow`: whole level-0 mask tiles as flat arrays, written back tile by tile; `windowRange`, `WINDOW_TILES`) and object statistics kept per tile and summed per object (`tileStats`, `TiledObjectStats` with its budget `STATS_BUDGET_BYTES`, card M8.4.37, `affectedTiles`, `tilesUnder`, `TiledStatsRunner`: published per object only when current, tiles prioritised for an operation, card M8.4.28) | Yes |
 | `coremerge.js` | Joining the tables of one core from several projects in the units of the first one, with disagreeing values counted (card Q3; moved out of `app.js`) | Yes |
 | `coredata.js` | Merging a core's image intervals, external records, imported data and manual columns onto the union of depths or ages (card M8.5.7; moved out of `app.js`) | Yes |
+| `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns and the error-text function passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`) | Yes |
 | `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
 | `engineages.js` | Per-core row-age state (`pending`, `ready`, `error`) and publication for `core.ages/1` when the engine experiment is on, preserving imported ages and superseding stale revisions without JavaScript fallback (card M8.5.8); with a gate from `corejobs.js` each core's table uploads and `core.ages/1` run wait for a place (card M8.5.8a) | Yes |
 | `tiledview.js` | The viewer of tiled sections (card M8.4.30 step 4): working image from the pyramid, tile cache and schedulers, mask overlay, the dialog of a long build or copy; context object from `app.js` | No (controller) |
@@ -1426,7 +1427,7 @@ The table shows the active core or all cores: depth, age, columns ordered by ori
 each interval layer at that row; it exports to CSV. Manual columns (`core.user`) are edited directly. With **Allow
 editing values**, any value that is not in a computed column can be changed; the change is stored apart from the
 original in `core.edits[column][depth] = {v, o, at}` (new value, original value, date), applied to the combined data
-before computed columns (`applyCellEdits`), marked in the table and listed in the CSV header (`# edited by hand: …`).
+before computed columns (`computedcolumns.js::applyCellEdits`), marked in the table and listed in the CSV header (`# edited by hand: …`).
 
 `datatab.js::tableModel(limit)` prepares numeric row values and interval labels only for the displayed prefix,
 initially 400 rows across the selected cores. **Show more** raises the limit by 1,000. The total count still
@@ -1501,7 +1502,7 @@ others are dropped and a message says how many; the stored error is never read, 
 extrapolating (`sheet.js::fillLinear`), because each record is measured at its own depths. Computed columns can apply
 to all cores or to one, are recalculated automatically and are available as variables in Multiproxy.
 
-Implementation: `sheet.js::parseFormula, evalColumn, formulaRefs, fillLinear` with `app.js::applyComputedColumns` (program);
+Implementation: `sheet.js::parseFormula, evalColumn, formulaRefs, fillLinear` with `computedcolumns.js::applyComputedColumns` (program);
 engine method `core.columns/1` (`methods/core_columns.py`, with the tokenizer, parser, evaluator and `fillLinear` in
 `kernels/formula.py`; [contract §9.12](roadmap-engine-contract.md)), which evaluates one core's formulas in order without `eval` or
 any lookup of Python objects by a name taken from a formula, returns each error's key and full argument in result columns, and

@@ -15,7 +15,7 @@ import { parseTable, decodeText, invertModel, toAxis, abbrevs, traceSymbolPath, 
 import { storageAvailable, listProjects, getProject, putProject, putMeta, deleteProject, getPref, setPref, putLite, listLite, getMeta, putImage, getImage, gcImages, forgetSections } from './storage.js';
 import { INTERP_DEFAULT } from './interp.js';
 
-import { evalColumn, formulaRefs, fillLinear, checkComputedCount, cleanSheetColumns } from './sheet.js';
+import { cleanSheetColumns } from './sheet.js';
 import { TaxonModel, evaluateModels, finalTestMetrics, independentExternalExamples, descriptorSig, vec, FEATURES } from './learn.js';
 import { splitPieces, mergeKeeper, sameTaxonGroups, swapHistoryPixels, trimEditHistory, upgradeProject, validSavedRegion, hasBrokenMaskRefs } from './edit.js';
 import { t, lang, setLang, applyI18n, fxText } from './i18n.js';
@@ -34,6 +34,7 @@ import { MaskTiles, overlayLayout, paintOverlay, reduceTile } from './tiledmasks
 import { nestedIndicator, singleFlight } from './singleflight.js';
 import { joinCoreTables } from './coremerge.js';
 import { mergeCoreData } from './coredata.js';
+import { applyCellEdits, applyComputedColumns } from './computedcolumns.js';
 import { createTiledProject } from './tiledproject.js';
 import { FORMAT_VERSION_WINDOW, opensReadOnly, projectFormatVersion, serTiledSection } from './tiledrecord.js';
 import { createTiledSplitController } from './tiledsplitui.js';
@@ -1244,7 +1245,7 @@ const scheduleEngineRefresh = () => { clearTimeout(engineRefresh); engineRefresh
 const engineBridge = /** @type {any} */ (window).corantoolDesktop?.engine;
 const engineClient = engineBridge?.enabled === true ? createEngineClient(engineBridge) : null;
 const engineAnalysis = engineClient ? createEngineAnalysis({ client: engineClient, project: analysisProject, maskChanges, onNotice: (key) => toast(t(key), 6000), onChange: scheduleEngineRefresh }) : null;
-const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { applyCellEdits(c); applyComputedColumns(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;
+const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { applyCellEdits(c); applyComputedColumns(c, S.sheet.columns, fxText); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;
 export const settleCoreAges = (cores = S.cores) => (engineAges ? engineAges.all(cores) : Promise.resolve()), retryCoreAges = (cores = S.cores) => (engineAges ? engineAges.restartAndRetry(cores) : Promise.resolve());
 export function analyzeSections(sections) {
   const maskless = (s) => s.frozen === 'engine' || s.frozen === 'store';   // no masks here: D2 of card M8.4.18; a missing stored version (M8.4.27)
@@ -2890,42 +2891,12 @@ function activateCore(id, silent = false) {
 
 /** Recompute the derived arrays of a core (all sources merged on the union of depths). */
 export function refreshCoreData(c) {
-  mergeCoreData(c, { classes: S.classes, bioLabel: t('geo.p.bio'), analyzeSection: analyze, afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core); }, resolveAges: engineAges ? (core, req) => { void engineAges.request(core, req); } : null, clearAges: engineAges ? (core) => engineAges.clear(core) : null });
+  mergeCoreData(c, { classes: S.classes, bioLabel: t('geo.p.bio'), analyzeSection: analyze, afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core, S.sheet.columns, fxText); }, resolveAges: engineAges ? (core, req) => { void engineAges.request(core, req); } : null, clearAges: engineAges ? (core) => engineAges.clear(core) : null });
 }
 export function refreshAllCores() { for (const c of S.cores) refreshCoreData(c); }
 
-/**
- * V0.35: cells edited by hand in the Data sheet. c.edits[column][axisValue] = { v: new value (null = deleted), o: original
- * value, at: ISO date }. They are applied over the merged data (so analyses and computed columns use them) and the
- * original is kept to show and restore it. Rows are matched by depth (or age for age-only cores).
- */
-function applyCellEdits(c) {
-  if (!c.edits) return;
-  const ax = c.depth || c.age || [], pos = new Map();
-  ax.forEach((x, k) => { const key = String(x); if (!pos.has(key)) pos.set(key, k); });
-  for (const [name, e] of Object.entries(c.edits)) {
-    const arr = c.proxies[name]; if (!arr) continue;
-    for (const [key, ed] of Object.entries(e)) { const k = pos.get(key); if (k == null) continue; ed.o = arr[k]; arr[k] = ed.v; }
-  }
-}
 export const cellEdit = (c, name, x) => c.edits?.[name]?.[String(x)] || null;
 export const editCount = (cores) => cores.reduce((n, c) => n + Object.values(c.edits || {}).reduce((m, e) => m + Object.keys(e).length, 0), 0);
-
-/** Computed columns of the Data tab (formulas over the core's columns), applied after merging. */
-function applyComputedColumns(c) {
-  const n = (c.depth || c.age || []).length; let applied = 0;
-  for (const col of S.sheet.columns) {
-    if (col.core && col.core !== 'all' && col.core !== c.id) continue;
-    try { checkComputedCount(++applied);   // decision Z10: at most 256 per core
-      const cols = { ...c.proxies, depth: c.depth || new Array(n).fill(null), age: c.age || new Array(n).fill(null) };
-      // V0.35: columns measured at different depths are interpolated to every row (linear, no extrapolation)
-      if (col.interp !== false) { const x = c.depth || c.age || []; for (const r of formulaRefs(col.formula)) if (c.proxies[r]) cols[r] = fillLinear(x, c.proxies[r]); }
-      const v = evalColumn(col.formula, cols, n);
-      c.proxies[col.name] = v; c.src[col.name] = 'calc';
-    } catch (e) { col.error = fxText(e); continue; }
-    col.error = null;
-  }
-}
 
 function projectMeta() {
   return { id: S.id, name: S.name, updated: Date.now(), sections: S.cores.reduce((n, c) => n + c.sections.length, 0), cores: S.cores.length,
