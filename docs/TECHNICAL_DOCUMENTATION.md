@@ -3069,7 +3069,9 @@ result buffer is released; the page receives a token for the packed result (none
 `desktop/engine.js` allows `method.run` with a client backstop of 10 min for `interactive` (as `section.analyze`) and 20 min for `batch`
 (nine jobs of at most 120 s ahead of it). `app/js/engineclient.js::run(method, {scope, target, revision, priority, inputs}, {signal})` sends
 `inputs.settings` (a plain object) itself as `utf8json`, whose SHA-256 is the settings hash; every other input is a token the caller
-holds. It downloads and checks the packed result, cuts it by its layout (empty columns allowed), decodes each table output with
+holds. It downloads and checks the packed result (two 1 MiB ranges in flight; uploads keep at most two chunks of the page in flight and
+send each commit behind its last chunk, contract §3; the three buffers of a table travel together), cuts it by its layout (empty columns
+allowed; table cells as typed-array views, read once without a boxed copy, card M8.5.8i2), decodes each table output with
 `tablesnapshot.js::readTableResult` (`null` where a value is missing; the inverse of `buildTableSnapshot`; a validity other than 0 or 1,
 a present value that is not finite or cells whose shape is not `[columns, rows]` are `INTERNAL`) and returns `{dimensions, columns,
 tables, summary, provenance, inputsKey}`; an abort cancels the job, and a cancelled (or superseded) job rejects with an `AbortError`.

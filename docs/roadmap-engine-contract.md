@@ -135,6 +135,11 @@ per direction. Both ends must continuously drain the opposite pipe, and schedule
 between pairs. A partial pair, unexpected binary frame, EOF or malformed frame invalidates the session; main
 cleans it up and reports failure without touching live data. Main applies the same bounded streaming policy
 at the renderer IPC boundary; reading a whole buffer to split it afterwards does not satisfy the contract.
+Within that bound a client may pipeline (card M8.5.8i2, `engineclient.js`): at most two `buffer.chunk` requests of the page unanswered at a
+time, whichever buffers they belong to, each buffer's chunks sent in order of offset; `buffer.commit` sent right behind its last chunk
+without waiting for the chunks' answers (requests are taken in the order sent, and the commit is refused if a chunk was); and at most two
+`buffer.read` ranges of one result in flight. Every check is unchanged: each chunk and range is validated, and the whole buffer's
+SHA-256 is verified at commit and after download.
 
 Reuse of inputs (card M8.4.2, client side): a client may keep the committed input buffers of a section between analyses and name them in later
 `section.analyze` requests, bounded by 16 sections and 256 MiB and valid only for the identity of the data they hold (masks) or the

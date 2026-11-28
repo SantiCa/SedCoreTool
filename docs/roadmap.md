@@ -30,8 +30,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
   capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i** and **M8.5.8h2** done; next **M8.5.8i2** (most capable, medium). M8.5.8i: `core.columns/1` 100,000 rows failed Z14
-  (176-185 ms vs 150); correction card M8.5.8i2 approved (after M8.5.8h2), M8.5.8n waits for it. V0.155 waits for more cards (maintainer, 27 Nov 2026).
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i**, **h2** and **i2** done (Z14 met after M8.5.8i2: columns 100,000 p95 ≤ 114 ms); next **M8.5.8j** (most capable, medium). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
   long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 and Z1-Z17 is approved.
@@ -1137,8 +1136,19 @@ after. The order is the order of this list; cards written later go before the ga
     ~60 ms outside it (settings upload, IPC, result download and decode); narrowest next correction: profile and shorten the download and
     decode of the packed result (card M8.5.8i2). Parity: 0 mismatches on every sample; the chain's engine ages differ from JavaScript in
     the last bit in 4,602 slots, within §9.8's 1e-9. JavaScript medians (not gating): columns 100,000 67-71 ms. Windows only.
-- [ ] **M8.5.8i2 - Faster round trip of `core.columns/1`** (approved by the maintainer on 28 Nov 2026; like M8.5.6b for `core.ages/1`; the
-  target is not relaxed and M8.5.8n waits until it is met).
+- [x] **M8.5.8i2 - Faster round trip of `core.columns/1`** (done 28 Nov 2026, development gate; **Z14 met**).
+  - *As built (28 Nov 2026; most capable / medium sub-agent, every changed line of `engineclient.js` reviewed by the director):*
+    `app/js/engineclient.js` only, no engine or format change: (1) `run` decodes table cells as typed-array views read once by
+    `readTableResult` (the boxed copy was 22-25 ms of 4.5 MB); (2) `download` keeps two 1 MiB ranges in flight; (3) uploads keep at most
+    two chunks of the client in flight (`CHUNKS_IN_FLIGHT`, `putDerived` included), each buffer's chunks in offset order, the commit sent
+    behind the last chunk (refused by the engine if a chunk was), `uploadTable` sends its three buffers together and releases all on
+    failure. Contract §3 and TECHNICAL describe it. Profile before: upload 37-42 ms (engine commit ~20 ms, the first open of a fresh file
+    on Windows), download 16-20, unpack 22-25, engine 62-93. `docs/validation/M8.5.8i2-columns-windows.json`: columns 100,000 p95 first
+    110.2 / unchanged 82.7 / one_changed 114.2 ms (150) **pass**; chain one_changed 183.0 (300) pass; 0 parity mismatches; run-to-run spread
+    on this host large (an earlier full run 134.7 / 140.2). `core.ages/1` re-run (`M8.5.8i2-ages-windows.json`): all 12 cases pass Y9,
+    gen_100000 first 85.2 ms (was 120.1). Tests: 4 in `tests/app/engine-run.test.mjs` (3 fail against the old client). Checks (Windows):
+    `npm test` 745/745, typecheck, pytest 1,534/9 skipped, ruff, `build_standalone.py`, `desktop.mjs` engine off and on. `app.js` 4,602 lines.
+    Possible later gains recorded, not done: cache `fill_linear` per column in one evaluation (~2.6 ms), reuse the settings token (~4 ms).
   - *Goal:* `core.columns/1` at 100,000 rows with the 5 formulas of M8.5.8i meets Z14 (p95 ≤ 150 ms first and one_changed) without
     changing any result; the chain keeps its margin.
   - *Read first:* the *As built* of M8.5.8i and M8.5.6b; `docs/validation/M8.5.8i-slice-a-windows.json`; `app/js/engineclient.js` (run,
