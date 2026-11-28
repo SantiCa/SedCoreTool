@@ -114,7 +114,18 @@ Never do any of these without an explicit request from the maintainer in the cur
   not what. Validate at boundaries and keep useful error context.
 - **Shared definitions.** While both implementations exist, interval limits, percentages, indices and depth
   mapping must be identical in Python and in `app/js/core.js`; U-Net tiling likewise (`unet/tiling.py`,
-  `app/js/unet.js`). The regression test against `legacy/v2.1_console/example_output.csv` must keep passing.
+  `app/js/unet.js`), except a difference accepted under "Migrating a method to Python" below. The regression test against `legacy/v2.1_console/example_output.csv` must keep passing.
+- **Migrating a method to Python** (decided by the maintainer on 28 November 2026). The JavaScript is a reference, not the
+  specification: a method may be written better or more efficiently in Python. Every difference from the JavaScript is one of three
+  kinds, stated in the method's contract: (1) *numerical noise* (summation order, platform maths libraries) within a tolerance declared
+  before comparing, accepted without asking; (2) *a quirk or bug of the JavaScript* that the Python method does not copy, listed in the
+  design block of its slice and decided there with the other decisions; (3) *a different or better algorithm*, checked against an
+  independent reference (hand-computed values, the literature or an established library) and approved by the maintainer. Until the
+  engine becomes the default, the JavaScript path keeps its behaviour; before that switch, every accepted difference is listed for the
+  maintainer and those users will see go into the changelog. Work already ported exactly (slice (a), up to card M8.5.8i2) stays as it is;
+  its JavaScript quirks are dropped when M8.6 retires the JavaScript. Before 1.0 (nothing is published as final yet) saved formats and
+  public interfaces may change when a design block decides it, provided older project files still open (their readers stay) and the
+  compatibility identifiers of §3 item 4 are not renamed.
 - **Pure JavaScript modules** (listed in ARCHITECTURE §3.2) must not use the DOM, so Node can test them. A new
   module is added to `ORDER` in `tools/build_standalone.py`; top-level names must not clash across modules.
 - **Tests with every behaviour change.** For scientific code: compare with reference results on representative
