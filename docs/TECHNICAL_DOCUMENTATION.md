@@ -3750,7 +3750,7 @@ models of 2 and 1,000 rows, with and without age reversals and range, and querie
 
 **Formula regression corpus.** `tests/fixtures/formula-corpus.json` holds three generated cores with missing values (40, 7 and 1 rows), 73
 well-formed column formulas and 19 free-sheet cells, with the results `sheet.js` gave before the fixes of card M8.5.8f;
-`tests/app/formula-corpus.test.mjs` requires every result cell to be identical (`Object.is`, so −0 and missing values count).
+`tests/app/formula-corpus.test.mjs` requires every result cell to be identical (`Object.is`, so −0 and missing values count), except that cells of class `ulp2` (log10, ln, log, exp, pow, `^`) may differ by 2 units in the last place and cells of class `rel` (statistics and anything computed from them) by |Δ| ≤ 1e-12 · max(1, |reference|) (decision Z11, `tests/app/z11.mjs`), because V8 on macOS rounds `Math.log` differently in the last bit.
 
 **Temporary diagnostics.** Node tests cover default-off activation, persisted expiry, redaction, two-file
 rotation, queue overflow, independent write failure, bounded reads and atomic export failure. The real

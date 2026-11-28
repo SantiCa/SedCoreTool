@@ -9,7 +9,8 @@ must reproduce them within decision Z11 (each output column names its tolerance)
 - **Regenerate** (only when the JavaScript calculation or the case list changes on purpose and is reviewed):
   `node tools/make_core_columns_fixtures.mjs`. Check without writing: `node tools/make_core_columns_fixtures.mjs --check`.
   `tests/app/core-columns-fixtures.test.mjs` fails when a committed file differs from a regeneration, and re-checks every
-  fixture with `sheet.js` (exactly, `Object.is`) twice: through the contract's rule written on the method's inputs only, and
+  fixture with `sheet.js` twice (`Object.is` for `exact` and `fragile` columns, the Z11 tolerance below for `ulp2` and `rel`
+  columns, so that macOS, whose V8 rounds `Math.log` differently in the last bit, passes; `tests/app/z11.mjs`): through the contract's rule written on the method's inputs only, and
   through the transcription of `applyComputedColumns`. All data is written in the generator or comes from a seeded generator
   (no real core's data); a regeneration is byte-identical.
 - **Transcription of app.js.** `pageRun` in the generator mirrors `app.js::applyComputedColumns` (lines 2915-2928 at commit

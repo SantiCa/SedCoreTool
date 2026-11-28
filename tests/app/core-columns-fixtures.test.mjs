@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ARG_BYTES, FIXTURE_DIR, FORMAT, buildFixtures, cutUtf8, formulaClass, pageRequest, pageRun } from '../../tools/make_core_columns_fixtures.mjs';
+import { withinClass } from './z11.mjs';
 import { evalColumn, fillLinear, formulaRefs, FORMULA_LIMITS, FUNCTIONS } from '../../app/js/sheet.js';
 
 const FILES = readdirSync(FIXTURE_DIR).filter((f) => f !== 'README.md').sort();
@@ -61,9 +62,59 @@ function pageCore(doc, data) {
   return { id: doc.page_core.id ?? 'core-a', depth: axis === 'depth' ? data.x : null, age: data.age ?? (axis === 'age' ? data.x : null), proxies };
 }
 
-function sameColumn(actual, expected, where) {
+/** Compares a column with its reference under a Z11 tolerance class (default exact): see tests/app/z11.mjs. */
+function sameColumn(actual, expected, where, cls = 'exact') {
   assert.equal(actual.length, expected.length, `${where}: length`);
-  actual.forEach((v, i) => assert.ok(Object.is(v, expected[i]), `${where}[${i}]: ${v} vs ${expected[i]}`));
+  actual.forEach((v, i) => assert.ok(withinClass(v, expected[i], cls), `${where}[${i}]: ${v} vs ${expected[i]} (class ${cls})`));
+}
+
+/** The class an output column is compared with: its recorded tolerance, or exact when it is flagged fragile (Z11). */
+const columnClass = (doc, k) => (doc.expected.fragile.includes(k) ? 'exact' : doc.expected.tolerance[k]);
+
+/**
+ * First difference between a regenerated fixture document and the committed one, or null. Every field must be identical except the
+ * values of the output columns of class ulp2/rel (not fragile), which meet their Z11 tolerance (a platform may round Math.log differently).
+ */
+function firstDifference(regenerated, committed) {
+  if (JSON.stringify(regenerated) === JSON.stringify(committed)) return null;
+  const loose = (k) => columnClass(committed, k);
+  const walk = (a, b, where) => {
+    if (where === 'expected.columns' && a && b && typeof a === 'object' && !Array.isArray(a)) {
+      if (JSON.stringify(Object.keys(a)) !== JSON.stringify(Object.keys(b))) return `${where}: different columns`;
+      for (const name of Object.keys(a)) {
+        const k = Number(name.slice(1));
+        if (a[name].length !== b[name].length) return `${where}.${name}: length`;
+        const i = a[name].findIndex((v, j) => !withinClass(v, b[name][j], loose(k)));
+        if (i >= 0) return `${where}.${name}[${i}]: ${a[name][i]} vs ${b[name][i]} (class ${loose(k)})`;
+      }
+      return null;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (a.length !== b.length) return `${where}: length`;
+      for (let i = 0; i < a.length; i++) { const d = walk(a[i], b[i], `${where}[${i}]`); if (d) return d; }
+      return null;
+    }
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+      if (JSON.stringify(Object.keys(a)) !== JSON.stringify(Object.keys(b))) return `${where}: different keys`;
+      for (const key of Object.keys(a)) { const d = walk(a[key], b[key], where ? `${where}.${key}` : key); if (d) return d; }
+      return null;
+    }
+    return Object.is(a, b) ? null : `${where}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`;
+  };
+  return walk(regenerated, committed, '');
+}
+
+/** The same for the binary output file of a large case: values compared per column with the class of that column. */
+function firstBinaryDifference(file, regenerated, committed) {
+  const name = file.replace('.columns_values.f64le', ''), doc = load(`${name}.json`), rows = doc.inputs.data.rows;
+  if (regenerated.length !== committed.length) return `${file}: size`;
+  const valid = bytes(doc.expected.columns_valid_file), count = doc.expected.tables.columns.columns.length;
+  for (let j = 0; j < count; j++) for (let i = 0; i < rows; i++) {
+    const at = j * rows + i, present = valid[at] === 1;
+    const a = regenerated.readDoubleLE(at * 8), b = committed.readDoubleLE(at * 8);
+    if (!present ? !Object.is(a, b) : !withinClass(a, b, columnClass(doc, j))) return `${file} f${j}[${i}]: ${a} vs ${b} (class ${columnClass(doc, j)})`;
+  }
+  return null;
 }
 
 /** ECMAScript toFixed as the contract states it, by exact integer arithmetic: n / 10^d closest to |x|, ties to the larger n. */
@@ -87,7 +138,12 @@ test('the generator writes the same bytes twice and the committed fixtures are w
   for (const [file, content] of first) {
     assert.ok(Buffer.from(content).equals(Buffer.from(second.get(file))), `${file} differs between two runs`);
     const committed = typeof content === 'string' ? Buffer.from(text(file)) : bytes(file);
-    assert.ok(committed.equals(Buffer.from(content)), `${file} differs from a regeneration; run node tools/make_core_columns_fixtures.mjs only if the change is intended and reviewed`);
+    if (!committed.equals(Buffer.from(content))) {
+      // Z11: only the output values of ulp2/rel columns may differ (Math.log rounds differently on macOS); anything else is a failure.
+      const why = typeof content === 'string' ? firstDifference(JSON.parse(content), JSON.parse(committed.toString('utf8')))
+        : file.endsWith('.columns_values.f64le') ? firstBinaryDifference(file, Buffer.from(content), committed) : 'bytes differ';
+      assert.equal(why, null, `${file} differs from a regeneration beyond the Z11 tolerance (${why}); run node tools/make_core_columns_fixtures.mjs only if the change is intended and reviewed`);
+    }
     if (typeof content === 'string') assert.match(content, /^[\x20-\x7e]*\n$/, `${file}: one line of printable ASCII`);
   }
 });
@@ -159,7 +215,7 @@ test('every fixture agrees exactly with sheet.js through the contract rule and t
         assert.equal(full[k] ?? e.arg, r.error.arg, `${where}f${k} full argument`);
       } else {
         assert.ok(!errors.has(k), `${where}f${k} succeeded but the fixture has an error`);
-        sameColumn(r.values, out[`f${k}`], `${where}f${k}`);
+        sameColumn(r.values, out[`f${k}`], `${where}f${k}`, columnClass(doc, k));
       }
     });
     // 2. The page: the same request and the same results from the transcription of app.js (core filter and page refusals included).
@@ -173,7 +229,7 @@ test('every fixture agrees exactly with sheet.js through the contract rule and t
     request.sent.forEach((position, k) => {
       const r = byPosition.get(position);
       if (r.error) assert.equal(errors.get(k)?.key, r.error.key, `${where}page f${k}`);
-      else sameColumn(r.values.map(finiteOrMissing), out[`f${k}`], `${where}page f${k}`);
+      else sameColumn(r.values.map(finiteOrMissing), out[`f${k}`], `${where}page f${k}`, columnClass(doc, k));
     });
     for (const p of request.refused) assert.equal(byPosition.get(p.position).error.key, p.key, `${where}page refusal ${p.position}`);
     // 3. Tolerance classes are what the formulas give (Z11).
