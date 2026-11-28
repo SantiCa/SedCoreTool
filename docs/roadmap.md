@@ -31,7 +31,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
   **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i** done; Z18 approved (card M8.5.8h2 next, most capable, medium). M8.5.8i: `core.columns/1` 100,000 rows failed Z14
-  (176-185 ms vs 150); correction card M8.5.8i2 proposed, M8.5.8n waits for the maintainer. V0.155 waits for more cards (maintainer, 27 Nov 2026).
+  (176-185 ms vs 150); correction card M8.5.8i2 approved (after M8.5.8h2), M8.5.8n waits for it. V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
   long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 and Z1-Z17 is approved.
@@ -1128,7 +1128,8 @@ after. The order is the order of this list; cards written later go before the ga
     ~60 ms outside it (settings upload, IPC, result download and decode); narrowest next correction: profile and shorten the download and
     decode of the packed result (card M8.5.8i2). Parity: 0 mismatches on every sample; the chain's engine ages differ from JavaScript in
     the last bit in 4,602 slots, within §9.8's 1e-9. JavaScript medians (not gating): columns 100,000 67-71 ms. Windows only.
-- [ ] **M8.5.8i2 - Faster round trip of `core.columns/1`** (waits for the maintainer's decision on M8.5.8i; like M8.5.6b for `core.ages/1`).
+- [ ] **M8.5.8i2 - Faster round trip of `core.columns/1`** (approved by the maintainer on 28 Nov 2026; like M8.5.6b for `core.ages/1`; the
+  target is not relaxed and M8.5.8n waits until it is met).
   - *Goal:* `core.columns/1` at 100,000 rows with the 5 formulas of M8.5.8i meets Z14 (p95 ≤ 150 ms first and one_changed) without
     changing any result; the chain keeps its margin.
   - *Read first:* the *As built* of M8.5.8i and M8.5.6b; `docs/validation/M8.5.8i-slice-a-windows.json`; `app/js/engineclient.js` (run,
