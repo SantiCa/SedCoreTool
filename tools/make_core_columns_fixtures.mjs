@@ -242,7 +242,7 @@ const BASE = {
 
 function handCases() {
   const cases = [];
-  const add = (name, description, core, formulas) => cases.push({ name, description, core, formulas });
+  const add = (name, description, core, formulas, binary = false) => cases.push({ name, description, core, formulas, binary });
 
   add('operators-scalars', 'Every operator on scalars: the result is broadcast to every row; division by +0 and -0 and overflow give missing.',
     depthCore([10, 20, 30], { a: [1, 2, 3] }),
@@ -367,15 +367,24 @@ function handCases() {
 
   // Bounds of Z10, at and beyond each limit (the byte and column limits are refused by the page: cases page-*).
   const tok = (k) => Array(k).fill('1').join('+');   // 2k-1 tokens
-  // 256 rows: movavg(x, 390625) costs 256 × 390,625 = 10^8 additions exactly (allowed); n = 390,626 costs 256 × 390,627 (refused).
-  add('bounds', 'Each bound of FORMULA_LIMITS at and beyond its limit: 1,024 tokens, depth 64 (parentheses, calls, unary minus, ^), 64 arguments, 10^8 movavg additions, 4,096 bytes.',
+  // 256 rows: movavg(x, n) with n >= 510 adds every window over the whole column (256² additions, decision Z18); a negative n adds
+  // nothing here. sum of 64 computed columns keeps 64 intermediate columns alive (allowed); one more on the left makes 65 (refused).
+  const live = `sum(${Array(64).fill('[a]+0').join(',')})`;
+  add('bounds', 'Each bound of FORMULA_LIMITS at and beyond its limit: 1,024 tokens, depth 64 (parentheses, calls, unary minus, ^), 64 arguments, 64 intermediate columns alive, movavg with a large n, 4,096 bytes.',
     depthCore(Array.from({ length: 256 }, (_, i) => i * 0.5), { a: Array.from({ length: 256 }, (_, i) => (i % 3 === 2 ? null : ((i * 7919) % 1000) / 10)) }),
     list([`${tok(512)} -`, `-${tok(512)}`, `${tok(512)}+1`, `${tok(513)}`, `${tok(513)} !`, `! ${tok(513)}`, `${tok(512)}+!`,
       `${'('.repeat(64)}1${')'.repeat(64)}`, `${'('.repeat(65)}1${')'.repeat(65)}`, `${'abs('.repeat(64)}[a]${')'.repeat(64)}`, `${'abs('.repeat(65)}[a]${')'.repeat(65)}`,
       `${'-'.repeat(64)}1`, `${'-'.repeat(65)}1`, `1${'^1'.repeat(64)}`, `1${'^1'.repeat(65)}`, `${'('.repeat(63)}-1${')'.repeat(63)}`, `${'('.repeat(64)}-1${')'.repeat(64)}`,
       `sum(${Array(64).fill('[a]').join(',')})`, `sum(${Array(65).fill('1').join(',')})`, `nosuch(${Array(65).fill('1').join(',')})`,
       'movavg([a], 390625)', 'movavg([a], 390624)', 'movavg([a], 390626)', 'movavg([a], 1e400)', 'movavg([a], -1e9)',
-      `${'1+'.repeat(1)}"${'x'.repeat(4096 - 4)}"`, `"${'é'.repeat(2047)}"`]));
+      `${'1+'.repeat(1)}"${'x'.repeat(4096 - 4)}"`, `"${'é'.repeat(2047)}"`, live, `[a]*1+${live}`]));
+
+  // Decision Z18, one budget of 10^8 cell operations per formula, on 10,000 rows: movavg(x, 19996) adds 10,000 × 19,997 − 9,998 × 9,999
+  // = 99,999,998 cells; with the two scalar operations of 19996 + 0 * 1 the formula spends exactly 10^8 (allowed), with three it spends
+  // 10^8 + 1 (refused at movavg, before it runs); movavg(x, 1e400) adds 10,000² = 10^8 alone. A negative n costs (−h − 1)(rows + 2h + 1).
+  add('bounds-cost', 'The per-formula budget of 10^8 cell operations at and beyond its limit on 10,000 rows, movavg additions counted from the slice lengths (decision Z18); binary columns.',
+    depthCore(Array.from({ length: 10000 }, (_, i) => i * 0.01), { a: Array.from({ length: 10000 }, (_, i) => (i % 7 === 3 ? null : ((i * 7919) % 1000) / 10)) }),
+    list(['movavg([a], 19996 + 0 * 1)', 'movavg([a], 19996 + 0 * (1 + 1))', '0 * 1 + movavg([a], 1e400)', 'movavg([a], -5000)']), true);
 
   // Page-side refusals and the core filter: the page does not send these formulas (contract §9.12, "The page").
   add('page-too-long', 'A formula of 4,097 UTF-8 bytes is refused by the page (tooLong) and not sent; 4,096 bytes are sent; the refused column is absent for later formulas.',

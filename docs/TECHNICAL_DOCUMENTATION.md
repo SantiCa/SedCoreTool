@@ -1489,8 +1489,11 @@ column names are looked up only among the defined functions and the core's colum
 `n`), a number where a column is expected (`movavg`, `diff`, `cumsum`, `corr`) or `round` decimals outside 0-100 give
 the error `argKind`; any other failure gives `invalid`. Because formulas are read from project files, they are bounded
 (`sheet.js::FORMULA_LIMITS`): at most 4,096 UTF-8 bytes and 1,024 tokens, nesting (parentheses, calls, unary minus,
-`^`) at most 64 deep, at most 64 arguments per call, at most 256 computed columns per core and at most 10⁸ additions
-in one `movavg` (rows × (2⌊n/2⌋ + 1)); each excess is an error of that column only. On opening a project, saved
+`^`) at most 64 deep, at most 64 arguments per call and at most 256 computed columns per core. Each formula also has a
+budget of 10⁸ cell operations: an operator costs the rows of its column (1 for two single values), a function the cells of
+its arguments and `movavg` its additions (the sum of its window lengths, ends and negative n included); and at most 64
+computed intermediate columns may wait at once for the operator or function that uses them. Each excess (error
+`tooCostly`) is an error of that column only; the engine contract §9.12 "Cost" gives the exact counting. On opening a project, saved
 computed columns are kept only when the name is non-empty text of at most 256 UTF-8 bytes and not `__proto__`, the
 formula is text, the core is text or absent and `interp` is true, false or absent (`sheet.js::cleanSheetColumns`); the
 others are dropped and a message says how many; the stored error is never read, it is recalculated. By default

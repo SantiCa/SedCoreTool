@@ -878,7 +878,7 @@ the code is surprising the rule says what the code does.
 | `settings` | `utf8json` `{"version": 1, "formulas": [{"name", "formula", "interp"}], "columns": [{"name"}]}`, every object closed. `formulas`: 1 to 256 entries in evaluation order (the computed columns that apply to the core, minus those the page refuses itself, below); `name` text of 1-256 UTF-8 bytes other than `__proto__` (what `sheet.js::cleanSheetColumns` keeps; several entries may share a name); `formula` text of at most 4,096 UTF-8 bytes, possibly empty; `interp` a boolean. `columns`: one entry per positional data column `c0…`, in that order; `name` text of at most 4,096 UTF-8 bytes, possibly empty (a core column with an empty name is reached by `[]`); names unique. Column names and formulas are user text and appear only here, never as table column names (Z12). |
 | `data` (table, §4 "Tables") | Columns `x`, `c0` … `c<m−1>` (m = the number of `settings.columns`), then `depth` when a formula names it, then `age` when a formula names it, in this order and no other; units are not read (the page sends `""`). `x` is the axis of `fillLinear`: the core's depths, or its ages for a core without depths (age-only; some may be missing, and they need not increase). `c<j>` is the core column named `settings.columns[j].name`. `depth` holds the core's depths (all missing for an age-only core) and `age` the rows' ages (all missing when the core has none). At least 1 row (§4). |
 | Output table `columns` | One column `f<k>` (unit `""`) per entry k of `settings.formulas`, one row per `data` row. A formula with an error gives a column with every slot missing. A slot whose value is not a finite number (missing, text, ±Infinity, NaN) is missing. |
-| Error columns (decision of 28 November 2026) | Three more columns of the packed `result` buffer (§9.3), F = the number of `settings.formulas`: `error_key` `u8[F]`, the code of formula k's error key (0: no error); `error_arg_offsets` `u32le[F + 1]`, non-decreasing from 0; `error_arg_bytes` `u8[B]` with B = `error_arg_offsets[F]` (B may be 0, an empty column), the arguments' UTF-8 texts one after another. Formula k's argument is `error_arg_bytes[error_arg_offsets[k] : error_arg_offsets[k + 1]]`, complete (no cut); it is `null` for a key without argument (its slice is empty) and may be the empty text for a key with one (`noCol` of `[]`). Keys with an argument: `badChar`, `expected`, `unexpected`, `extra`, `unkFn`, `noCol`, `argKind`, `tooManyArgs`, `tooCostly`. The numeric bound that some messages show (`{n}`) is fixed per key (`sheet.js::FORMULA_LIMITS`) and is not sent. |
+| Error columns (decision of 28 November 2026) | Three more columns of the packed `result` buffer (§9.3), F = the number of `settings.formulas`: `error_key` `u8[F]`, the code of formula k's error key (0: no error); `error_arg_offsets` `u32le[F + 1]`, non-decreasing from 0; `error_arg_bytes` `u8[B]` with B = `error_arg_offsets[F]` (B may be 0, an empty column), the arguments' UTF-8 texts one after another. Formula k's argument is `error_arg_bytes[error_arg_offsets[k] : error_arg_offsets[k + 1]]`, complete (no cut); it is `null` for a key without argument (its slice is empty) and may be the empty text for a key with one (`noCol` of `[]`). Keys with an argument: `badChar`, `expected`, `unexpected`, `extra`, `unkFn`, `noCol`, `argKind`, `tooManyArgs`, `tooCostly`. The numeric bounds that some messages show (`{n}`, and `{m}` for `tooCostly`) are fixed per key (`sheet.js::FORMULA_LIMITS`) and are not sent. |
 | `error_key` codes | 1 `noBracket`, 2 `noQuote`, 3 `badChar`, 4 `expected`, 5 `incomplete`, 6 `unexpected`, 7 `extra`, 8 `unkFn`, 9 `invalid`, 10 `colOnly`, 11 `noCol`, 12 `argKind`, 13 `tooManyTokens`, 14 `tooDeep`, 15 `tooManyArgs`, 16 `tooCostly` |
 | `summary` | `{"rows": <data rows>, "errors": <the number of failed formulas>}`, far below the 8 KiB of §9.3 whatever the errors. `tooLong` and `tooManyCols` are decided by the page and have no code. |
 | Dimensions | `rows` = the number of `data` rows. |
@@ -901,7 +901,7 @@ the code is surprising the rule says what the code does.
 4. *Size.* A `data` table beyond the §4 limits (more than 256 columns or 8 MiB: x and 8 named columns at 100,000 rows, 9 × 100,000 × 9
    bytes) is refused by `tablesnapshot.js::buildTableSnapshot` (`LIMIT_EXCEEDED`) and the interface shows it (Z12).
 5. *Results.* Column `f<k>` becomes the core column named `formulas[k].name`, in order, and an error's key is translated with
-   `fxText` (`fx.<key>`, the bound `{n}` from `FORMULA_LIMITS`).
+   `fxText` (`fx.<key>`, the bounds `{n}` and `{m}` from `FORMULA_LIMITS`).
 
 **Evaluation of one request.** P maps names to columns; it starts with each `c<j>` under `settings.columns[j].name`. D is `data.depth`
 and A is `data.age` (all missing when not sent; they are then not named). For each formula k in order:
@@ -1007,7 +1007,7 @@ f(xᵢ) per present cell, kept only when finite.
 | `min(…)`, `max(…)` | Exactly two arguments that are both columns: element-wise as `min2`/`max2`. Otherwise every present value of every argument folded with `Math.min` from +Infinity (`Math.max` from −Infinity); none: missing. |
 | `zscore(x)` | m = `mean(x)`, s = `std(x)` of the whole argument; one-argument rule with v ↦ (v − m) / s when s is a non-zero number, else +0 (s missing, 0 or NaN). |
 | `norm01(x)` | lo and hi folded over the present values of x as `min`/`max`; one-argument rule with q ↦ (q − lo) / (hi − lo) when hi > lo, else +0. |
-| `movavg(x, n)` | x must be a column and n a scalar (`argKind`, x checked first); n absent means 3; h = ⌊ToNumber(n) / 2⌋ (a text by §9.11, missing as 0). When rows × (2h + 1) > 10⁸ (in doubles; NaN and negative values never exceed) it fails with `tooCostly` (argument `movavg`). Cell i is the mean (as `mean`) of the present cells of ECMAScript `x.slice(max(0, i − h), i + h + 1)`: ends shorter, a NaN bound is 0, and a negative end counts from the end of the column (so `movavg(x, -3)` gives row 0 the mean of rows 2 … rows−2 and missing elsewhere); no present cell: missing. Cells are not filtered: an overflow stays ±Infinity for later formulas (missing in the output). A one-row window turns −0 into +0. |
+| `movavg(x, n)` | x must be a column and n a scalar (`argKind`, x checked first); n absent means 3; h = ⌊ToNumber(n) / 2⌋ (a text by §9.11, missing as 0). After these checks its additions are charged to the formula's budget (*Cost* below). Cell i is the mean (as `mean`) of the present cells of ECMAScript `x.slice(max(0, i − h), i + h + 1)`: ends shorter, a NaN bound is 0, and a negative end counts from the end of the column (so `movavg(x, -3)` gives row 0 the mean of rows 2 … rows−2 and missing elsewhere); no present cell: missing. Cells are not filtered: an overflow stays ±Infinity for later formulas (missing in the output). A one-row window turns −0 into +0. |
 | `diff(x)` | x a column (`argKind`); cell 0 missing; cell i = xᵢ − xᵢ₋₁ when both are present, else missing; not filtered. |
 | `cumsum(x)` | x a column (`argKind`); a running sum from +0 over the present cells in row order; cell i = the sum after adding xᵢ when xᵢ is present, else missing; not filtered (once ±Infinity, it stays). |
 | `if(c, a, b)` | All three evaluated. c a column: cell i is missing when cᵢ is missing or absent, else cell i (or the scalar) of a when cᵢ is true and of b otherwise. c a scalar: the whole a or b. True and false are ECMAScript ToBoolean: a number is false only for ±0 and NaN (±Infinity is true), a text only when empty; missing and absent are false. A text or absent cell of the result is missing. |
@@ -1035,12 +1035,38 @@ absent, not finite); a column keeps its cells, a text or absent cell becoming mi
 | `tooManyTokens` | more than 1,024 tokens | `null` |
 | `tooDeep` | nesting above 64 | `null` |
 | `tooManyArgs` | more than 64 arguments in one call | the function name, lower-cased |
-| `tooCostly` | `movavg` with rows × (2⌊n/2⌋ + 1) > 10⁸ | `movavg` |
+| `tooCostly` | the formula's budget of 10⁸ cell operations runs out, or more than 64 intermediate columns are alive (*Cost* below) | the operator (`-` also for unary minus) or the lower-cased function name at which it happens |
 | `tooLong`, `tooManyCols` | more than 4,096 bytes; position above 256 (decided by the page, never by the method) | `null` |
 
-`circular`, `badRef` and `noCore` belong to the free sheet only. The bounds (decision Z10, `sheet.js::FORMULA_LIMITS`): 4,096 bytes,
-1,024 tokens, depth 64, 64 arguments, 256 computed columns per core, 10⁸ `movavg` additions; each excess is an error of that formula
-only. The method evaluates with an explicit depth counter and a fixed function table, never `eval`, `exec`, `compile` or a lookup of
+`circular`, `badRef` and `noCore` belong to the free sheet only. The bounds (decisions Z10 and Z18, `sheet.js::FORMULA_LIMITS`): 4,096
+bytes, 1,024 tokens, depth 64, 64 arguments, 256 computed columns per core, 10⁸ cell operations per formula and 64 intermediate columns
+alive (*Cost*); each excess is an error of that formula only.
+
+**Cost** (decision Z18, card M8.5.8h2; `sheet.js::evalAst`, `kernels/formula.py::evaluate`). Each formula has a budget of 10⁸ cell
+operations (`FORMULA_LIMITS.operations`, `MAX_OPERATIONS`) and a count of live intermediate columns, both starting at 0 (each cell
+formula of the free sheet has its own). R is the number of cells of a column (the core's rows). Each operator and function is charged
+after its operands or arguments have been evaluated and before it runs:
+
+- a binary operator: R when either operand is a column, else 1; unary minus: R for a column operand, else 1;
+- a function other than `movavg` and `col`: the sum over its evaluated arguments of R for a column and 1 for anything else (a number,
+  a text, missing, absent), at least 1 (`sum()` costs 1). It is charged before the function checks its arguments, so beyond the budget
+  `round([a], [a])` is `tooCostly`, not `argKind`;
+- `movavg(x, n)`: after its argument checks (the order of the function row above), its additions A, the sum over the cells i of the
+  length of ECMAScript `x.slice(max(0, i − h), i + h + 1)`, computed in closed form in doubles: for h ≥ 0 (−0 included), with
+  r = min(h, R − 1), A = R × (2r + 1) − r × (r + 1); for h < 0, with w = −h − 1 (the windows: rows i < w) and ℓ = R + 2h + 1 (the
+  length of each), A = w × ℓ when w > 0 and ℓ > 0, else 0. So h NaN or −Infinity adds 0, h ≥ R − 1 (+Infinity included) adds R², and a
+  negative n adds at most about R² / 8;
+- names, literals and `col(…)` cost nothing.
+
+The charge is added to the total spent (a double; every total up to the bound is an exact integer); when the total exceeds 10⁸ the
+formula fails with `tooCostly` before the operation runs, argument: the operator (`+`, `-`, `*`, `/`, `^`, `<`, `>`, `<=`, `>=`, `==`,
+`!=`; `-` also for unary minus) or the lower-cased function name. *Intermediate columns:* a column produced by an operator or a function
+(not by a name or `col`) is intermediate. When an operator or function has produced its result, the intermediate columns among its
+operands or arguments are released and, when the result is a column, it is alive (also when `if` returns one of its arguments); with
+more than 64 alive (`FORMULA_LIMITS.liveColumns`, `MAX_LIVE_COLUMNS`) the formula fails with `tooCostly`, argument: the operator or
+function that produced the 65th. So `sum([a]+0, …)` with 64 such arguments is accepted, and `[a]*1 + sum(…)` with them fails at the
+last `+` inside `sum`. On 466,033 rows (the largest table of one data column) a formula holds at most 214 element-wise operations of a
+column. Well-formed formulas within these bounds give the same results as without them. The method evaluates with an explicit depth counter and a fixed function table, never `eval`, `exec`, `compile` or a lookup of
 objects by a name taken from the formula (Z10).
 
 **Rules that differ from Python's defaults** (for card M8.5.8h). The character classes are those above, not `re`'s Unicode `\s`, `\d`,

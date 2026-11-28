@@ -57,6 +57,7 @@ must reproduce them within decision Z11 (each output column names its tolerance)
   (also negative, text and absent `n`); `corr` with fewer than 3 pairs; overflow kept inside computed columns; `if` truthiness;
   chains of formulas (replacing a data column, a failed formula, a name used before it is defined); `interp` on and off across
   gaps; an age-only core; a data column named `depth` and one named `age`; names, identifiers and the text tokens that act as
-  operators; every error key with its argument (cut to 128 bytes); every bound of `FORMULA_LIMITS` at and beyond its limit;
+  operators; every error key with its argument (cut to 128 bytes); every bound of `FORMULA_LIMITS` at and beyond its limit (the cost budget of
+  decision Z18 on a core of 10,000 rows, `bounds-cost`, with binary columns);
   page-side refusals (`tooLong`, `tooManyCols`) and the `core` filter; 40 seeded random cores with 50 random well-formed
   formulas each (2,000 formulas); one core of 100,000 rows.

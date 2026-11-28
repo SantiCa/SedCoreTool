@@ -30,7 +30,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
   capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i** done; Z18 approved (card M8.5.8h2 next, most capable, medium). M8.5.8i: `core.columns/1` 100,000 rows failed Z14
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i** and **M8.5.8h2** done; next **M8.5.8i2** (most capable, medium). M8.5.8i: `core.columns/1` 100,000 rows failed Z14
   (176-185 ms vs 150); correction card M8.5.8i2 approved (after M8.5.8h2), M8.5.8n waits for it. V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
@@ -1090,7 +1090,16 @@ after. The order is the order of this list; cards written later go before the ga
     29 s (deadline 120 s); gaps found → decision Z18 and card M8.5.8h2. `tests/test_architecture.py` checks that `formula.py` names no
     `eval`, `exec`, `compile`, `__import__`, `getattr`. Tests: `tests/test_core_columns.py` (140). Checks (Windows): pytest 1,525/9
     skipped, `npm test` 738/738, typecheck, ruff, `desktop.mjs` engine off and on. `app.js` unchanged.
-- [ ] **M8.5.8h2 - Cost bounds of the formula language** (waits for Z18; before M8.5.8n).
+- [x] **M8.5.8h2 - Cost bounds of the formula language** (done 28 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (28 Nov 2026; most capable / medium sub-agent, the JavaScript and the Python cost code reviewed by the director):* contract
+    §9.12 "Cost": one budget of 10⁸ cell operations per formula, charged before each operation (binary operator R or 1, unary minus R or
+    1, a function the cells of its arguments, `movavg` its real additions in closed form for every n), and at most 64 intermediate columns
+    alive (released when consumed); both give `tooCostly` with the operator or function as argument (`fx.tooCostly` reworded, `{n}` and
+    `{m}`). Same rules in `sheet.js` (`movavgAdditions`, `chargeCost`, `settleColumns`) and `kernels/formula.py` (`movavg_additions`,
+    `_Cost`). A `movavg` whose n far exceeds the rows is now accepted when its real cost fits. Fixtures: only bound cases changed (3
+    `movavg` values, 2 live-column cases, new `bounds-cost`); engine 0 mismatches on 63 fixtures; the M8.5.8f corpus unchanged. Worst
+    accepted formula on 466,033 rows: 21.2 s (engine); the M8.5.8h worst case is now refused. Checks (Windows): `npm test` 741/741,
+    typecheck, pytest 1,534/9 skipped, ruff, `build_standalone.py`, `desktop.mjs` engine off and on. `app.js` 4,602 lines.
   - *Goal:* the three gaps of Z18 are closed in `sheet.js` and `kernels/formula.py` alike: `movavg` with any n, one cost budget per
     formula, a bound on live intermediate columns; each gives `tooCostly`; well-formed formulas within the budgets give the same results.
   - *Read first:* decision Z18; contract §9.12 (bounds, `movavg`); `sheet.js` (`FORMULA_LIMITS`, `FUN.movavg`, `evalAst`);

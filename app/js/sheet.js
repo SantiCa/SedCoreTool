@@ -10,9 +10,10 @@ const keyed = (e) => (e && e.key ? e : ferr('invalid'));
 
 /**
  * Card M8.5.8f (decision Z10): bounds of the formula language, because formulas come from project files. Each excess is a named error
- * of that formula (fx.* in i18n.js).
+ * of that formula (fx.* in i18n.js). Card M8.5.8h2 (decision Z18): `operations` is one formula's cost budget (cell operations, movavg
+ * additions included) and `liveColumns` the intermediate columns alive at once; both give `tooCostly` (contract §9.12 "Cost").
  */
-export const FORMULA_LIMITS = Object.freeze({ bytes: 4096, tokens: 1024, depth: 64, args: 64, columnsPerCore: 256, movavgAdditions: 1e8 });
+export const FORMULA_LIMITS = Object.freeze({ bytes: 4096, tokens: 1024, depth: 64, args: 64, columnsPerCore: 256, operations: 1e8, liveColumns: 64 });
 const utf8Bytes = (s) => new TextEncoder().encode(s).length;
 
 /* ───────── tokenizer and parser (recursive descent) ───────── */
@@ -103,9 +104,8 @@ const FUN = {
   max: (...a) => { if (a.length === 2 && Array.isArray(a[0]) && Array.isArray(a[1])) return zip(a[0], a[1], Math.max); const v = vals(a); return v.length ? maxOf(v) : null; },
   zscore: (x) => { const m = meanOf(x), s = stdOf(x); return map1(x, (v) => (s ? (v - m) / s : 0)); },
   norm01: (x) => { const v = vals(x), lo = minOf(v), hi = maxOf(v); return map1(x, (q) => (hi > lo ? (q - lo) / (hi - lo) : 0)); },
-  movavg: (x, n = 3) => {
+  movavg: (x, n = 3) => {   // its cost (movavgAdditions) is charged by evalAst before it runs
     needCol('movavg', x); needOne('movavg', n); const h = Math.floor(n / 2);
-    if (x.length * (2 * h + 1) > FORMULA_LIMITS.movavgAdditions) throw ferr('tooCostly', { v: 'movavg', n: FORMULA_LIMITS.movavgAdditions });
     return x.map((_, i) => meanOf(x.slice(Math.max(0, i - h), i + h + 1)));
   },
   diff: (x) => needCol('diff', x).map((v, i) => (i && ok(v) && ok(x[i - 1]) ? v - x[i - 1] : null)),
@@ -115,22 +115,50 @@ const FUN = {
 };
 export const FUNCTIONS = Object.keys(FUN);
 
-function evalAst(e, resolve) {
+/**
+ * Decision Z18: the additions of movavg(x, n), the sum over the cells of the length of ECMAScript x.slice(max(0, i - h), i + h + 1),
+ * in closed form (contract §9.12 "Cost"). Checks the argument kinds first, as movavg does.
+ */
+export function movavgAdditions(x, n = 3) {
+  needCol('movavg', x); needOne('movavg', n);
+  const rows = x.length, h = Math.floor(n / 2);
+  if (h >= 0) { const r = Math.min(h, rows - 1); return rows * (2 * r + 1) - r * (r + 1); }
+  const windows = -h - 1, length = rows + 2 * h + 1;   // a negative end counts from the end: rows i < -h - 1, each of length rows + 2h + 1
+  return windows > 0 && length > 0 ? windows * length : 0;
+}
+
+/** Cells a value holds for the budget: a column its length, anything else 1. */
+const formulaCells = (v) => (Array.isArray(v) ? v.length : 1);
+const tooCostlyAt = (at) => ferr('tooCostly', { v: at, n: FORMULA_LIMITS.operations, m: FORMULA_LIMITS.liveColumns });
+/** Charges `cost` cell operations to the formula's budget before the operation `at` runs. */
+const chargeCost = (ctx, cost, at) => { ctx.spent += cost; if (ctx.spent > FORMULA_LIMITS.operations) throw tooCostlyAt(at); };
+/** An intermediate column: a column produced by an operator or a function (not by a name or col()). */
+const isIntermediateColumn = (e, v) => Array.isArray(v) && (e.k === 'neg' || e.k === 'bin' || (e.k === 'call' && e.f !== 'col'));
+/** The operands of `at` are released and its result, when a column, becomes alive; more than liveColumns alive is tooCostly. */
+function settleColumns(ctx, nodes, values, result, at) {
+  nodes.forEach((e, i) => { if (isIntermediateColumn(e, values[i])) ctx.alive--; });
+  if (Array.isArray(result) && ++ctx.alive > FORMULA_LIMITS.liveColumns) throw tooCostlyAt(at);
+  return result;
+}
+
+function evalAst(e, resolve, ctx) {
   switch (e.k) {
     case 'num': case 'str': return e.v;
     case 'ref': return resolve(e.v);
-    case 'neg': return map1(evalAst(e.a, resolve), (v) => -v);
+    case 'neg': { const a = evalAst(e.a, resolve, ctx); chargeCost(ctx, formulaCells(a), '-'); return settleColumns(ctx, [e.a], [a], map1(a, (v) => -v), '-'); }
     case 'bin': {
-      const a = evalAst(e.a, resolve), b = evalAst(e.b, resolve);
+      const a = evalAst(e.a, resolve, ctx), b = evalAst(e.b, resolve, ctx);
+      chargeCost(ctx, Array.isArray(a) ? a.length : formulaCells(b), e.op);
       const f = { '+': (x, y) => x + y, '-': (x, y) => x - y, '*': (x, y) => x * y, '/': (x, y) => (y === 0 ? null : x / y), '^': Math.pow,
         '<': (x, y) => +(x < y), '>': (x, y) => +(x > y), '<=': (x, y) => +(x <= y), '>=': (x, y) => +(x >= y), '==': (x, y) => +(x === y), '!=': (x, y) => +(x !== y) }[e.op];
-      return zip(a, b, f);
+      return settleColumns(ctx, [e.a, e.b], [a, b], zip(a, b, f), e.op);
     }
     case 'call': {
-      if (e.f === 'col') return resolve({ col: evalAst(e.args[0], resolve), core: e.args[1] ? evalAst(e.args[1], resolve) : null });
+      if (e.f === 'col') return resolve({ col: evalAst(e.args[0], resolve, ctx), core: e.args[1] ? evalAst(e.args[1], resolve, ctx) : null });
       if (!Object.hasOwn(FUN, e.f)) throw ferr('unkFn', { v: e.f });   // own properties only: never constructor, __proto__...
-      const fn = FUN[e.f];
-      return fn(...e.args.map((a) => evalAst(a, resolve)));
+      const fn = FUN[e.f], args = e.args.map((a) => evalAst(a, resolve, ctx));
+      chargeCost(ctx, e.f === 'movavg' ? movavgAdditions(...args) : Math.max(1, args.reduce((s, v) => s + formulaCells(v), 0)), e.f);
+      return settleColumns(ctx, e.args, args, fn(...args), e.f);
     }
     default: throw ferr('invalid');
   }
@@ -138,7 +166,7 @@ function evalAst(e, resolve) {
 
 /** Parse and evaluate one formula (column or cell); every error carries a key. */
 function evaluate(src, resolve) {
-  try { return evalAst(parseFormula(src), resolve); } catch (e) { throw keyed(e); }
+  try { return evalAst(parseFormula(src), resolve, { spent: 0, alive: 0 }); } catch (e) { throw keyed(e); }
 }
 
 /**

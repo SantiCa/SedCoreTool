@@ -9,7 +9,9 @@ name is a key of the fixed dictionary ``FUNCTIONS`` (checked with ``in``), and a
 the caller builds. The parser counts its nesting explicitly and stops at ``MAX_DEPTH``; it recurses at most four Python frames per
 nesting level, so a formula of 10,000 opening parentheses fails with ``tooDeep`` long before Python's recursion limit. Binary operator
 chains are parsed with an explicit operator stack and the tree is evaluated with an explicit work stack, so a left-deep chain of 500
-additions costs no recursion at all. Every bound of decision Z10 (bytes, tokens, depth, arguments, ``movavg`` additions) is checked.
+additions costs no recursion at all. Every bound of decision Z10 (bytes, tokens, depth, arguments) is checked, and the cost bounds of
+decision Z18: one budget of ``MAX_OPERATIONS`` cell operations per formula (``movavg`` additions included) and at most
+``MAX_LIVE_COLUMNS`` intermediate columns alive at once (contract §9.12 "Cost").
 
 Numbers follow ECMAScript: sums and means are left folds from +0 in row order (``np.cumsum`` is a sequential fold; ``np.sum`` and
 ``math.fsum`` are not used), ``Math.min``/``Math.max`` prefer -0 and +0 as JavaScript does, ``Math.pow`` returns NaN or an infinity where
@@ -28,7 +30,8 @@ MAX_FORMULA_BYTES = 4096
 MAX_TOKENS = 1024
 MAX_DEPTH = 64
 MAX_ARGS = 64
-MOVAVG_ADDITIONS = 1e8
+MAX_OPERATIONS = 1e8                  # one formula's cost budget in cell operations (decision Z18)
+MAX_LIVE_COLUMNS = 64                 # intermediate columns alive at once during one formula (decision Z18)
 CHECK_EVERY = 64                      # work items (or movavg steps) between two calls of the caller's ``check``
 
 # Cell kinds of a column. A number may be non-finite (an overflow kept inside computed columns); only a finite number is present.
@@ -773,6 +776,21 @@ def _norm01(args, rows, check):
     return _map1(x, scalar, vector, rows)
 
 
+def movavg_additions(args, rows: int) -> float:
+    """The additions of ``movavg``: the sum over the cells of the length of ECMAScript ``x.slice(max(0, i - h), i + h + 1)``, in
+    closed form and in doubles as ``sheet.js::movavgAdditions`` (contract §9.12 "Cost"). Checks the argument kinds first."""
+    _need_column("movavg", _arg(args, 0))
+    n = _arg(args, 1)
+    n = 3.0 if n is ABSENT else _to_number(_need_scalar("movavg", n))
+    h = float(np.floor(np.float64(n) / 2.0))
+    count = float(rows)
+    if h >= 0:                                                 # also -0
+        r = min(h, count - 1.0)
+        return count * (2.0 * r + 1.0) - r * (r + 1.0)
+    windows, length = -h - 1.0, count + 2.0 * h + 1.0          # a negative end counts from the end: rows i < -h - 1
+    return windows * length if windows > 0 and length > 0 else 0.0
+
+
 def _movavg(args, rows, check):
     """Cell i is the mean of the present cells of ECMAScript ``x.slice(max(0, i - h), i + h + 1)``, each window summed from +0 in row
     order. Windows are summed with one vector addition per offset, so every window adds its cells in ascending row order; a cell that
@@ -780,9 +798,7 @@ def _movavg(args, rows, check):
     x = _need_column("movavg", _arg(args, 0))
     n = _arg(args, 1)
     n = 3.0 if n is ABSENT else _to_number(_need_scalar("movavg", n))
-    h = float(np.floor(np.float64(n) / 2.0))
-    if float(rows) * (2.0 * h + 1.0) > MOVAVG_ADDITIONS:
-        raise FormulaError("tooCostly", "movavg")
+    h = float(np.floor(np.float64(n) / 2.0))                   # the cost was charged by ``evaluate`` (``movavg_additions``)
     present = x.present()
     addends = np.where(present, x.vals, 0.0)
     counts_of = present.astype(np.int64)
@@ -798,7 +814,7 @@ def _movavg(args, rows, check):
                 counts[lo:hi] += counts_of[lo + offset:hi + offset]
         elif math.isfinite(h) and rows + 2 * h + 1 > 0 and -h - 1 > 0:
             # A negative end counts from the end of the column: only rows i < -h - 1 have a window, [i - h, rows + i + h + 1).
-            # Their number times their length can reach rows² / 8: the 10⁸ bound of the contract does not apply to a negative n.
+            # Their number times their length (``movavg_additions``) can reach rows² / 8 and is charged to the formula's budget.
             start, length, windows = int(-h), int(rows + 2 * h + 1), int(-h - 1)
             for j in range(length):
                 if j % CHECK_EVERY == 0:
@@ -895,11 +911,43 @@ def _negate(value, rows: int):
     return _map1(value, lambda v: -v, lambda v: -v, rows)
 
 
+class _Cost:
+    """Decision Z18 for one formula: the cell operations spent and the intermediate columns alive (contract §9.12 "Cost")."""
+
+    __slots__ = ("spent", "alive")
+
+    def __init__(self):
+        self.spent = 0.0
+        self.alive = 0
+
+    def charge(self, cost: float, at: str):
+        """Charges ``cost`` before the operation ``at`` runs; beyond the budget the formula fails with ``tooCostly``."""
+        self.spent += cost
+        if self.spent > MAX_OPERATIONS:
+            raise FormulaError("tooCostly", at)
+
+    def settle(self, released: list, result, at: str):
+        """The operands' intermediate columns are released and ``result``, when a column, becomes alive."""
+        self.alive -= sum(released)
+        if isinstance(result, Col):
+            self.alive += 1
+            if self.alive > MAX_LIVE_COLUMNS:
+                raise FormulaError("tooCostly", at)
+
+
+def _cell_count(value, rows: int) -> int:
+    """Cells a value holds for the budget: a column ``rows``, anything else 1."""
+    return rows if isinstance(value, Col) else 1
+
+
 def evaluate(node, columns: dict, rows: int, check=lambda: None):
     """The value of a tree over ``columns`` (name -> ``Col``, every column of ``rows`` cells): a float, a text, None (missing),
     ``ABSENT`` or a ``Col``. Depth first, left to right, with an explicit work stack; the first error raises ``FormulaError``.
-    ``check()`` is called every ``CHECK_EVERY`` work items and inside long ``movavg`` loops (it may raise to cancel)."""
-    work, values, done = [(node, False)], [], 0
+    ``check()`` is called every ``CHECK_EVERY`` work items and inside long ``movavg`` loops (it may raise to cancel). Each operation
+    is charged to the formula's budget before it runs, and each result that is a column stays alive until it is consumed
+    (``_Cost``). ``intermediate`` holds, beside each value, whether it is an intermediate column (a column made by an operator or a
+    function, not a column of ``columns``)."""
+    work, values, intermediate, done, cost = [(node, False)], [], [], 0, _Cost()
     while work:
         current, ready = work.pop()
         done += 1
@@ -908,22 +956,34 @@ def evaluate(node, columns: dict, rows: int, check=lambda: None):
         tag = current[0]
         if tag == "num" or tag == "str":
             values.append(current[1])
+            intermediate.append(False)
         elif tag == "ref":
             name = current[1]
             if name not in columns:
                 raise FormulaError("noCol", name)
             values.append(columns[name])
+            intermediate.append(False)
         elif tag == "neg":
             if ready:
-                values.append(_negate(values.pop(), rows))
+                operand = values.pop()
+                cost.charge(_cell_count(operand, rows), "-")
+                result = _negate(operand, rows)
+                cost.settle([intermediate.pop()], result, "-")
+                values.append(result)
+                intermediate.append(isinstance(result, Col))
             else:
                 work.append((current, True))
                 work.append((current[1], False))
         elif tag == "bin":
             if ready:
                 right, left = values.pop(), values.pop()
-                scalar, vector = OPERATORS[current[1]]
-                values.append(_zip(left, right, scalar, vector, rows))
+                operator = current[1]
+                cost.charge(rows if isinstance(left, Col) or isinstance(right, Col) else 1, operator)
+                scalar, vector = OPERATORS[operator]
+                result = _zip(left, right, scalar, vector, rows)
+                cost.settle([intermediate.pop(), intermediate.pop()], result, operator)
+                values.append(result)
+                intermediate.append(isinstance(result, Col))
             else:
                 work.append((current, True))
                 work.append((current[3], False))
@@ -941,8 +1001,15 @@ def evaluate(node, columns: dict, rows: int, check=lambda: None):
                 work.append((args[0], False))
             elif ready:
                 given = values[len(values) - len(args):]
+                released = intermediate[len(intermediate) - len(args):]
                 del values[len(values) - len(args):]
-                values.append(FUNCTIONS[name](given, rows, check))
+                del intermediate[len(intermediate) - len(args):]
+                spent = movavg_additions(given, rows) if name == "movavg" else max(1, sum(_cell_count(v, rows) for v in given))
+                cost.charge(spent, name)
+                result = FUNCTIONS[name](given, rows, check)
+                cost.settle(released, result, name)
+                values.append(result)
+                intermediate.append(isinstance(result, Col))
             else:
                 if name not in FUNCTIONS:
                     raise FormulaError("unkFn", name)

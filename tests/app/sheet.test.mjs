@@ -99,13 +99,53 @@ test('Z10: nesting depth and arguments per call', () => {
   assert.equal(errKey(() => parseFormula('('.repeat(2000) + '1' + ')'.repeat(2000))), 'tooManyTokens');   // refused before any recursion
 });
 
-test('Z10: computed columns per core and the cost of movavg', async () => {
+test('Z10: computed columns per core', async () => {
   const { checkComputedCount } = await import('../../app/js/sheet.js');
   assert.doesNotThrow(() => checkComputedCount(256));
   assert.equal(errKey(() => checkComputedCount(257)), 'tooManyCols');
-  const n = 10000, x = Array.from({ length: n }, (_, i) => i);
-  assert.equal(evalColumn('movavg(x, 9999)', { x }, n).length, n);   // 10,000 rows x 9,999 = 99,990,000 additions
-  assert.equal(errKey(() => evalColumn('movavg(x, 10001)', { x }, n)), 'tooCostly');
+});
+
+/** The error key and argument of a failing column formula. */
+const failure = (formula, columns, n) => { try { evalColumn(formula, columns, n); } catch (e) { return [e.key, e.args.v]; } return null; };
+
+test('Z18: movavgAdditions is the sum of the ECMAScript slice lengths for every n', async () => {
+  const { movavgAdditions } = await import('../../app/js/sheet.js');
+  const slices = (rows, n) => { const x = new Array(rows).fill(1), h = Math.floor(n / 2); let s = 0; for (let i = 0; i < rows; i++) s += x.slice(Math.max(0, i - h), i + h + 1).length; return s; };
+  for (const rows of [1, 2, 3, 7, 20, 61]) {
+    for (const n of [-200, -130, -61, -40, -13, -7, -4, -3, -2, -1, -0, 0, 1, 2, 3, 5, 12, 39, 40, 41, 121, 122, 500, 2.5, -2.5, NaN, Infinity, -Infinity, '7', 'abc', null]) {
+      assert.equal(movavgAdditions(new Array(rows).fill(1), n), slices(rows, n), `rows ${rows}, n ${n}`);
+    }
+  }
+  assert.equal(movavgAdditions([1, 2, 3]), 7, 'n absent means 3');
+  assert.equal(errKey(() => movavgAdditions(3, 1)), 'argKind');
+  assert.equal(errKey(() => movavgAdditions([1], [1])), 'argKind');
+});
+
+test('Z18: one budget of 10^8 cell operations per formula, movavg counted from its slice lengths', () => {
+  const n = 10000, x = Array.from({ length: n }, (_, i) => i % 7 === 3 ? null : i);
+  // movavg(x, 19996) adds 10,000 x 19,997 - 9,998 x 9,999 = 99,999,998 cells; 19996 + 0 * 1 spends 2 more: exactly 10^8.
+  assert.equal(evalColumn('movavg(x, 19996 + 0 * 1)', { x }, n).length, n);
+  assert.deepEqual(failure('movavg(x, 19996 + 0 * (1 + 1))', { x }, n), ['tooCostly', 'movavg'], '10^8 + 1, refused before it runs');
+  assert.deepEqual(failure('0 * 1 + movavg(x, 1e400)', { x }, n), ['tooCostly', 'movavg'], 'n beyond the rows adds every window over all rows');
+  assert.deepEqual(failure('movavg(x, 1e400) + 0', { x }, n), ['tooCostly', '+'], 'the operator at which the budget runs out');
+  // A negative n: windows of rows i < -h - 1, each rows + 2h + 1 long (decision Z18 measured up to rows² / 8).
+  const m = 30000, y = new Array(m).fill(1);
+  assert.deepEqual(failure('movavg(y, -15000)', { y }, m), ['tooCostly', 'movavg'], '7,499 x 15,001 = 112,492,499 additions');
+  assert.equal(evalColumn('movavg(y, -2)', { y }, m).every((v) => v === null), true, 'h = -1: no window, nothing added');
+  // Element-wise operations and functions alone: 499 additions of a 200,000-row column and sum reading it spend exactly 10^8.
+  const r = 200000, z = new Array(r).fill(1), chain = `[z]${'+[z]'.repeat(499)}`;
+  assert.equal(evalColumn(`sum(${chain})`, { z }, r)[0], 1e8);
+  assert.deepEqual(failure(`sum(${chain}, 1)`, { z }, r), ['tooCostly', 'sum'], 'one more cell read');
+});
+
+test('Z18: at most 64 intermediate columns alive at once', () => {
+  const n = 4, x = [1, 2, 3, 4], live = (k) => `sum(${Array(k).fill('[x]+0').join(',')})`;
+  assert.equal(evalColumn(live(64), { x }, n)[0], 640, '64 computed arguments waiting for sum');
+  assert.deepEqual(failure(`[x]*1+${live(64)}`, { x }, n), ['tooCostly', '+'], 'the 65th is made by +');
+  assert.deepEqual(failure(`abs([x])*1+${live(64)}`, { x }, n), ['tooCostly', '+']);
+  assert.equal(evalColumn(`[x]+${live(64)}`, { x }, n)[0], 641, 'a column name is not an intermediate column');
+  assert.equal(evalColumn(`sum(${Array(64).fill('[x]').join(',')}) + [x]*1`, { x }, n)[0], 641, 'consumed columns are released');
+  assert.deepEqual(failure(`sum([x]*1, ${live(64)})`, { x }, n), ['tooCostly', '+']);
 });
 
 test('Z13: cleanSheetColumns keeps well-formed saved computed columns and counts the others', async () => {

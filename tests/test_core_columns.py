@@ -11,6 +11,7 @@ Tolerance, stated before any comparison (contract §9.12, decision Z11), per out
 
 import inspect
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -121,7 +122,7 @@ def evaluate(case_or_inputs):
 # ---- every fixture ----------------------------------------------------------------------------------------------------------------
 
 def test_the_fixtures_are_the_cases_of_card_m858g():
-    assert len(NAMES) == 62 and sum(name.startswith("random-") for name in NAMES) == 40 and "rows-100000" in NAMES
+    assert len(NAMES) == 63 and sum(name.startswith("random-") for name in NAMES) == 40 and "rows-100000" in NAMES and "bounds-cost" in NAMES
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -248,7 +249,7 @@ def test_nesting_at_64_is_accepted_and_at_65_is_too_deep(make):
     assert failure(make(65)) == ("tooDeep", None)
 
 
-def test_tokens_arguments_and_movavg_cost_at_their_bound_and_beyond():
+def test_tokens_and_arguments_at_their_bound_and_beyond():
     accepted = "-1" + "+1" * 511                                # 1,024 tokens
     assert len(formula.tokenize(accepted)) == 1024 and one(accepted + "   ") == 510.0
     assert failure(accepted + "+") == ("tooManyTokens", None)
@@ -257,11 +258,67 @@ def test_tokens_arguments_and_movavg_cost_at_their_bound_and_beyond():
     assert one("sum(" + ",".join(["1"] * 64) + ")") == 64.0
     assert failure("sum(" + ",".join(["1"] * 65) + ")") == ("tooManyArgs", "sum")
     assert failure("NoSuch(" + ",".join(["1"] * 65) + ")") == ("tooManyArgs", "nosuch")
-    rows = 256
-    a = {"a": [float(i) for i in range(rows)]}
-    assert isinstance(one("movavg([a], 390625)", a, rows), formula.Col)       # 256 x 390,625 = 10^8: accepted
-    assert failure("movavg([a], 390627)", a, rows) == ("tooCostly", "movavg")
-    assert failure("movavg([a], 1e400)", a, rows) == ("tooCostly", "movavg")
+
+
+def slice_lengths(rows, n):
+    """The sum over the cells of the length of ECMAScript x.slice(max(0, i - h), i + h + 1), by the slice rules themselves."""
+    h = math.floor(n / 2) if math.isfinite(n / 2) else n / 2
+    total = 0
+    for i in range(rows):
+        def clamp(k):
+            if k != k:
+                return 0
+            k = k if math.isinf(k) else math.trunc(k)
+            return max(rows + k, 0) if k < 0 else min(k, rows)
+        start, end = clamp(max(0, i - h) if h == h else float("nan")), clamp(i + h + 1)
+        total += max(0, end - start)
+    return total
+
+
+@pytest.mark.parametrize("rows", [1, 2, 3, 7, 20, 61])
+def test_movavg_additions_are_the_slice_lengths_for_every_n(rows):
+    x = formula.Col.from_values(np.ones(rows), np.ones(rows, dtype=bool))
+    for n in (-200, -130, -61, -40, -13, -7, -4, -3, -2, -1, -0.0, 0, 1, 2, 3, 5, 12, 39, 40, 41, 121, 122, 500, 2.5, -2.5,
+              math.nan, math.inf, -math.inf):
+        assert formula.movavg_additions([x, float(n)], rows) == slice_lengths(rows, float(n)), (rows, n)
+    assert formula.movavg_additions([x, "7"], rows) == slice_lengths(rows, 7.0)
+    assert formula.movavg_additions([x, "abc"], rows) == 0.0 and formula.movavg_additions([x, None], rows) == rows
+    assert formula.movavg_additions([x], rows) == slice_lengths(rows, 3.0), "n absent means 3"
+
+
+def test_one_budget_of_ten_to_the_eight_cell_operations_per_formula():
+    rows = 10_000
+    x = {"x": [None if i % 7 == 3 else float(i) for i in range(rows)]}
+    # movavg(x, 19996) adds 10,000 x 19,997 - 9,998 x 9,999 = 99,999,998 cells; 19996 + 0 * 1 spends 2 more: exactly 10^8.
+    assert isinstance(one("movavg([x], 19996 + 0 * 1)", x, rows), formula.Col)
+    assert failure("movavg([x], 19996 + 0 * (1 + 1))", x, rows) == ("tooCostly", "movavg"), "10^8 + 1, refused before it runs"
+    assert failure("0 * 1 + movavg([x], 1e400)", x, rows) == ("tooCostly", "movavg"), "every window over all rows"
+    assert failure("movavg([x], 1e400) + 0", x, rows) == ("tooCostly", "+"), "the operator at which the budget runs out"
+    assert failure("-movavg([x], 1e400)", x, rows) == ("tooCostly", "-")
+    assert failure("abs(movavg([x], 1e400))", x, rows) == ("tooCostly", "abs")
+    # A negative n: windows of rows i < -h - 1, each rows + 2h + 1 long.
+    y = {"y": [1.0] * 30_000}
+    assert failure("movavg([y], -15000)", y, 30_000) == ("tooCostly", "movavg"), "7,499 x 15,001 = 112,492,499 additions"
+    assert not one("movavg([y], -2)", y, 30_000).present().any(), "h = -1: no window, nothing added"
+    # Element-wise operations and functions alone: 499 additions of a 200,000-row column and sum reading it spend exactly 10^8.
+    z, chain = {"z": [1.0] * 200_000}, "[z]" + "+[z]" * 499
+    assert one(f"sum({chain})", z, 200_000) == 1e8
+    assert failure(f"sum({chain}, 1)", z, 200_000) == ("tooCostly", "sum"), "one more cell read"
+    assert failure(f"sum({chain}) + 0", z, 200_000) == ("tooCostly", "+"), "two scalars cost 1"
+
+
+def test_at_most_64_intermediate_columns_alive_at_once():
+    x = {"x": [1.0, 2.0, 3.0, 4.0]}
+
+    def live(k):
+        return "sum(" + ",".join(["[x]+0"] * k) + ")"
+
+    assert one(live(64), x, 4) == 640.0, "64 computed arguments waiting for sum"
+    assert failure("[x]*1+" + live(64), x, 4) == ("tooCostly", "+"), "the 65th is made by +"
+    assert failure("abs([x])*1+" + live(64), x, 4) == ("tooCostly", "+")
+    assert one("[x]+" + live(64), x, 4).vals[0] == 641.0, "a column name is not an intermediate column"
+    assert one("sum(" + ",".join(["[x]"] * 64) + ") + [x]*1", x, 4).vals[0] == 641.0, "consumed columns are released"
+    assert failure("sum([x]*1, " + live(64) + ")", x, 4) == ("tooCostly", "+")
 
 
 # ---- refusals ----------------------------------------------------------------------------------------------------------------------
@@ -410,18 +467,36 @@ def worst_tokens_formula():
     return text
 
 
+def worst_power_formula(powers):
+    """``powers`` ECMAScript ``^`` (one Python call of ``js_pow`` per cell, the slowest operation per cell) in groups of at most 63
+    (right-nested, depth 63) joined by ``+``."""
+    groups = [63] * (powers // 63) + ([powers % 63] if powers % 63 else [])
+    return "+".join("^".join(["[a]"] * (k + 1)) for k in groups)
+
+
 def test_the_worst_accepted_formulas_finish_within_the_interactive_deadline():
     rows = LARGEST_ROWS_ONE_COLUMN
-    a = [float(i % 97) + 0.5 for i in range(rows)]
-    text = worst_tokens_formula()
-    result, tokens_time = timed(plain_inputs([text], {"a": a}, rows=rows))
-    assert result.summary["errors"] == 0
-    window = int(1e8 // rows)                                   # 214: rows x (2 floor(n/2) + 1) = rows x 215 > 1e8, n = 213 is the largest
-    n = window - 1 if window % 2 == 0 else window - 2
-    assert rows * (2 * (n // 2) + 1) <= 1e8 < rows * (2 * ((n + 2) // 2) + 1)
-    result, movavg_time = timed(plain_inputs([f"movavg([a], {n})"], {"a": a}, rows=rows))
+    a = [1.0 + float(i % 97) / 1000 for i in range(rows)]      # powers of these stay finite, so every cell is computed
+    operations = int(formula.MAX_OPERATIONS // rows)           # 214 element-wise operations of a column fit the budget
+    assert operations == 214
+    # Decision Z18: the worst formula of card M8.5.8h (about 420 operations of a column) is refused when the budget runs out.
+    result, tokens_time = timed(plain_inputs([worst_tokens_formula()], {"a": a}, rows=rows))
+    assert result.summary["errors"] == 1 and result.columns["error_key"].tolist() == [core_columns.ERROR_CODES["tooCostly"]]
+    # 211 powers and 3 additions: 214 x 466,033 = 99,731,062 cell operations (accepted); one more power is refused at the last +.
+    text = worst_power_formula(211)
+    assert len(formula.tokenize(text)) <= formula.MAX_TOKENS
+    result, power_time = timed(plain_inputs([text], {"a": a}, rows=rows))
     assert result.summary["errors"] == 0 and result.columns["columns_valid"].all()
-    print(f"1,024 tokens at depth 64 on {rows} rows: {tokens_time:.2f} s; movavg at the 1e8 bound on {rows} rows: {movavg_time:.2f} s")
+    # movavg at the budget: n = 213 adds rows x 213 - 106 x 107 = 99,253,687 cells, n = 215 adds 100,185,539 (refused);
+    # a negative n = -430 adds 214 windows of rows - 429 cells: 99,639,256.
+    assert formula.movavg_additions([formula.Col.missing(rows), 213.0], rows) <= 1e8 < formula.movavg_additions([formula.Col.missing(rows), 215.0], rows)
+    assert formula.movavg_additions([formula.Col.missing(rows), -430.0], rows) == 214 * (rows - 429) <= 1e8
+    result, movavg_time = timed(plain_inputs(["movavg([a], 213)", "movavg([a], 215)"], {"a": a}, rows=rows))
+    assert result.summary == {"rows": rows, "errors": 1} and result.columns["columns_valid"][0].all()
+    result, negative_time = timed(plain_inputs(["movavg([a], -430)"], {"a": a}, rows=rows))
+    assert result.summary["errors"] == 0
+    print(f"on {rows} rows: the 1,024-token formula refused in {tokens_time:.2f} s; 211 powers and 3 additions {power_time:.2f} s; "
+          f"movavg at the budget {movavg_time:.2f} s; movavg(-430) {negative_time:.2f} s")
 
 
 def js_slice_bound(value: float, rows: int) -> int:
