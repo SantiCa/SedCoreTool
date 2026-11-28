@@ -133,3 +133,24 @@ def test_the_checker_catches_each_kind_of_violation():
     assert violations("pipeline.py", "from .kernels.binning import bin_edges\nimport pandas\n") == []
     assert violations("pipeline.py", "from .engine import server")
     assert violations("cli.py", "import sedcoretool.engine.server")
+
+
+FORMULA_FORBIDDEN = {"eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "locals", "vars", "__builtins__"}
+
+
+def named_identifiers(source: str) -> set[str]:
+    """Every name and attribute that ``source`` mentions."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Name):
+            found.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            found.add(node.attr)
+    return found
+
+
+def test_the_formula_kernel_names_nothing_that_evaluates_code_or_looks_up_objects_by_name():
+    """Card M8.5.8h (contract §9.12, decision Z10): formulas are hostile text; the evaluator uses a fixed function table only."""
+    source = (PACKAGE / "kernels" / "formula.py").read_text(encoding="utf-8")
+    assert not named_identifiers(source) & FORMULA_FORBIDDEN
+    assert named_identifiers("x = getattr(o, n)\ny = re.compile(p)\n") & FORMULA_FORBIDDEN == {"getattr", "compile"}

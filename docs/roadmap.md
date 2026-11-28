@@ -30,7 +30,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
   capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8h** in progress (most capable, high); 28 Nov 2026 the maintainer chose packed result buffers for formula errors and porting the parser's token-text quirks as they are. V0.155 waits for more cards (maintainer, 27 Nov 2026).
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-h** done; next **M8.5.8i** (fast, medium); **Z18** (formula cost bounds, card M8.5.8h2) waits for the maintainer. V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
   long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 and Z1-Z17 is approved.
@@ -670,6 +670,16 @@ apply (Y4 parity, Y7 public functions, Y9 the form of timing targets). Each card
   `Formula(name, text, interpolate=True)` and `computed_columns(data: pandas.DataFrame, formulas, *, axis="depth") -> tuple[DataFrame,
   dict[str, str]]` (the computed columns, and each failed column's error key). Each calls the kernels and methods; no second copy of a
   formula. (b) Only `ages_at` and `depths_at`; (c) other names. *Recommended: (a).*
+- **Z18 - Cost bounds the formula language still lacks** (found by card M8.5.8h, 28 Nov 2026; both implementations are affected; **waiting
+  for the maintainer**). Measured on the largest accepted table (466,033 rows) on the primary host: (1) `movavg(x, n)` with a negative n
+  escapes the 10⁸ bound (its windows, by ECMAScript `slice`, cost up to rows²/8: 14 s for one call); (2) the 10⁸ bound is per call, so a
+  1,024-token formula holds about 146 `movavg` calls at the bound (11 s) and `[a]^[a]` repeated takes 25-29 s; (3) memory is not bounded:
+  every argument is evaluated before its function, so one 961-token formula kept about 315 intermediate columns alive (about 1.7 GB);
+  a failure would be an engine `INTERNAL`, not a wrong result. (a) Card M8.5.8h2 in both `sheet.js` and `kernels/formula.py`: `movavg`'s
+  cost counted as rows × (window length after `slice`) for every n; one budget of 10⁸ cell operations per formula (each element-wise
+  operation, function cell and `movavg` addition counts) giving `tooCostly`; at most 64 intermediate columns alive at once giving
+  `tooCostly`; well-formed formulas within the budgets unchanged, fixtures regenerated and checked; (b) only the `movavg` fix; (c) nothing
+  (the 120 s deadline and the worker's memory remain the only bounds). *Recommended: (a).*
 
 #### M8.5 cards
 
@@ -1065,7 +1075,30 @@ after. The order is the order of this list; cards written later go before the ga
     bound at and beyond its limit; a seeded generator of about 2,000 random well-formed formulas over random cores; one 100,000-row case.
   - *Tests:* the generator gives the same bytes twice; the Node test re-checks every fixture with `sheet.js`.
   - *Done when:* contract entry and fixtures committed; development gate.
-- [ ] **M8.5.8h - Method `core.columns/1`** (after M8.5.8g).
+- [x] **M8.5.8h - Method `core.columns/1`** (done 28 Nov 2026, development gate).
+  - *As built (28 Nov 2026; most capable / high sub-agent, resumed once after a usage limit; director reviewed the method in full and the
+    evaluator's security-relevant parts, the arithmetic helpers being covered by the fixture parity):* `kernels/formula.py` (hand-written
+    tokenizer without `re`; recursive-descent parser with an explicit depth counter and an operator stack; evaluation with an explicit
+    work stack; fixed `FUNCTIONS` dictionary looked up only with `in`; ECMAScript number helpers; vectorised `round` bit-identical to the
+    exact rule); `methods/core_columns.py` (closed settings, strict `data.columns`, output limit, `interp`, publication, packed errors
+    `error_key` u8, `error_arg_offsets` u32le, `error_arg_bytes` u8, summary `{rows, errors}`; contract §9.12 updated). Fixtures: 0
+    mismatches (203,240 exact, 2,612 within 2 ulp, 154,544 within 1e-12 relative, 53 fragile exact, 84,231 missing slots and 103 errors
+    exact), also with the bundled runtime's NumPy 2.2.6. Bounds accepted at and refused beyond each limit; 10,000 nested parentheses give
+    `tooDeep` without `RecursionError`; `__class__`, `__import__`, `eval`… are plain names. Worst accepted formulas on 466,033 rows: up to
+    29 s (deadline 120 s); gaps found → decision Z18 and card M8.5.8h2. `tests/test_architecture.py` checks that `formula.py` names no
+    `eval`, `exec`, `compile`, `__import__`, `getattr`. Tests: `tests/test_core_columns.py` (140). Checks (Windows): pytest 1,525/9
+    skipped, `npm test` 738/738, typecheck, ruff, `desktop.mjs` engine off and on. `app.js` unchanged.
+- [ ] **M8.5.8h2 - Cost bounds of the formula language** (waits for Z18; before M8.5.8n).
+  - *Goal:* the three gaps of Z18 are closed in `sheet.js` and `kernels/formula.py` alike: `movavg` with any n, one cost budget per
+    formula, a bound on live intermediate columns; each gives `tooCostly`; well-formed formulas within the budgets give the same results.
+  - *Read first:* decision Z18; contract §9.12 (bounds, `movavg`); `sheet.js` (`FORMULA_LIMITS`, `FUN.movavg`, `evalAst`);
+    `kernels/formula.py` (`_movavg`, `evaluate`); `tools/make_core_columns_fixtures.mjs`; `tests/fixtures/formula-corpus.json`.
+  - *Change:* `sheet.js`, `kernels/formula.py`, contract §9.12, TECHNICAL §17.3, fixtures regenerated (only the bound cases may change),
+    tests in both languages.
+  - *Model:* most capable, effort medium (bounds of a hostile-input evaluator in two implementations that must agree).
+  - *Tests:* each new bound at its limit accepted and beyond it refused in both implementations; the M8.5.8f corpus unchanged; all
+    `core_columns` fixtures still matched by the engine; the worst accepted formula on the largest table timed again.
+  - *Done when:* development gate.
   - *Goal:* the engine evaluates computed columns equal to the fixtures within Z11, through `method.run`, with a restricted evaluator:
     never `eval`, `exec`, `compile`, `getattr` or any lookup of Python objects by a name taken from the formula.
   - *Read first:* contract §9.12; ARCHITECTURE §3.1 and §5.1 steps 3-5; `methods/core_ages.py`, `methods/validation.py`, `engine/specs.py`.

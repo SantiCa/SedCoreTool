@@ -237,8 +237,8 @@ float32 NCHW tensors adapt to the existing tiling engine. The module has strict 
 import of app.js or access to browser globals; it is included after unet.js in the standalone build.
 
 Python package (`src/sedcoretool/`): `io.py` (images and masks), `segmentation.py` (masks from a threshold, a
-colour palette or a U-Net), `kernels/` (pure array primitives: intervals, counting, index tiers, age interpolation and its inverse, and in `jstext.py` the ECMAScript rules of `Number()`, `trim`, `split` and `toPrecision(8)`; §25.2),
-`methods/` (versioned scientific methods for the engine, for now `section.intervals/1`, `core.ages/1`, `core.depths/1`, `core.age_model/1` and `core.bacon/1`, and in `validation.py` the strict input checks they
+colour palette or a U-Net), `kernels/` (pure array primitives: intervals, counting, index tiers, age interpolation and its inverse, in `jstext.py` the ECMAScript rules of `Number()`, `trim`, `split` and `toPrecision(8)`, and in `formula.py` the formula language of computed columns, §17.3; §25.2),
+`methods/` (versioned scientific methods for the engine, for now `section.intervals/1`, `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1`, and in `validation.py` the strict input checks they
 share, including `table`, the decoder of record tables of card M8.4.10; §25.2),
 `pipeline.py` (intervals, percentages, indices), `indices.py` (BI and ii schemes),
 `depth.py` (depth and age), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
@@ -1497,6 +1497,12 @@ others are dropped and a message says how many; the stored error is never read, 
 (`interp`), each column used is interpolated linearly to the depth of each row between its neighbouring values, without
 extrapolating (`sheet.js::fillLinear`), because each record is measured at its own depths. Computed columns can apply
 to all cores or to one, are recalculated automatically and are available as variables in Multiproxy.
+
+Implementation: `sheet.js::parseFormula, evalColumn, formulaRefs, fillLinear` with `app.js::applyComputedColumns` (program);
+engine method `core.columns/1` (`methods/core_columns.py`, with the tokenizer, parser, evaluator and `fillLinear` in
+`kernels/formula.py`; [contract §9.12](roadmap-engine-contract.md)), which evaluates one core's formulas in order without `eval` or
+any lookup of Python objects by a name taken from a formula, returns each error's key and full argument in result columns, and
+reproduces the 62 reference fixtures of `tests/fixtures/core_columns/` within decision Z11. The interface does not request it yet.
 
 ### 17.4 Free sheet
 `sheet.js::evalCells`: cells A1… with a number, text or a formula starting with `=`; references, ranges `A1:B5`, the
@@ -3046,7 +3052,7 @@ outputs, deadline). The coordinator checks the request's fields in the contract'
 method and target (a waiting one is answered `cancelled`, a running one is asked to cancel), and answers with `inputs_key` (SHA-256 of
 the method, scope and verified input hashes), the declared dimensions (0 allowed), one packed result buffer (none when every column
 is empty), the descriptions of the table outputs, whose cells are the columns `<name>_values` and `<name>_valid` (the table format of
-contract §4), and a summary of at most 8 KiB (larger is `INTERNAL`). `section.intervals/1` (still requested through `section.analyze` by the interface), `core.ages/1`, `core.depths/1`, `core.age_model/1` and `core.bacon/1` (the latter four not yet requested by the interface) are in the table.
+contract §4), and a summary of at most 8 KiB (larger is `INTERNAL`). `section.intervals/1` (still requested through `section.analyze` by the interface), `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1` (the latter five not yet requested by the interface) are in the table.
 
 From the page (card M8.5.3), `desktop/engine-ipc.js::runMethod` takes `{requestKey, method, scope, target, revision, priority,
 settings_hash, inputs}` and nothing else, and checks every field against `METHODS`, the main process's mirror of `METHOD_SPECS` (a test
