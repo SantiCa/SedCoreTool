@@ -3,7 +3,8 @@
 //
 //   node tools/measure_engine_analysis.mjs --out docs/validation/M8.3.8-windows-v0.150.json [--pairs 6] [--cycles 10]
 //     [--synthetic path/to/package.sedcoretool]     (written by tools/benchmark.py::make_synthetic; needed for the eight-section fixture)
-//     [--only timing,scenarios,responsiveness,stages,cancel,cycles,kill,pixels,ages] [--pixel-pairs 2]   (pixels: card M8.4.9; ages: card M8.5.6)
+//     [--only timing,scenarios,responsiveness,stages,cancel,cycles,kill,pixels,ages,depths,agemodel,bacon,columns,chain] [--pixel-pairs 2]
+//     (pixels: card M8.4.9; ages: card M8.5.6; depths, agemodel, bacon, columns, chain: card M8.5.8i, slice (a); named explicitly, never run by default)
 //
 // Needs `npm i --no-save puppeteer-core@23` at the repository root and `node desktop/scripts/prepare.js --with-examples`.
 // Every sample is recorded. Gates are evaluated from the recorded samples in `verdicts`; nothing is relaxed afterwards.
@@ -751,6 +752,355 @@ if (want('ages')) {
   report.results.ages = record;
 }
 
+// ---- slice (a) timing of core.depths/1, core.age_model/1, core.bacon/1, core.columns/1 and the chain (card M8.5.8i, decision Z14) ------------
+// One fresh process per run, engine off and on in alternating order (1 warm-up pair + PAIRS pairs). Every selected path runs in each process;
+// the page is warm (a throwaway tiny case of every path runs first) and each case is timed in three scenarios:
+//   first:       nothing of the case resident in the engine
+//   unchanged:   the same request again (tables resident; a text is encoded, hashed and sent again: the client keeps no resident text)
+//   one_changed: one input value changed (the depth, the age, one number of the text)
+// Text inputs (`u8`, rank 1) are sent through the bridge (`beginBuffer`/`appendBuffer`/`commitBuffer`) because the engine client has no
+// upload function for them; tokens are released after the timed region. With the engine off the same cases run the JavaScript functions.
+const SLICE_PATHS = ['depths', 'agemodel', 'bacon', 'columns', 'chain'];
+const slicePaths = SLICE_PATHS.filter((name) => want(name) && only);
+const SLICE_TARGETS = {   // decision Z14: primary reference host, warm, request to decoded result, p95
+  depths_100000: { limit_ms: 150, gating: ['first', 'unchanged', 'one_changed'] },
+  agemodel_10000: { limit_ms: 150, gating: ['first', 'unchanged', 'one_changed'] },
+  bacon_10000: { limit_ms: 300, gating: ['first', 'unchanged', 'one_changed'] },
+  columns_100000: { limit_ms: 150, gating: ['first', 'unchanged', 'one_changed'] },
+  chain_100000: { limit_ms: 300, gating: ['one_changed'] },   // "after one value changes"
+};
+const SLICE_FORMULAS = [
+  { name: 'ratio', formula: '[XRF Ca] / [TOC] * 100', interp: true },
+  { name: 'smooth', formula: 'movavg([ratio], 11)', interp: true },
+  { name: 'z', formula: 'zscore([TOC])', interp: false },
+  { name: 'step', formula: 'if([XRF Ca] > 1, round([XRF Ca], 2), cumsum(diff([TOC])))', interp: false },
+];
+const SLICE_FORMULA_CLASSES = ['exact', 'rel', 'rel', 'exact'];
+const SLICE_LAST = { columns: { name: 'rest', formula: '[smooth] - [ratio]', interp: true, klass: 'rel' },
+  chain: { name: 'rate', formula: '[smooth] / ([age] + 1)', interp: true, klass: 'rel' } };
+
+async function sliceRun(mode, paths, texts) {
+  const session = await start(mode);
+  try {
+    await loadFixture(session.page, 'public');
+    return await session.page.evaluate(async (on, paths, texts, baseFormulas, baseClasses, lastFormulas) => {
+      const { createEngineClient } = await import('app://corantool/app/js/engineclient.js');
+      const { buildTableSnapshot, tableInputNames } = await import('app://corantool/app/js/tablesnapshot.js');
+      const { interpAge, parseAgeModelDetailed, baconToAgeText } = await import('app://corantool/app/js/core.js');
+      const { invertModel, toAxis } = await import('app://corantool/app/js/log.js');
+      const { evalColumn, fillLinear, formulaRefs } = await import('app://corantool/app/js/sheet.js');
+      const bridge = window.corantoolDesktop.engine;
+      const client = on ? createEngineClient(bridge) : null;
+      const modelNames = tableInputNames('age_model'), queryNames = tableInputNames('query'), dataNames = tableInputNames('data');
+      const now = () => performance.now();
+      const SCENARIOS = ['first', 'unchanged', 'one_changed'];
+
+      function seeded(seed) { let state = seed >>> 0; return () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32); }
+
+      // 200-knot age model with reversals (as in the ages phase); depth range scaled to [dmin, dmax] when given.
+      function makeModel(seed, knots = 200, dmin = null, dmax = null) {
+        const next = seeded(seed);
+        const depth = new Array(knots), age = new Array(knots), min = new Array(knots), max = new Array(knots);
+        let d = 0, a = 0;
+        for (let i = 0; i < knots; i++) {
+          depth[i] = d; age[i] = a; min[i] = a - (0.05 + next() * 0.4); max[i] = a + (0.05 + next() * 0.4);
+          d += 0.25 + next() * 3.75;
+          a += (i + 1) % 37 === 0 ? -(0.1 + next() * 1.5) : 0.05 + next() * 2.5;
+        }
+        if (dmin !== null) { const top = depth[knots - 1]; for (let i = 0; i < knots; i++) depth[i] = dmin + (depth[i] / top) * (dmax - dmin); }
+        return { depth, age, min, max };
+      }
+      const modelColumns = (m) => [{ name: 'depth', unit: 'm', values: m.depth }, { name: 'age', unit: 'ka', values: m.age },
+        { name: 'age_min', unit: 'ka', values: m.min }, { name: 'age_max', unit: 'ka', values: m.max }];
+
+      // ---- parity helpers: the slots that differ (missing pattern included), and the largest relative difference of a `rel` column ----
+      function diffExact(actual, expected) {
+        if (!Array.isArray(actual) || actual.length !== expected.length) return Math.max(1, expected.length);
+        let n = 0;
+        for (let i = 0; i < expected.length; i++) { const a = actual[i], e = expected[i]; if (!((a == null && e == null) || (a != null && e != null && Object.is(a, e)))) n++; }
+        return n;
+      }
+      function diffRel(actual, expected) {
+        if (!Array.isArray(actual) || actual.length !== expected.length) return { n: Math.max(1, expected.length), max: Infinity };
+        let n = 0, max = 0;
+        for (let i = 0; i < expected.length; i++) {
+          const a = actual[i], e = expected[i];
+          if (a == null || e == null) { if (!(a == null && e == null)) n++; continue; }
+          const err = Math.abs(a - e) / Math.max(1, Math.abs(e));
+          if (err > max) max = err;
+          if (!(err <= 1e-12)) n++;
+        }
+        return { n, max };
+      }
+      const tableMap = (res, name) => Object.fromEntries((res.tables?.[name] ?? []).map((c) => [c.name, c.values]));
+      const summaryEq = (actual, expected) => (Object.keys(expected).every((k) => Object.is(actual?.[k], expected[k])) ? 0 : 1);
+
+      // ---- texts through the bridge (u8, rank 1) ----
+      async function prepareText(text) {
+        const bytes = new TextEncoder().encode(text);
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        return { bytes, hash };
+      }
+      async function uploadU8({ bytes, hash }) {
+        const begun = await bridge.beginBuffer({ dtype: 'u8', shape: [bytes.length], byte_length: bytes.length, sha256: hash });
+        if (begun?.error) throw new Error(`beginBuffer ${JSON.stringify(begun.error)}`);
+        const token = begun.token;
+        for (let offset = 0; offset < bytes.length; offset += 1048576) {
+          const ack = await bridge.appendBuffer(token, offset, bytes.slice(offset, offset + 1048576));
+          if (ack?.error) throw new Error(`appendBuffer ${JSON.stringify(ack.error)}`);
+        }
+        const done = await bridge.commitBuffer(token);
+        if (done?.error) throw new Error(`commitBuffer ${JSON.stringify(done.error)}`);
+        return token;
+      }
+      const prov = (res) => ({ engine_queued_ms: res.provenance?.queued_ms ?? null, engine_reported_ms: res.provenance?.elapsed_ms ?? null });
+
+      // ---- core.depths/1 ----
+      function makeDepthsCase(rows, seed) {
+        const model = makeModel(seed), next = seeded(seed + 17);
+        const amin = Math.min(...model.age), amax = Math.max(...model.age), span = amax - amin, mid = Math.floor(rows / 2);
+        const fixed = new Map([[0, amin], [1, amax], [2, amin - 1], [3, amax + 1], [4, amin - 1e-6], [5, amax + 1e-6], [6, null], [7, null], [8, null], [mid, (amin + amax) / 2]]);
+        const ages = Array.from({ length: rows }, (_, i) => (fixed.has(i) ? fixed.get(i) : amin - 0.02 * span + next() * 1.04 * span));
+        return { rows, model, ages };
+      }
+      function jsDepths(model, ages) {
+        const inverse = invertModel(model), first = inverse.depth[0], last = inverse.depth[inverse.depth.length - 1];
+        let outside = 0;
+        const depth = ages.map((a) => { if (a == null) return null; if (a < first || a > last) outside++; return toAxis(a, 'age', 'depth', model, inverse); });
+        return { depth, summary: { rows: ages.length, outside } };
+      }
+      const perturb = (values, delta) => { const out = values.slice(); let i = Math.floor(out.length / 2); if (out[i] == null) i = out.findIndex((v) => v != null); out[i] += delta; return out; };
+      async function depthsPath(c) {
+        const changed = perturb(c.ages, 0.001);
+        if (!on) {
+          const out = {}; let t;
+          t = now(); jsDepths(c.model, c.ages); out.first = { total_ms: now() - t };
+          t = now(); jsDepths(c.model, c.ages); out.unchanged = { total_ms: now() - t };
+          t = now(); jsDepths(c.model, changed); out.one_changed = { total_ms: now() - t };
+          return out;
+        }
+        const owner = {}, target = crypto.randomUUID(), cols = modelColumns(c.model), out = {};
+        const expect = [jsDepths(c.model, c.ages), jsDepths(c.model, c.ages), jsDepths(c.model, changed)];
+        const queries = [c.ages, c.ages, changed];
+        for (let s = 0; s < 3; s++) {
+          const t0 = now();
+          const mSnap = await buildTableSnapshot(cols), qSnap = await buildTableSnapshot([{ name: 'age', unit: 'ka', values: queries[s] }]);
+          const t1 = now();
+          const mTok = await client.ensureTable(owner, 'age_model', mSnap), qTok = await client.ensureTable(owner, 'query', qSnap);
+          const t2 = now();
+          const res = await client.run('core.depths/1', { scope: 'core', target, revision: s + 1, priority: 'interactive',
+            inputs: { settings: { version: 1 }, [modelNames.meta]: mTok.meta, [modelNames.values]: mTok.values, [modelNames.valid]: mTok.valid,
+              [queryNames.meta]: qTok.meta, [queryNames.values]: qTok.values, [queryNames.valid]: qTok.valid } });
+          const t3 = now();
+          const tables = tableMap(res, 'depths');
+          out[SCENARIOS[s]] = { snapshot_ms: t1 - t0, ensure_ms: t2 - t1, run_ms: t3 - t2, total_ms: t3 - t0, ...prov(res),
+            mismatches: diffExact(tables.depth, expect[s].depth) + (Object.keys(tables).join() === 'depth' ? 0 : 1), summary_mismatches: summaryEq(res.summary, expect[s].summary), max_rel_error: 0 };
+        }
+        client.forget(owner);
+        return out;
+      }
+
+      // ---- core.age_model/1 and core.bacon/1 ----
+      function ageParity(res, text) {
+        const parsed = parseAgeModelDetailed(text), m = parsed.model, t = tableMap(res, 'model');
+        const expected = { rows: m ? m.depth.length : 0, reversals: m ? m.reversals : 0, range_ignored: m?.rangeIgnored ?? 0, bacon: !!m?.bacon, issue: parsed.issue ? parsed.issue.kind : null,
+          issue_depth: parsed.issue ? (Object.is(parsed.issue.depth, -0) ? 0 : parsed.issue.depth) : null };
+        const wantNames = ['depth', 'age', ...(m?.min ? ['age_min', 'age_max'] : [])];
+        let mismatches = Object.keys(t).join() === wantNames.join() ? 0 : 1;
+        if (m) { mismatches += diffExact(t.depth, m.depth) + diffExact(t.age, m.age); if (m.min) mismatches += diffExact(t.age_min, m.min) + diffExact(t.age_max, m.max); }
+        return { mismatches, summary_mismatches: summaryEq(res.summary, expected), max_rel_error: 0 };
+      }
+      function baconParity(res, text, options) {
+        const lines = baconToAgeText(text, options), t = tableMap(res, 'rows');
+        const rows = lines ? lines.map((l) => l.split(', ').map(Number)) : [];
+        let mismatches = lines && Object.keys(t).join() === 'depth,age,age_min,age_max' ? 0 : (lines ? 1 : 0);
+        if (lines) ['depth', 'age', 'age_min', 'age_max'].forEach((name, j) => { mismatches += diffExact(t[name], rows.map((r) => r[j])); });
+        return { mismatches, summary_mismatches: summaryEq(res.summary, { rows: rows.length }), max_rel_error: 0 };
+      }
+      async function textPath(c) {
+        const jsOf = (text) => (c.method === 'core.age_model/1' ? parseAgeModelDetailed(text) : baconToAgeText(text, c.options));
+        if (!on) {
+          const out = {}; let t;
+          t = now(); jsOf(c.texts[0]); out.first = { total_ms: now() - t };
+          t = now(); jsOf(c.texts[0]); out.unchanged = { total_ms: now() - t };
+          t = now(); jsOf(c.texts[1]); out.one_changed = { total_ms: now() - t };
+          return out;
+        }
+        const target = crypto.randomUUID(), out = {}, which = [0, 0, 1];
+        for (let s = 0; s < 3; s++) {
+          const text = c.texts[which[s]];
+          const t0 = now();
+          const prepared = await prepareText(text);
+          const t1 = now();
+          const token = await uploadU8(prepared);
+          const t2 = now();
+          const res = await client.run(c.method, { scope: 'core', target, revision: s + 1, priority: 'interactive', inputs: { settings: c.settings, [c.input]: token } });
+          const t3 = now();
+          out[SCENARIOS[s]] = { snapshot_ms: t1 - t0, ensure_ms: t2 - t1, run_ms: t3 - t2, total_ms: t3 - t0, ...prov(res),
+            ...(c.method === 'core.age_model/1' ? ageParity(res, text) : baconParity(res, text, c.options)) };
+          await bridge.release([token]);
+        }
+        return out;
+      }
+      const changeLine = (text, edit) => { const lines = text.split('\n'); const i = Math.floor(lines.length / 2); lines[i] = edit(lines[i]); return lines.join('\n'); };
+
+      // ---- core.columns/1 and the chain ----
+      function makeColumnsCase(rows, seed, withAge) {
+        const next = seeded(seed), x = new Array(rows), c0 = new Array(rows), c1 = new Array(rows);
+        let d = 0, gap = false;
+        for (let i = 0; i < rows; i++) {
+          d += 0.1 + next() * 0.4; x[i] = d;
+          if (next() < 0.05) gap = !gap;                         // runs of gaps in the first column
+          c0[i] = gap ? null : 0.2 + next() * 4;
+          c1[i] = i === 0 || i === rows - 1 || next() < 0.12 ? 0.5 + next() * 3 : null;   // sparse second column, filled by interpolation
+        }
+        const last = lastFormulas[withAge ? 'chain' : 'columns'];
+        const formulas = [...baseFormulas, { name: last.name, formula: last.formula, interp: last.interp }];
+        const model = withAge ? makeModel(seed + 5, 200, x[0] - 1, x[rows - 1] + 1) : null;
+        return { rows, x, c0, c1, formulas, classes: [...baseClasses, last.klass], model };
+      }
+      function jsColumns(c, x, age) {
+        const n = c.rows, P = new Map([['XRF Ca', c.c0], ['TOC', c.c1]]), missing = new Array(n).fill(null), out = [];
+        for (const f of c.formulas) {
+          const env = {}, put = (k, v) => Object.defineProperty(env, k, { value: v, enumerable: true, writable: true, configurable: true });
+          for (const [k, v] of P) put(k, v);
+          put('depth', missing); put('age', age ?? missing);
+          if (f.interp) for (const r of formulaRefs(f.formula)) if (P.has(r)) put(r, fillLinear(x, P.get(r)));
+          const v = evalColumn(f.formula, env, n);
+          P.set(f.name, v);
+          out.push(v.map((w) => (typeof w === 'number' && Number.isFinite(w) ? w : null)));
+        }
+        return out;
+      }
+      const jsAges = (model, depths) => depths.map((d) => interpAge(model, d));
+      function columnsParity(res, expected, classes) {
+        const t = tableMap(res, 'columns'), cells = res.columns ?? {};
+        let mismatches = Object.keys(t).join() === expected.map((_, k) => `f${k}`).join() ? 0 : 1, maxRel = 0;
+        expected.forEach((e, k) => {
+          if (classes[k] === 'exact') mismatches += diffExact(t[`f${k}`], e);
+          else { const d = diffRel(t[`f${k}`], e); mismatches += d.n; if (d.max > maxRel) maxRel = d.max; }
+        });
+        if (!cells.error_key || cells.error_key.data.some((v) => v !== 0)) mismatches++;
+        return { mismatches, summary_mismatches: summaryEq(res.summary, { rows: expected[0].length, errors: 0 }), max_rel_error: maxRel };
+      }
+      const columnsSettings = (c) => ({ version: 1, formulas: c.formulas, columns: [{ name: 'XRF Ca' }, { name: 'TOC' }] });
+      async function columnsPath(c) {
+        const changedX = perturb(c.x, 0.001);
+        if (!on) {
+          const out = {}; let t;
+          t = now(); jsColumns(c, c.x, null); out.first = { total_ms: now() - t };
+          t = now(); jsColumns(c, c.x, null); out.unchanged = { total_ms: now() - t };
+          t = now(); jsColumns(c, changedX, null); out.one_changed = { total_ms: now() - t };
+          return out;
+        }
+        const owner = {}, target = crypto.randomUUID(), out = {}, xs = [c.x, c.x, changedX];
+        const base = jsColumns(c, c.x, null), expect = [base, base, jsColumns(c, changedX, null)];
+        for (let s = 0; s < 3; s++) {
+          const t0 = now();
+          const snap = await buildTableSnapshot([{ name: 'x', values: xs[s] }, { name: 'c0', values: c.c0 }, { name: 'c1', values: c.c1 }]);
+          const t1 = now();
+          const tok = await client.ensureTable(owner, 'data', snap);
+          const t2 = now();
+          const res = await client.run('core.columns/1', { scope: 'core', target, revision: s + 1, priority: 'interactive',
+            inputs: { settings: columnsSettings(c), [dataNames.meta]: tok.meta, [dataNames.values]: tok.values, [dataNames.valid]: tok.valid } });
+          const t3 = now();
+          out[SCENARIOS[s]] = { snapshot_ms: t1 - t0, ensure_ms: t2 - t1, run_ms: t3 - t2, total_ms: t3 - t0, ...prov(res), ...columnsParity(res, expect[s], c.classes) };
+        }
+        client.forget(owner);
+        return out;
+      }
+      async function chainPath(c) {
+        const changedX = perturb(c.x, 0.001), cols = modelColumns(c.model), xs = [c.x, c.x, changedX];
+        if (!on) {
+          const out = {}; let t;
+          t = now(); jsColumns(c, c.x, jsAges(c.model, c.x)); out.first = { total_ms: now() - t };
+          t = now(); jsColumns(c, c.x, jsAges(c.model, c.x)); out.unchanged = { total_ms: now() - t };
+          t = now(); jsColumns(c, changedX, jsAges(c.model, changedX)); out.one_changed = { total_ms: now() - t };
+          return out;
+        }
+        const owner = {}, ownerData = {}, target = crypto.randomUUID(), targetColumns = crypto.randomUUID(), out = {};
+        const baseAges = jsAges(c.model, c.x), expectAges = [baseAges, baseAges, jsAges(c.model, changedX)];
+        const expect = xs.map((x, s) => jsColumns(c, x, expectAges[s]));
+        for (let s = 0; s < 3; s++) {
+          const t0 = now();
+          const mSnap = await buildTableSnapshot(cols), qSnap = await buildTableSnapshot([{ name: 'depth', unit: 'm', values: xs[s] }]);
+          const a1 = now();
+          const mTok = await client.ensureTable(owner, 'age_model', mSnap), qTok = await client.ensureTable(owner, 'query', qSnap);
+          const a2 = now();
+          const resAges = await client.run('core.ages/1', { scope: 'core', target, revision: s + 1, priority: 'interactive',
+            inputs: { settings: { version: 1 }, [modelNames.meta]: mTok.meta, [modelNames.values]: mTok.values, [modelNames.valid]: mTok.valid,
+              [queryNames.meta]: qTok.meta, [queryNames.values]: qTok.values, [queryNames.valid]: qTok.valid } });
+          const a3 = now();
+          const ageColumn = tableMap(resAges, 'ages').age;
+          const dSnap = await buildTableSnapshot([{ name: 'x', values: xs[s] }, { name: 'c0', values: c.c0 }, { name: 'c1', values: c.c1 }, { name: 'age', unit: 'ka', values: ageColumn }]);
+          const b1 = now();
+          const dTok = await client.ensureTable(ownerData, 'data', dSnap);
+          const b2 = now();
+          const res = await client.run('core.columns/1', { scope: 'core', target: targetColumns, revision: s + 1, priority: 'interactive',
+            inputs: { settings: columnsSettings(c), [dataNames.meta]: dTok.meta, [dataNames.values]: dTok.values, [dataNames.valid]: dTok.valid } });
+          const b3 = now();
+          out[SCENARIOS[s]] = { snapshot_ms: (a1 - t0) + (b1 - a3), ensure_ms: (a2 - a1) + (b2 - b1), run_ms: (a3 - a2) + (b3 - b2), total_ms: b3 - t0,
+            ages_run_ms: a3 - a2, columns_run_ms: b3 - b2,
+            engine_queued_ms: (resAges.provenance?.queued_ms ?? 0) + (res.provenance?.queued_ms ?? 0), engine_reported_ms: (resAges.provenance?.elapsed_ms ?? 0) + (res.provenance?.elapsed_ms ?? 0),
+            ages_not_bit_identical: diffExact(ageColumn, expectAges[s]),   // reported apart: contract §9.8 promises the ages within 1e-9, not bit identity
+            ...columnsParity(res, expect[s], c.classes) };
+        }
+        client.forget(owner); client.forget(ownerData);
+        return out;
+      }
+
+      // ---- the cases ----
+      const bumpAge = (l) => { const p = l.split(','); p[1] = (Number(p[1]) + 0.0001).toFixed(4); return p.join(','); };
+      const bumpMedian = (l) => { const p = l.split('\t'); p[3] = (Number(p[3]) + 1.2345).toFixed(4); return p.join('\t'); };
+      const baconOptions = { center: 'median', depthUnit: 'cm', ageDiv: 1000 };
+      const baconSettings = { version: 1, center: 'median', depth_unit: 'cm', age_divisor: 1000 };
+      const textCase = (method, input, settings, text, bump, options) => ({ method, input, settings, options, texts: [text, changeLine(text, bump)] });
+      const tinyAge = 'depth,age\n0,1\n10,2\n20,3\n\n', tinyBacon = 'depth\tmin\tmax\tmedian\tmean\n0\t1\t3\t2\t2\n10\t2\t4\t3\t3\n20\t3\t5\t4\t4\n';
+      const warm = [
+        ['depths', depthsPath, makeDepthsCase(30, 1)], ['agemodel', textPath, textCase('core.age_model/1', 'text', { version: 1 }, tinyAge, (l) => (l ? `${l}` : '30,4'))],
+        ['bacon', textPath, textCase('core.bacon/1', 'table_text', baconSettings, tinyBacon, bumpMedian, baconOptions)],
+        ['columns', columnsPath, makeColumnsCase(60, 2, false)], ['chain', chainPath, makeColumnsCase(60, 3, true)],
+      ];
+      const plan = [];
+      const add = (path, name, run, c) => { if (paths.includes(path)) plan.push({ name, run, c }); };
+      for (const rows of [1000, 10000, 100000]) add('depths', `depths_${rows}`, depthsPath, makeDepthsCase(rows, 872000 + rows));
+      add('agemodel', 'agemodel_100', textPath, textCase('core.age_model/1', 'text', { version: 1 }, texts.age100, bumpAge));
+      add('agemodel', 'agemodel_10000', textPath, textCase('core.age_model/1', 'text', { version: 1 }, texts.age, bumpAge));
+      add('bacon', 'bacon_10000', textPath, textCase('core.bacon/1', 'table_text', baconSettings, texts.bacon, bumpMedian, baconOptions));
+      for (const rows of [1000, 10000, 100000]) add('columns', `columns_${rows}`, columnsPath, makeColumnsCase(rows, 873000 + rows, false));
+      add('chain', 'chain_100000', chainPath, makeColumnsCase(100000, 874000, true));
+
+      for (const [path, run, c] of warm) if (paths.includes(path)) await run(c);   // warm: a throwaway tiny case of each path
+      const out = {};
+      for (const { name, run, c } of plan) {
+        const meta = c.rows ? { rows: c.rows } : { text_bytes: new TextEncoder().encode(c.texts[0]).length };
+        if (c.formulas) meta.formulas = c.formulas.map((f) => ({ name: f.name, formula: f.formula, interp: f.interp }));
+        if (c.model) meta.model_knots = c.model.depth.length;
+        out[name] = { ...meta, ...(await run(c)) };
+      }
+      return out;
+    }, mode === 'on', paths, texts, SLICE_FORMULAS, SLICE_FORMULA_CLASSES, SLICE_LAST);
+  } finally { await session.stop(); }
+}
+
+if (slicePaths.length) {
+  log('slice (a)', slicePaths.join(','));
+  const ageFixture = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/age_model/age-large-10000.json'), 'utf8'));
+  const baconFixture = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/age_model/bacon-large-10000.json'), 'utf8'));
+  const ageLines = ageFixture.inputs.text.split('\n');
+  const texts = { age: ageFixture.inputs.text, age100: ageLines.slice(0, 101).join('\n') + '\n', bacon: baconFixture.inputs.table_text };
+  const record = { warmup: { off: await sliceRun('off', slicePaths, texts), on: await sliceRun('on', slicePaths, texts) }, pairs: [] };
+  for (let pair = 0; pair < PAIRS; pair++) {
+    const order = pair % 2 === 0 ? ['off', 'on'] : ['on', 'off'], entry = { order };
+    for (const mode of order) entry[mode] = await sliceRun(mode, slicePaths, texts);
+    record.pairs.push(entry);
+  }
+  record.inputs = { age_text_fixture: 'tests/fixtures/age_model/age-large-10000.json', bacon_text_fixture: 'tests/fixtures/age_model/bacon-large-10000.json',
+    age_100_line_text: 'the first 101 lines (header and 100 rows) of the 10,000-row age text', formulas_columns: [...SLICE_FORMULAS, SLICE_LAST.columns], formulas_chain: [...SLICE_FORMULAS, SLICE_LAST.chain],
+    generated: 'seeded linear congruential generators; models of 200 knots with a reversal every 37th knot and age_min/age_max; columns and chain data: depths ascending, first column with runs of gaps, second column sparse' };
+  report.results.slice_a = record;
+}
+
 // ---- verdicts (the gates of contract §7, evaluated on the recorded samples) -------------------------------------------------
 
 const v = report.verdicts, R = report.results;
@@ -853,6 +1203,34 @@ if (R.ages) {
     }
   }
   v.ages = { pass: allPass, n_pairs: ag.pairs.length, cases };
+}
+if (R.slice_a) {
+  // Decision Z14 targets: p95 of the engine-on total (request to decoded result) on the recorded pairs; the matched formula is reported, not gating.
+  const sa = R.slice_a, scenarios = ['first', 'unchanged', 'one_changed'], cases = {};
+  let allPass = true, parityMismatches = 0;
+  for (const caseName of Object.keys(sa.pairs[0].on)) {
+    cases[caseName] = { target: SLICE_TARGETS[caseName] ?? null };
+    for (const scenario of scenarios) {
+      const onItems = sa.pairs.map((p) => p.on[caseName][scenario]), offSamples = sa.pairs.map((p) => p.off[caseName][scenario].total_ms), onSamples = onItems.map((x) => x.total_ms);
+      const med = (key) => round(median(onItems.map((x) => x[key])), 2);
+      const mismatches = onItems.reduce((n, x) => n + x.mismatches + x.summary_mismatches, 0);
+      parityMismatches += mismatches;
+      const target = SLICE_TARGETS[caseName], gates = !!target && target.gating.includes(scenario);
+      const p95 = percentile(onSamples, 0.95), pass = target ? p95 <= target.limit_ms : null;
+      if (gates && !pass) allPass = false;
+      if (mismatches) allPass = false;
+      cases[caseName][scenario] = {
+        p95_on_ms: round(p95, 2), median_on_ms: round(median(onSamples), 2), max_on_ms: round(Math.max(...onSamples), 2), p95_js_ms: round(percentile(offSamples, 0.95), 2), median_js_ms: round(median(offSamples), 2),
+        target_ms: target ? target.limit_ms : null, gating: gates, pass: gates ? pass : null, note: `nearest-rank p95 of ${onSamples.length} samples is the maximum`,
+        matched_timing_not_gating: timingVerdict(offSamples, onSamples),
+        stages_median_ms: { snapshot_ms: med('snapshot_ms'), ensure_ms: med('ensure_ms'), run_ms: med('run_ms'), engine_queued_ms: med('engine_queued_ms'), engine_reported_ms: med('engine_reported_ms'),
+          ...(onItems[0].ages_run_ms === undefined ? {} : { ages_run_ms: med('ages_run_ms'), columns_run_ms: med('columns_run_ms') }), total_ms: round(median(onSamples), 2) },
+        parity: { mismatches, summary_mismatches: onItems.reduce((n, x) => n + x.summary_mismatches, 0), max_rel_error: Math.max(...onItems.map((x) => x.max_rel_error)),
+          ...(onItems[0].ages_not_bit_identical === undefined ? {} : { ages_not_bit_identical_slots: onItems.reduce((n, x) => n + x.ages_not_bit_identical, 0) }) },
+      };
+    }
+  }
+  v.slice_a = { pass: allPass, parity_mismatches: parityMismatches, n_pairs: sa.pairs.length, targets: SLICE_TARGETS, cases };
 }
 v.not_measured = ['macOS and Linux', 'a clean Windows machine', 'cold cache after a reboot', 'saturated CPU', 'save interrupted during a job (covered separately by tests/e2e/interrupted-saves.mjs)'];
 

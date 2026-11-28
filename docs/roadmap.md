@@ -30,7 +30,8 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
   capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-h** done; next **M8.5.8i** (fast, medium); **Z18** (formula cost bounds, card M8.5.8h2) waits for the maintainer. V0.155 waits for more cards (maintainer, 27 Nov 2026).
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-i** done; Z18 approved (card M8.5.8h2 next, most capable, medium). M8.5.8i: `core.columns/1` 100,000 rows failed Z14
+  (176-185 ms vs 150); correction card M8.5.8i2 proposed, M8.5.8n waits for the maintainer. V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
   long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 and Z1-Z17 is approved.
@@ -679,7 +680,8 @@ apply (Y4 parity, Y7 public functions, Y9 the form of timing targets). Each card
   cost counted as rows × (window length after `slice`) for every n; one budget of 10⁸ cell operations per formula (each element-wise
   operation, function cell and `movavg` addition counts) giving `tooCostly`; at most 64 intermediate columns alive at once giving
   `tooCostly`; well-formed formulas within the budgets unchanged, fixtures regenerated and checked; (b) only the `movavg` fix; (c) nothing
-  (the 120 s deadline and the worker's memory remain the only bounds). *Recommended: (a).*
+  (the 120 s deadline and the worker's memory remain the only bounds). *Recommended: (a).* **Approved (a) by the maintainer on
+  28 Nov 2026.**
 
 #### M8.5 cards
 
@@ -1114,7 +1116,30 @@ after. The order is the order of this list; cards written later go before the ga
     names (`noCol`, `unkFn`); the worst accepted formula finishes within the interactive deadline (time recorded); transport with cancel and
     superseding. `pytest`, `ruff`, `npm test`.
   - *Done when:* development gate.
-- [ ] **M8.5.8i - Timing of the new paths of slice (a)** (after M8.5.8c, M8.5.8e, M8.5.8h; waits for Z14).
+- [x] **M8.5.8i - Timing of the new paths of slice (a)** (done 28 Nov 2026, development gate; **`core.columns/1` at 100,000 rows failed
+  Z14**, M8.5.8n waits for the maintainer).
+  - *As built (28 Nov 2026; fast / medium sub-agent, sampled review by the director):* `tools/measure_engine_analysis.mjs` gains the phases
+    `depths`, `agemodel`, `bacon`, `columns`, `chain` (only when named in `--only`); one fresh process per run, 1 warm-up + 6 alternating
+    pairs, scenarios first / unchanged / one_changed, stages reported separately; texts (`u8`) uploaded through the bridge (no program
+    change). Result `docs/validation/M8.5.8i-slice-a-windows.json` (commit 568f16b; Ryzen 7 7700X, 31.1 GiB, Electron 45.2.2, runtime
+    3.12.16). Z14 p95 (maximum of 6): depths 100,000 ≤ 95.6 ms (target 150) pass; age text 10,000 ≤ 113.7 ms (150) pass; Bacon 10,000
+    ≤ 164.4 ms (300) pass; chain after one value changes 293.0 ms (300) pass by 7 ms; **columns 100,000 fails**: first 176.3 ms and
+    one_changed 185.1 ms (unchanged 143.1 ms) against 150. Of its ~168 ms median, ~41 ms is the table upload, ~62 ms the engine and
+    ~60 ms outside it (settings upload, IPC, result download and decode); narrowest next correction: profile and shorten the download and
+    decode of the packed result (card M8.5.8i2). Parity: 0 mismatches on every sample; the chain's engine ages differ from JavaScript in
+    the last bit in 4,602 slots, within §9.8's 1e-9. JavaScript medians (not gating): columns 100,000 67-71 ms. Windows only.
+- [ ] **M8.5.8i2 - Faster round trip of `core.columns/1`** (waits for the maintainer's decision on M8.5.8i; like M8.5.6b for `core.ages/1`).
+  - *Goal:* `core.columns/1` at 100,000 rows with the 5 formulas of M8.5.8i meets Z14 (p95 ≤ 150 ms first and one_changed) without
+    changing any result; the chain keeps its margin.
+  - *Read first:* the *As built* of M8.5.8i and M8.5.6b; `docs/validation/M8.5.8i-slice-a-windows.json`; `app/js/engineclient.js` (run,
+    result download and decode); `desktop/engine-ipc.js`; `src/sedcoretool/engine/server.py` and `worker.py` (result packing).
+  - *Steps:* (1) profile the ~60 ms outside the engine (settings upload, IPC, download, decode) and the 41 ms upload; (2) the narrowest
+    change that removes the largest share (for example decoding packed `f64le` columns without boxed copies, fewer IPC round trips);
+    (3) re-measure with the same tool and cases.
+  - *Model:* most capable, effort medium (protocol and transfer code shared by every method).
+  - *Tests:* existing engine transport tests; parity of every sample; `npm test`, `pytest`, `desktop.mjs` engine on and off.
+  - *Done when:* the new measurement passes Z14 for columns 100,000, or the measurement and the next correction are recorded for the
+    maintainer.
   - *Goal:* the end-to-end times of `core.depths/1`, `core.age_model/1`, `core.bacon/1`, `core.columns/1` and of the chain `core.ages/1` →
     `core.columns/1` are measured against Z14 before any of their interface cards (lesson of M8.3).
   - *Read first:* contract §7; `tools/measure_engine_analysis.mjs` (phase `ages`); the *As built* of M8.5.6 and M8.5.6b.
