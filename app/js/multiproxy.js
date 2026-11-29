@@ -9,6 +9,7 @@ import { DELIVERY, armed, busy, compositeMarks, compositeTaxonPoints, cropState,
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
 import { interpAge, parseAgeModel, toCSV } from './core.js';
 import { coreAgeRelation } from './coredata.js';
+import { coreEnginePending } from './enginedepths.js';
 import { buildLogSVG, compositeRows, decodeText, eventShadeOptions, eventShading, mergedStyle, parseTable, validHexColor } from './log.js';
 import { renderFigure, verticalStyleHTML } from './figures.js';
 import { INTERP_DEFAULT, INTERP_METHODS, RAMPS, colorRange, contourLevels, contourSegments, interpolate, maskLand, rampColor, visibleSeaOptions } from './interp.js';
@@ -1660,7 +1661,7 @@ export function initMultiproxy() {
       geoRT.samples.forEach((s, i) => rows.push([geoCore(s.core)?.name, s.x, s.depth, s.age, ...s.raw, geoCat(geoRT.labels[i]?.label)?.name ?? '', geoRT.labels[i]?.source ?? '', geoCat(geoRT.preds[i]?.label)?.name ?? '', geoRT.preds[i]?.prob]));
       saveFile(`${safe(S.name)}_clasificacion_intervalos.csv`, withProv(toCSV(rows)), 'text/csv');
     };
-    if (S.cores.some((c) => c?.ageAnalysis?.state === 'pending')) void settleCoreAges(S.cores).then(writePredCsv);
+    if (coreEnginePending(S.cores)) void settleCoreAges(S.cores).then(writePredCsv);
     else writePredCsv();
   });
 }

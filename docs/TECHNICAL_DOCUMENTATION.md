@@ -168,6 +168,7 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns and the error-text function passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`) | Yes |
 | `agemodel.js` | Status line of a parsed age model (`describeAgeModel`) and a Bacon table as the age-box text with its comment header (`baconAgeText`, translated labels passed in) (card M8.5.8k; moved out of `app.js`) | Yes |
 | `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
+| `enginedepths.js` | Per-core state (`pending`, `ready`, `error`) and publication for `core.depths/1` when the engine experiment is on: the depths of a core's age-axis record series, one request per core through the `corejobs.js` gate, kept by inputs and superseded by revision, without JavaScript fallback; `coreEngineNotice` and `coreEnginePending` give the Data tab's banner and the CSV exports the state of ages and depths together (card M8.5.8l) | Yes |
 | `engineages.js` | Per-core row-age state (`pending`, `ready`, `error`) and publication for `core.ages/1` when the engine experiment is on, preserving imported ages and superseding stale revisions without JavaScript fallback (card M8.5.8); with a gate from `corejobs.js` each core's table uploads and `core.ages/1` run wait for a place (card M8.5.8a) | Yes |
 | `tiledview.js` | The viewer of tiled sections (card M8.4.30 step 4): working image from the pyramid, tile cache and schedulers, mask overlay, the dialog of a long build or copy; context object from `app.js` | No (controller) |
 | `tiledtools.js` | Editing tiled sections (card M8.4.30 step 3): strokes on edit windows, undo and redo of tiled edits, wand, lasso, scissors and object operations, the wait for objects' statistics; context object from `app.js` | No (controller) |
@@ -1236,7 +1237,8 @@ external records and interval bands, in depth or age.
 - To go from age to depth the inverted model is used (age→depth pairs sorted by age), which **assumes that age
   increases with depth**.
 - The engine method `core.depths/1` ([contract §9.10](roadmap-engine-contract.md), `methods/core_depths.py`) implements this inverse
-  and reproduces the program's results bit for bit; the interface does not request it yet.
+  and reproduces the program's results bit for bit. With the engine experiment on, the interface requests it for the depths of
+  age-axis records in a core's merged table (`enginedepths.js`, §17.1); drawing still converts with `log.js::toAxis`.
 
 ### 15.3 Window
 The user chooses from–to on the active axis. Intervals overlapping the window are drawn and everything is clipped
@@ -1418,10 +1420,19 @@ Implementation: `sheet.js::parseFormula, evalColumn, evalCells, fillLinear`, `pl
 ### 17.1 The data of a core
 All the data of a core are joined into one table, sorted by depth (`refreshCoreData`): (1) the bioturbation of the
 images per interval (%, BI, ii, % per ichnotaxon; in the units of the core), (2) external records (those in age are
-converted to depth with the inverted age model), (3) imported data and (4) manual columns; then computed columns are
+converted to depth with the inverted age model; with the engine experiment on, by `core.depths/1`, contract §9.10, with
+bit-identical depths), (3) imported data and (4) manual columns; then computed columns are
 applied. Each row carries the depth of its value; the age is that of the imported data if present, otherwise that
 of the age model. A core without any depth (age only) is stored by age only. Each column remembers its origin (`src`:
-imported, record, from images, manual, computed), which the Data tab shows as a coloured tag.
+imported, record, from images, manual, computed), which the Data tab shows as a coloured tag. A column name read from a
+file is always an own column of the core (a column called `__proto__` included).
+
+With the engine experiment on (`enginedepths.js`), all age-axis series of a core go in one `core.depths/1` request (their ages
+concatenated into one `age` column, split back per series). Until it answers, those series are left out of the merged table and
+the Data tab shows the pending note; a failure shows the translated error with **Retry** (which restarts the engine once and runs the
+failed age and depth requests again), and nothing is computed in JavaScript. When the depths arrive the core is merged again from its
+sources, and its row ages are then requested for the new rows. Without an age model, or with no age-axis series, nothing is sent.
+CSV exports wait for pending ages and depths.
 
 ### 17.2 Table and editing
 The table shows the active core or all cores: depth, age, columns ordered by origin and, if asked, the category of
@@ -3059,7 +3070,7 @@ outputs, deadline). The coordinator checks the request's fields in the contract'
 method and target (a waiting one is answered `cancelled`, a running one is asked to cancel), and answers with `inputs_key` (SHA-256 of
 the method, scope and verified input hashes), the declared dimensions (0 allowed), one packed result buffer (none when every column
 is empty), the descriptions of the table outputs, whose cells are the columns `<name>_values` and `<name>_valid` (the table format of
-contract §4), and a summary of at most 8 KiB (larger is `INTERNAL`). `section.intervals/1` (still requested through `section.analyze` by the interface), `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1` (the latter five not yet requested by the interface) are in the table.
+contract §4), and a summary of at most 8 KiB (larger is `INTERNAL`). `section.intervals/1` (still requested through `section.analyze` by the interface), `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1` (the latter three not yet requested by the interface) are in the table.
 
 From the page (card M8.5.3), `desktop/engine-ipc.js::runMethod` takes `{requestKey, method, scope, target, revision, priority,
 settings_hash, inputs}` and nothing else, and checks every field against `METHODS`, the main process's mirror of `METHOD_SPECS` (a test

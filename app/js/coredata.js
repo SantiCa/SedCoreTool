@@ -16,16 +16,24 @@ import { compositeRows, invertModel } from './log.js';
  *   imp?: {depth: (number | null)[] | null, age: (number | null)[] | null, proxies?: Record<string, (number | null)[]>} | null,
  *   user?: Record<string, {d: (number | null)[], v: (number | null)[]}>,
  *   depth: number[] | null, age: (number | null)[] | null, proxies: Record<string, (number | null)[]>,
- *   src: Record<string, string>, ageText: string, ageAnalysis?: any}} CoreLike
+ *   src: Record<string, string>, ageText: string, ageAnalysis?: any, depthAnalysis?: any}} CoreLike
+ */
+
+/**
+ * @typedef {(c: CoreLike, req: {ages: (number | null)[][], model: AgeModel, depthUnit: string, ageUnit: string}) => (number | null)[][] | null} ResolveDepths
  */
 
 /**
  * Series of one core from its images (bioturbation per interval) and external records, in core units.
+ * With `resolveDepths` (the engine experiment, card M8.5.8l) the depths of age-axis record series come from it, one array per series of
+ * `req.ages` in record order, instead of the inverted age model; while it returns null those series are left out. `clearDepths` is
+ * called instead when the core has no age-axis series to place (no age model, or no such record).
  * @param {CoreLike} c
- * @param {{classes?: readonly ClassLike[], bioLabel?: string, analyzeSection?: ((s: SectionLike) => void) | null}} [options]
+ * @param {{classes?: readonly ClassLike[], bioLabel?: string, analyzeSection?: ((s: SectionLike) => void) | null,
+ *   resolveDepths?: ResolveDepths | null, clearDepths?: ((c: CoreLike) => void) | null}} [options]
  * @returns {CorePart[]}
  */
-export function collectCoreParts(c, { classes = [], bioLabel = 'Bioturbation %', analyzeSection = null } = {}) {
+export function collectCoreParts(c, { classes = [], bioLabel = 'Bioturbation %', analyzeSection = null, resolveDepths = null, clearDepths = null } = {}) {
   /** @type {CorePart[]} */
   const parts = [];
   const base = c.units || 'm', model = c.ageModel.model;
@@ -51,11 +59,21 @@ export function collectCoreParts(c, { classes = [], bioLabel = 'Bioturbation %',
     });
     parts.push({ depth: rows.map((r) => r.depth), age: null, vals, src: 'img' });
   }
-  const inv = model ? invertModel(model) : null;
+  const ageSeries = model ? c.records.filter((rec) => rec.axis === 'age').flatMap((rec) => rec.series.map((se) => se.x)) : [];
+  if (resolveDepths && !ageSeries.length) clearDepths?.(c);
+  const engineDepths = resolveDepths && ageSeries.length
+    ? resolveDepths(c, { ages: ageSeries, model: /** @type {AgeModel} */ (model), depthUnit: base, ageUnit: c.ageModel.units || 'ka' }) : null;
+  const inv = model && !resolveDepths ? invertModel(model) : null;
+  let ageIndex = 0;
   for (const rec of c.records) {
     for (const se of rec.series) {
-      const depth = rec.axis === 'age' ? (inv ? se.x.map((a) => (a == null ? null : interpAge(inv, a))) : null) : se.x;
-      if (depth) parts.push({ depth, age: rec.axis === 'age' ? se.x : null, vals: { [se.name]: se.y }, src: 'rec' });
+      /** @type {readonly (number | null)[] | null} */
+      let depth = se.x;
+      if (rec.axis === 'age') {
+        if (resolveDepths) depth = engineDepths ? engineDepths[ageIndex++] ?? null : null;
+        else depth = inv ? se.x.map((a) => (a == null ? null : interpAge(inv, a))) : null;
+      }
+      if (depth) parts.push({ depth: /** @type {(number | null)[]} */ (depth), age: rec.axis === 'age' ? se.x : null, vals: { [se.name]: se.y }, src: 'rec' });
     }
   }
   return parts;
@@ -74,16 +92,26 @@ export function computeCoreAges(depths, importedAges, model) {
 }
 
 /**
+ * Set `obj[name]` as an own data property whatever the name: a column called `__proto__` read from a file would otherwise replace the
+ * object's prototype instead of becoming a column (card M8.5.8l).
+ * @template T
+ * @param {Record<string, T>} obj @param {string} name @param {T} value
+ */
+function setOwnColumn(obj, name, value) {
+  Object.defineProperty(obj, name, { value, writable: true, enumerable: true, configurable: true });
+}
+
+/**
  * Recompute the derived arrays of a core (all sources merged on the union of depths).
  * @param {CoreLike} c
  * @param {{classes?: readonly ClassLike[], bioLabel?: string, analyzeSection?: ((s: SectionLike) => void) | null,
  *   afterMerge?: ((c: CoreLike) => void) | null,
  *   resolveAges?: ((c: CoreLike, req: {depths: number[], importedAges: (number | null)[], model: AgeModel, depthUnit: string, ageUnit: string}) => void) | null,
- *   clearAges?: ((c: CoreLike) => void) | null}} [options]
+ *   clearAges?: ((c: CoreLike) => void) | null, resolveDepths?: ResolveDepths | null, clearDepths?: ((c: CoreLike) => void) | null}} [options]
  */
-export function mergeCoreData(c, { classes = [], bioLabel = 'Bioturbation %', analyzeSection = null, afterMerge = null, resolveAges = null, clearAges = null } = {}) {
+export function mergeCoreData(c, { classes = [], bioLabel = 'Bioturbation %', analyzeSection = null, afterMerge = null, resolveAges = null, clearAges = null, resolveDepths = null, clearDepths = null } = {}) {
   if (c.frozen) return; // read-only copy (windows built from the light index)
-  const parts = collectCoreParts(c, { classes, bioLabel, analyzeSection }), model = c.ageModel.model;
+  const parts = collectCoreParts(c, { classes, bioLabel, analyzeSection, resolveDepths, clearDepths }), model = c.ageModel.model;
   if (c.imp) parts.push({ depth: c.imp.depth, age: c.imp.age, vals: c.imp.proxies || {}, src: 'imp' });
   for (const [name, u] of Object.entries(c.user || {})) parts.push({ depth: u.d, age: null, vals: { [name]: u.v }, src: 'man' });
   c.ageText = c.ageModel.text; c.src = {};
@@ -113,7 +141,7 @@ export function mergeCoreData(c, { classes = [], bioLabel = 'Bioturbation %', an
     c.depth = null; c.age = rows.length ? rows.map((r) => r.a) : null;
   }
   c.proxies = {};
-  for (const q of parts) for (const name of Object.keys(q.vals)) { c.proxies[name] = rows.map(() => null); c.src[name] = q.src; }
+  for (const q of parts) for (const name of Object.keys(q.vals)) { setOwnColumn(c.proxies, name, rows.map(() => null)); setOwnColumn(c.src, name, q.src); }
   rows.forEach((r, k) => { for (const [name, arr] of Object.entries(r.q.vals)) c.proxies[name][k] = arr?.[r.i] ?? null; });
   afterMerge?.(c);
 }

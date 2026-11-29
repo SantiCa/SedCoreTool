@@ -29,7 +29,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Found, not done:** **Q19** (intermittent macOS "window: labels"; most capable, medium), **Q17** (spurious BUSY notices; most capable, medium), and council audit of 28 Nov 2026 (**Q24–Q29**: hostile-input hardening, tiled sync/backup/restore races, kernel/client concurrency edge cases, ZIP64 cap, LGPL/packaging/standalone/CI, tests/i18n/docs).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-k**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8l** (most capable, medium); quirks of slice (a) → card
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8m** (most capable, medium; its open overflow point first); quirks of slice (a) → card
   **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
@@ -1217,7 +1217,17 @@ after. The order is the order of this list; cards written later go before the ga
   - *Tests:* Node: status for a model, reversals, a pasted Bacon table, an ignored range, a repeated depth, no model; the Bacon text byte-equal
     to today's for median and mean; `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`.
   - *Done when:* `app.js` is shorter and the checks pass; development gate.
-- [ ] **M8.5.8l - Record depths from the engine** (engine experiment; waits for Z3 and for M8.5.8i's `depths` result).
+- [x] **M8.5.8l - Record depths from the engine** (done 29 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (29 Nov 2026; most capable / medium sub-agent; director reviewed the changes to `coredata.js`, `app.js`, `datatab.js`,
+    `multiproxy.js` and the structure of the new module):* pure module `app/js/enginedepths.js` (`createEngineDepths`: per-core
+    `depthAnalysis` pending/ready/error, one `core.depths/1` per core with all its age-axis series concatenated, cached by inputs,
+    superseded by revision, through `coreJobGate`, `INVALID_BUFFER` retry and one automatic restart, no JavaScript fallback; the model
+    shares the resident `age_model` table with `core.ages/1`; `coreEngineNotice`/`coreEnginePending` combine ages and depths for the Data
+    tab banner and the CSV waits in `datatab.js` and `multiproxy.js`, files outside the card's list). `coredata.js`: hooks
+    `resolveDepths`/`clearDepths`; while pending those series are absent; `setOwnColumn` makes every column name, `__proto__` included,
+    an own property (test failing before). Publication through a fresh merge (M8.5.8j), no loop. `tests/app/engine-depths.test.mjs` (7),
+    a `desktop.mjs` step (engine on equal to off bit for bit). Checks (Windows): `npm test` 780/780, typecheck, `build_standalone.py`,
+    `desktop.mjs` engine off and on. `app.js` 4,572 → 4,572 lines. The same `__proto__` pattern elsewhere → Q24 "Also".
   - *Also (found in M8.5.8g, added 28 Nov 2026):* `coredata.js` sets `c.proxies[name]` for an imported column named `__proto__`, which
     replaces the prototype of the core's `proxies` object (no code runs; later lookups are corrupted). Build `proxies` so that every name,
     `__proto__` included, is an own property (or refuse that name visibly); a Node test that fails before the fix.
@@ -1677,6 +1687,10 @@ web/frontend security, UI correctness and architecture cards sit here.
 
 - [ ] **Q24 - Guard project load, cell edits, free-sheet formulas, tick loops and pyramid readers against hostile inputs** (council audit, 28 Nov 2026).
   - *Goal:* close verified prototype-pollution, renderer-hang/OOM and pyramid-decompression-bomb defects on untrusted projects, tables and cached pyramid files.
+  - *Also (found in M8.5.8l, added 29 Nov 2026):* the same `__proto__` assignment remains in `geo.js::coreFromRows` (`proxies[headers[c]] = …`
+    for an imported header), `computedcolumns.js::applyComputedColumns` (`c.proxies[col.name]`, `c.src[col.name]` for a computed column
+    named `__proto__` typed in the interface; project load already drops it, Z13) and the code building `P` in `multiproxy.js::addImported`;
+    use `coredata.js::setOwnColumn` (or the same rule) with a test each that fails before the fix.
   - *Read first:* `app/js/computedcolumns.js` (`applyCellEdits`, `applyComputedColumns`); `app/js/app.js` (`loadProject`, `renderTrain`); `app/js/datatab.js` (`cellResults`); `app/js/coredata.js` (`mergeCoreData`); `app/js/geo.js` (`coreFromRows`, `buildSamples`, `mapSummary`); `app/js/multiproxy.js` (`normalizeGeo`, `addImported`); `app/js/learn.js` (`Classifier.fit`); `app/js/sheet.js` (`evalCells`); `app/js/locmap.js` (`lmMultiples`, `buildLocMapSVG`); `app/js/log.js` (`niceTicks`, `mergedStyle`); `app/js/plot.js` (`ticksOf`); `src/sedcoretool/store/tiles.py`; `src/sedcoretool/store/format.py` (`read_description`); `desktop/tile-reader.js`; `desktop/trainer.js` (`Trainer.install`).
   - *Change:*
     1. Prototype pollution & `Object.prototype` collisions: use `Object.hasOwn` on `c.proxies`/`c.edits` lookups (`computedcolumns.js`, `datatab.js`), strip/reject `__proto__`/`constructor`/`prototype` when sanitizing loaded project objects before `Object.assign(S.settings, ...)` (`app.js`), and use `Map` or `Object.create(null)` for dynamic column/class/label dictionaries (`coredata.js`, `geo.js`, `multiproxy.js`, `learn.js`).

@@ -20,6 +20,7 @@
     "app/js/engineanalysis.js",
     "app/js/corejobs.js",
     "app/js/engineages.js",
+    "app/js/enginedepths.js",
     "app/js/unetmodel.js",
     "app/js/state.js",
     "app/js/imageproc.js",

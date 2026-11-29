@@ -4,6 +4,7 @@ import { $, S, fmt } from './state.js';
 import { armed, busy, cellEdit, curCore, editCount, esc, markDirty, refreshAllCores, refreshCoreData, retryCoreAges, safe, saveFile, settleCoreAges, toast, view, withProv } from './app.js';
 import { geoCat, geoRT } from './multiproxy.js';
 import { mode } from './columns.js';
+import { coreEngineNotice, coreEnginePending } from './enginedepths.js';
 
 import { FIT_KINDS, PLOT_COLORS, PLOT_TYPES, buildStratPlot, buildXYPlot } from './plot.js';
 
@@ -116,7 +117,7 @@ $('dBody').addEventListener('click', (e) => {
       for (const c of targetCores) for (const y of p.ys) { const X = plotCol(c, p.v), Y = plotCol(c, y.col); for (let i = 0; i < X.length; i++) if (X[i] != null && Y[i] != null) rows.push([c.name, X[i], y.col, Y[i]]); }
       saveFile(`${safe(p.name)}.csv`, withProv(toCSV(rows)), 'text/csv');
     };
-    if (targetCores.some((c) => c?.ageAnalysis?.state === 'pending')) void settleCoreAges(targetCores).then(writePlotCsv);
+    if (coreEnginePending(targetCores)) void settleCoreAges(targetCores).then(writePlotCsv);
     else writePlotCsv();
     return;
   }
@@ -221,8 +222,8 @@ function renderDataTable() {
       ${f.type !== 'man' ? `<label class="chk"><input type="checkbox" id="dsInterp" ${fcol?.interp === false ? '' : 'checked'}><span>${t('ds.interp')}</span></label>` : ''}
       ${fcol?.error ? `<p class="note err">${esc(fcol.error)}</p>` : ''}
       <div class="row"><button type="button" class="btn small primary" id="dsSave">${t(fcol ? 'ds.save' : 'ds.add')}</button>${fcol ? `<button type="button" class="btn small" id="dsDel">${t('ds.del')}</button>` : ''}<button type="button" class="btn small ghost" id="dsCancel">${t('ds.cancel')}</button></div></div>` : '';
-  const ageError = M.cores.find((c) => c.ageAnalysis?.state === 'error')?.ageAnalysis;
-  const agePending = !ageError && M.cores.some((c) => c.ageAnalysis?.state === 'pending');
+  const engineNotice = coreEngineNotice(M.cores);   // row ages (card M8.5.8) and record depths (card M8.5.8l) from the engine
+  const ageError = engineNotice?.state === 'error' ? engineNotice : null, agePending = engineNotice?.state === 'pending';
   const ageNotice = ageError
     ? `<p class="note" role="alert">${esc(t(`engine.error.${ageError.code}`) === `engine.error.${ageError.code}` ? t('engine.error.INTERNAL') : t(`engine.error.${ageError.code}`))}${ageError.field ? ` (${esc(ageError.field)})` : ''} <button type="button" class="btn small" id="engineAgesRetry">${t('engine.retry')}</button></p>`
     : agePending ? `<p class="note">${t('engine.pending')}</p>` : '';
@@ -425,6 +426,6 @@ $('dCsv').addEventListener('click', () => {
     for (const c of M.cores) for (const [col, E] of Object.entries(c.edits || {})) for (const [x, ed] of Object.entries(E)) notes.push(`# edited by hand: ${csvCommentText(c.name)}; ${csvCommentText(col)}; ${c.depth ? 'depth' : 'age'} ${csvCommentText(x)}; original ${csvCommentText(ed.o ?? '')}; new ${csvCommentText(ed.v ?? '')}; ${csvCommentText(ed.at || '')}`);
     saveFile(`${safe(S.name)}_datos.csv`, notes.join('\n') + '\n' + withProv(toCSV(rows)), 'text/csv');
   };
-  if (cores.some((c) => c?.ageAnalysis?.state === 'pending')) void settleCoreAges(cores).then(writeDataCsv);
+  if (coreEnginePending(cores)) void settleCoreAges(cores).then(writeDataCsv);
   else writeDataCsv();
 });

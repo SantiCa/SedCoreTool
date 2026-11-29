@@ -318,6 +318,36 @@ try {
   assert.deepEqual(ageParity.mismatches, [], 'M8.5.8: core row ages match the JavaScript reference within 1e-9');
   assert.ok(ageParity.rows > 100, `M8.5.8: enough core rows compared (${ageParity.rows})`);
   assert.equal(ageParity.state, engineOn ? 'ready' : null, engineOn ? 'M8.5.8: core ages came from the engine' : 'M8.5.8: without the experiment core ages stay in JavaScript');
+  // Card M8.5.8l: a generated core with age-axis records (nothing read from a file): with the engine on their depths come from
+  // `core.depths/1`; the merged table equals the JavaScript merge bit for bit in depths and values (decision Z4), ages within 1e-9.
+  const depthParity = await p.evaluate(async () => {
+    const I = window.ichantool, { makeCore } = await import('app://corantool/app/js/app.js');
+    const ages = Array.from({ length: 60 }, (_, i) => (i === 7 ? null : i * 4.37 - 3));             // some above and below the model
+    const core = makeCore({ name: 'M8.5.8l', units: 'm', age: { text: '0,0\n2.5,61.3\n4,100\n8,251.7', units: 'ka' },
+      imp: { depth: [0.5, 1, 6], age: [null, null, null], proxies: { Ca: [1, 2, 3] } },
+      records: [{ axis: 'age', series: [{ name: 'd18O', x: ages, y: ages.map((a, i) => (a == null ? null : Math.sin(i))) },
+        { name: 'TOC', x: [12.5, 300], y: [0.4, 0.9] }] }, { axis: 'depth', series: [{ name: 'MS', x: [0.25, 3.75], y: [11, 12] }] }] });
+    I.S.cores.push(core);
+    try {
+      I.refreshCoreData(core);
+      const pendingKeys = Object.keys(core.proxies);
+      await I.settleCoreAges([core]);
+      const expected = I.referenceCoreTable(core), mismatches = [];
+      if (JSON.stringify(Object.keys(core.proxies)) !== JSON.stringify(Object.keys(expected.proxies))) mismatches.push(`columns ${Object.keys(core.proxies)} vs ${Object.keys(expected.proxies)}`);
+      const same = (a, b, what) => { if (a?.length !== b?.length) { mismatches.push(`${what} length ${a?.length} vs ${b?.length}`); return; } a.forEach((v, i) => { if (!Object.is(v, b[i])) mismatches.push(`${what}[${i}]: ${v} vs ${b[i]}`); }); };
+      same(core.depth, expected.depth, 'depth');
+      for (const name of Object.keys(expected.proxies)) same(core.proxies[name], expected.proxies[name], name);
+      (expected.age || []).forEach((e, i) => { const a = core.age?.[i]; if ((a == null) !== (e == null) || (a != null && Math.abs(a - e) > 1e-9)) mismatches.push(`age[${i}]: ${a} vs ${e}`); });
+      return { rows: core.depth?.length ?? 0, state: core.depthAnalysis?.state ?? null, pendingKeys, mismatches: mismatches.slice(0, 10) };
+    } finally {
+      I.S.cores.splice(I.S.cores.indexOf(core), 1);
+    }
+  });
+  console.log('M8.5.8l: core with age-axis records:', JSON.stringify(depthParity));
+  assert.deepEqual(depthParity.mismatches, [], 'M8.5.8l: the merged table with age-axis records equals the JavaScript merge (depths bit for bit)');
+  assert.ok(depthParity.rows > 50, `M8.5.8l: enough rows compared (${depthParity.rows})`);
+  assert.equal(depthParity.state, engineOn ? 'ready' : null, engineOn ? 'M8.5.8l: record depths came from the engine' : 'M8.5.8l: without the experiment record depths stay in JavaScript');
+  if (engineOn) assert.deepEqual(depthParity.pendingKeys, ['MS', 'Ca'], 'M8.5.8l: while pending, the age-axis series are absent from the merged table');
   // Card M8.5.8a: twenty cores asking for engine ages at once wait in the page instead of being refused with `BUSY`.
   const many = await p.evaluate(manyCoreAges, 20);
   console.log('M8.5.8a: 20 generated cores:', JSON.stringify(many));
