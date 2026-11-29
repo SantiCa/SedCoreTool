@@ -30,6 +30,8 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
   failure is shown, and the text written from a Bacon table is the same as before (card M8.5.8m).
 - Projects whose saved age model has a malformed field (a Bacon table or text that is not text, or a centre other than median/mean) open
   with that field emptied or set to median (card M8.5.8m).
+- **Fixed (engine experiment):** saving a project with tiled sections could skip writing the cache that makes it reopen fast, while
+  the page was sending data to the engine; such writes now wait for their turn instead of failing (regression of card M8.5.8i2).
 - **Fixed:** the single-file offline version (`SedCoreTool_V0.154.html`) stopped at start with a script error; it starts again.
 - **Experimental, off by default** (desktop program, engine experiment): a project with many cores no longer shows "engine busy"
   errors for the ages of some cores; the cores' requests now wait their turn (card M8.5.8a).

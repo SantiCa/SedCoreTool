@@ -7,6 +7,8 @@ const { randomUUID } = require('node:crypto');
 const MAX_CHUNK = 1048576, MAX_BUFFER = 256 * 1024 * 1024, MAX_TOKENS_PER_PAGE = 1024, MAX_RELEASE = 64, MAX_ANALYSES_PER_PAGE = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+// A chunk waits for one of the engine's two binary slots, shared with the tile store's writes, instead of failing with BUSY.
+const BINARY_TURN = Object.freeze({ waitForSlot: true });
 const DTYPES = new Set(['u8', 'u16le', 'i32le', 'u32le', 'u64le', 'f64le', 'utf8json']);   // mirrors ITEM_BYTES in src/sedcoretool/engine/buffers.py
 // Mirrors METHOD_INPUTS in src/sedcoretool/engine/specs.py; tests/app/engine-ipc.test.mjs compares the two files.
 const ANALYSES = {
@@ -223,7 +225,7 @@ function createEngineIpc({ engine, methods = METHODS }) {
       const inOrder = entry.derived ? isCount(offset) && offset >= entry.next : offset === entry.next;
       if (!isCount(offset) || !inOrder || offset + bytes.length > entry.length) reject('INVALID_REQUEST', 'offset');
       entry.next = offset + bytes.length;   // reserved before the first await, so two appends cannot take the same offset
-      try { return await engine.request('buffer.chunk', { handle: entry.handle, offset, byte_length: bytes.length }, Buffer.from(bytes)); }
+      try { return await engine.request('buffer.chunk', { handle: entry.handle, offset, byte_length: bytes.length }, Buffer.from(bytes), BINARY_TURN); }
       catch (error) { tokens.delete(token); throw error; }   // a rejected chunk leaves the engine buffer unusable
     },
     async commitBuffer(owner, token) {

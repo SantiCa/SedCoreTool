@@ -29,8 +29,9 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Found, not done:** **Q19** (intermittent macOS "window: labels"; most capable, medium), **Q17** (spurious BUSY notices; most capable, medium), and council audit of 28 Nov 2026 (**Q24–Q29**: hostile-input hardening, tiled sync/backup/restore races, kernel/client concurrency edge cases, ZIP64 cap, LGPL/packaging/standalone/CI, tests/i18n/docs).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); **M8.5.8m** done; first fix the *Desktop builds* regression (tiled-sections e2e on Windows and macOS since `150817f`), then
-  **M8.5.8n** (most capable, medium); quirks of slice (a) → card
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); **M8.5.8m** done. *Desktop builds* regression since `150817f` (tiled-sections e2e: reopen cache refused `BUSY` because the page's two
+  pipelined chunks of M8.5.8i2 took both of the program's binary slots) fixed: binary requests of the page and the tile store wait for a
+  slot (`desktop/engine.js` `waitForSlot`). Next **M8.5.8n** (most capable, medium); quirks of slice (a) → card
   **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of

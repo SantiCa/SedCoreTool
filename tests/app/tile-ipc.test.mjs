@@ -221,7 +221,7 @@ test('card M8.4.29: derived files are checked before they reach the engine and s
   const answer = (value) => { const p = Promise.resolve(value); p.requestId = randomUUID(); return p; };
   let found = null;
   engine.request = (op, payload, binary, options) => {
-    if (op.startsWith('buffer.') || op.startsWith('mask.derived')) calls.push({ op, payload, size: binary?.length });
+    if (op.startsWith('buffer.') || op.startsWith('mask.derived')) calls.push({ op, payload, size: binary?.length, waits: options?.waitForSlot === true });
     if (op === 'buffer.begin') return answer({ handle: 'h1' });
     if (op === 'buffer.chunk' || op === 'buffer.commit' || op === 'buffer.release') return answer({});
     if (op === 'mask.derived.put') return answer({ byte_length: payload.handle === 'h1' ? 2_500_000 : 0 });
@@ -233,6 +233,8 @@ test('card M8.4.29: derived files are checked before they reach the engine and s
   assert.deepEqual(await ipc.call(1, 'derivedPut', 'p1', m, 'reopen', body), { ok: { byte_length: 2_500_000 } });
   const sent = calls.filter((c) => c.op === 'buffer.chunk');
   assert.deepEqual(sent.map((c) => c.size), [1048576, 1048576, 402848]);
+  // The engine's two binary slots are shared with the page's pipelined uploads: a chunk waits for one instead of failing with BUSY (the cache was lost).
+  assert.deepEqual(sent.map((c) => c.waits), [true, true, true], 'every chunk waits for a binary slot');
   assert.deepEqual(calls.find((c) => c.op === 'buffer.begin').payload, { dtype: 'u8', shape: [2_500_000], byte_length: 2_500_000, sha256: sha(body).toString('hex') });
   assert.deepEqual(calls.find((c) => c.op === 'mask.derived.put').payload, { project: 'p1', manifest: m, kind: 'reopen', handle: 'h1' });
   assert.ok(calls.some((c) => c.op === 'buffer.release'), 'the buffer is released');

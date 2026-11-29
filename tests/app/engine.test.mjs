@@ -166,6 +166,36 @@ test('local saturation, invalid chunks and cancelled jobs preserve the respondin
   assert.equal(client.status().state, 'ready');
 });
 
+// The two binary slots are shared by the whole program: the page's pipelined uploads (two chunks, card M8.5.8i2) took both, and a tile-store
+// write that arrived meanwhile (the reopening cache of a tiled section, a mask tile) was refused with BUSY and lost. A request sent with
+// `waitForSlot` waits for a slot, in order of arrival, and the engine still never holds more than two unanswered binary requests.
+test('a binary request sent with waitForSlot waits for one of the two binary slots instead of being refused with BUSY', { skip: !python }, async (t) => {
+  const client = await clientFixture(t);
+  const data = Buffer.from([1, 2, 3, 4, 5]);
+  const { handle } = await client.request('buffer.begin', { dtype: 'u8', shape: [data.length], byte_length: data.length, sha256: digest(data) });
+  const binaryInFlight = () => [...client.pending.values()].filter((item) => item.op === 'buffer.chunk').length;
+  const first = [0, 1].map((offset) => client.request('buffer.chunk', { handle, offset, byte_length: 1 }, data.subarray(offset, offset + 1)));
+  await assert.rejects(client.request('buffer.chunk', { handle, offset: 2, byte_length: 1 }, data.subarray(2, 3)), { code: 'BUSY' });   // unchanged without the option
+  let most = 0;
+  const watch = setInterval(() => { most = Math.max(most, binaryInFlight()); }, 0);
+  t.after(() => clearInterval(watch));
+  const waiting = [2, 3, 4].map((offset) => client.request('buffer.chunk', { handle, offset, byte_length: 1 }, data.subarray(offset, offset + 1), { waitForSlot: true }));
+  const answers = await Promise.all([...first, ...waiting]);
+  clearInterval(watch);
+  assert.deepEqual(answers.map((answer) => answer.next_offset), [1, 2, 3, 4, 5], 'every chunk was taken, in order of arrival');
+  assert.ok(most <= 2, `at most two binary requests unanswered (saw ${most})`);
+  await client.request('buffer.commit', { handle });
+  assert.deepEqual(await client.request('buffer.digest', { handle }), { sha256: digest(data), byte_length: data.length });
+  const stopped = client.request('buffer.chunk', { handle, offset: 0, byte_length: 1 }, data.subarray(0, 1));
+  const second = client.request('buffer.chunk', { handle, offset: 0, byte_length: 1 }, data.subarray(0, 1));
+  const queued = client.request('buffer.chunk', { handle, offset: 0, byte_length: 1 }, data.subarray(0, 1), { waitForSlot: true });
+  const failures = Promise.allSettled([stopped, second, queued]);
+  client.fail(client.child);                                          // the session ends (as on a crash or a deadline): no waiter is left waiting
+  const outcomes = await failures;
+  assert.equal(outcomes[2].status, 'rejected');
+  assert.equal(outcomes[2].reason.code, 'ENGINE_UNAVAILABLE');
+});
+
 test('coordinator death invalidates handles, rejects in-flight work and permits a new clean session', { skip: !python }, async (t) => {
   const client = await clientFixture(t);
   const handle = await upload(client, Buffer.alloc(32, 4));

@@ -11,8 +11,9 @@ const ADVERTISED_METHODS = new Set(['buffer.digest/1', 'section.intervals/1', 'c
 // The tile-store operations (contract §8) are main-process only: engine-ipc.js never forwards them, and `pyramid.build` carries a path.
 const OPERATIONS = new Set(['hello', 'buffer.begin', 'buffer.derive', 'buffer.chunk', 'buffer.commit', 'buffer.release', 'buffer.read', 'buffer.digest', 'section.analyze', 'method.run', 'job.cancel', 'shutdown',
   'pyramid.build', 'pyramid.info', 'tile.read', 'mask.begin', 'mask.put', 'mask.commit', 'mask.discard', 'mask.read', 'mask.retain', 'mask.info', 'mask.copy', 'mask.slice', 'mask.forget', 'mask.derived.put', 'mask.derived.get', 'mask.export', 'mask.import']);
-// Requests followed by one binary frame (a descriptor/binary pair of contract §3); at most two of them wait for an answer at a time.
-const WITH_BINARY = new Set(['buffer.chunk', 'mask.put']);
+// Requests followed by one binary frame (a descriptor/binary pair of contract §3); at most two of them wait for an answer at a time, in the whole
+// program: the page's uploads (engine-ipc.js) and the tile store's writes (tile-ipc.js) share these two slots.
+const WITH_BINARY = new Set(['buffer.chunk', 'mask.put']), BINARY_SLOTS = 2;
 // A pyramid build has no fixed length: the engine stops a build whose progress stalls for 60 s. The client fails the session only
 // when nothing at all (no progress event, no answer) arrives for this long.
 const PYRAMID_IDLE_TIMEOUT_MS = 90 * 1000;
@@ -71,7 +72,7 @@ class EngineClient {
     if (pyramidDirectory !== null && !path.isAbsolute(pyramidDirectory)) throw unavailable();
     if (projectsDirectory !== null && !path.isAbsolute(projectsDirectory)) throw unavailable();
     this.options = { executable, script, version, runtimeId, timeoutMs, deadlines, startTimeoutMs, captureDiagnostics, pyramidDirectory, pyramidBudgetBytes, projectsDirectory };
-    this.child = null; this.state = 'stopped'; this.pending = new Map(); this.queue = []; this.writing = false;
+    this.child = null; this.state = 'stopped'; this.pending = new Map(); this.queue = []; this.writing = false; this.binaryWaiters = [];
     this.stderr = Buffer.alloc(0); this.handshake = null; this.session = null; this.partial = null;
   }
   status() { return { state: this.state, protocol: this.handshake?.protocol || null, methods: this.handshake?.methods || [] }; }
@@ -120,12 +121,26 @@ class EngineClient {
     }).catch((error) => { this.fail(child); throw error; });
     return this.starting;
   }
-  /** `onEvent(payload)` receives the progress events of a `pyramid.build`; each event also restarts its idle timeout. */
-  request(op, payload, binary = null, { timeoutMs = op === 'section.analyze' ? ANALYSIS_TIMEOUT_MS : op === 'method.run' ? RUN_TIMEOUTS_MS[payload?.priority] ?? ANALYSIS_TIMEOUT_MS
-    : op === 'pyramid.build' ? PYRAMID_IDLE_TIMEOUT_MS : this.options.deadlines[op] ?? this.options.timeoutMs, onEvent = null } = {}) {
+  /**
+   * `onEvent(payload)` receives the progress events of a `pyramid.build`; each event also restarts its idle timeout. `waitForSlot`: a request with
+   * a binary frame waits, in order of arrival, for one of the BINARY_SLOTS instead of being refused with `BUSY` (the page pipelines two upload
+   * chunks since card M8.5.8i2, which took both slots and made a tile-store write that arrived meanwhile fail). The wait is bounded by the
+   * deadlines of the requests holding the slots: a session that ends rejects the waiters with `ENGINE_UNAVAILABLE`.
+   */
+  request(op, payload, binary = null, options = {}) {
+    const { timeoutMs = op === 'section.analyze' ? ANALYSIS_TIMEOUT_MS : op === 'method.run' ? RUN_TIMEOUTS_MS[payload?.priority] ?? ANALYSIS_TIMEOUT_MS
+      : op === 'pyramid.build' ? PYRAMID_IDLE_TIMEOUT_MS : this.options.deadlines[op] ?? this.options.timeoutMs, onEvent = null, waitForSlot = false } = options;
     if (!OPERATIONS.has(op) || !this.child || !['starting', 'ready', 'stopping'].includes(this.state)) return Promise.reject(unavailable());
     if (this.pending.size >= 32) return Promise.reject(Object.assign(new Error('BUSY'), { code: 'BUSY' }));
-    if (WITH_BINARY.has(op) && [...this.pending.values()].filter((item) => WITH_BINARY.has(item.op)).length >= 2) return Promise.reject(Object.assign(new Error('BUSY'), { code: 'BUSY' }));
+    if (WITH_BINARY.has(op) && (this.binaryInFlight() >= BINARY_SLOTS || (waitForSlot === true && this.binaryWaiters.length))) {
+      if (!waitForSlot) return Promise.reject(Object.assign(new Error('BUSY'), { code: 'BUSY' }));
+      // A waiter whose turn came but found the slots taken again (by a caller without `waitForSlot`) keeps its place at the front.
+      return new Promise((resolve) => { if (waitForSlot === 'turn') this.binaryWaiters.unshift(resolve); else this.binaryWaiters.push(resolve); }).then(() => {
+        const sent = this.request(op, payload, binary, { ...options, waitForSlot: 'turn' });
+        if (this.binaryInFlight() < BINARY_SLOTS) this.wakeBinaryWaiter();   // a slot still free (two were freed, or this request was refused) goes on
+        return sent;
+      });
+    }
     const id = randomUUID(), request = { v: 1, kind: 'request', session: this.session, id, op, payload };
     let parts;
     try {
@@ -243,6 +258,7 @@ class EngineClient {
       return undefined;
     }
     clearTimeout(pending.timer); this.pending.delete(value.id);
+    if (WITH_BINARY.has(pending.op)) this.wakeBinaryWaiter();
     if (value.status === 'ok') pending.resolve(value.result);
     else if (value.status === 'cancelled') pending.resolve({ cancelled: true });
     else {
@@ -291,7 +307,11 @@ class EngineClient {
   rejectPending() {
     for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(unavailable()); }
     this.pending.clear(); this.queue.length = 0; this.partial = null;
+    for (const wake of this.binaryWaiters.splice(0)) wake();           // each tries again and is refused: the session is gone
   }
+  binaryInFlight() { return [...this.pending.values()].filter((item) => WITH_BINARY.has(item.op)).length; }
+  /** One binary slot became free: the first waiter takes it (it sends synchronously when it runs, before any later caller can). */
+  wakeBinaryWaiter() { this.binaryWaiters.shift()?.(); }
   async stop() {
     if (!this.child) { this.state = 'stopped'; return; }
     if (this.state === 'ready') {

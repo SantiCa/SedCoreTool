@@ -20,8 +20,8 @@ const MiB = 1048576;
 function fakeEngine({ answers = {}, session = 'session-1' } = {}) {
   const engine = {
     session, calls: [], pending: [],
-    request(op, payload, binary = null) {
-      engine.calls.push({ op, payload, binary });
+    request(op, payload, binary = null, options = undefined) {
+      engine.calls.push({ op, payload, binary, ...(options === undefined ? {} : { options }) });
       let settle;
       const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
       promise.requestId = uuid();
@@ -112,6 +112,8 @@ test('appendBuffer accepts only contiguous, bounded bytes and commit needs the w
   assert.equal((await ipc.call(1, 'commitBuffer', token)).error.code, 'INVALID_BUFFER', 'ten bytes are missing');
   assert.deepEqual(await append(2 * MiB, big.subarray(2 * MiB)), { next_offset: big.length });
   assert.deepEqual(await ipc.call(1, 'commitBuffer', token), { token, byte_length: 4, sha256: '1'.repeat(64) });
+  // The engine's two binary slots are shared with the tile store's writes: a chunk waits for one instead of taking the last one and making them fail.
+  assert.ok(engine.calls.filter((call) => call.op === 'buffer.chunk').every((call) => call.options?.waitForSlot === true), 'every chunk waits for a binary slot');
   assert.equal((await append(big.length, Buffer.alloc(1))).error.code, 'INVALID_BUFFER', 'a committed buffer is immutable');
   assert.equal((await ipc.call(1, 'commitBuffer', token)).error.code, 'INVALID_BUFFER', 'committed twice');
   const sent = engine.calls.filter((call) => call.op === 'buffer.chunk');
