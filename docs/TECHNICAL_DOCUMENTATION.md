@@ -246,7 +246,7 @@ colour palette or a U-Net), `kernels/` (pure array primitives: intervals, counti
 `methods/` (versioned scientific methods for the engine, for now `section.intervals/1`, `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1`, and in `validation.py` the strict input checks they
 share, including `table`, the decoder of record tables of card M8.4.10; §25.2),
 `pipeline.py` (intervals, percentages, indices), `indices.py` (BI and ii schemes),
-`depth.py` (depth and age), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
+`depth.py` (depth and age), `records.py` (age models of records read from text and applied to depths and ages; §25.2), `formulas.py` (computed columns over a DataFrame; §25.2), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
 `unet/` (U-Net dataset, training, evaluation, prediction, tiling and metrics), `engine/` (experimental desktop
 engine process: framing, staged buffers, coordinator and isolated worker; §26.2), `store/` (the tile store's pixel pyramids:
 `format.py`, `tiles.py`, `source.py`, `pyramid.py`, `identity.py`; and its mask tiles: `masks.py`; §26.4).
@@ -2705,6 +2705,8 @@ any interval with at least one valid pixel is eligible. At 1, every pixel in the
 | `CoreSection` | `pipeline.py` | Result of one section: `name, top, bottom, units, bin_px, class_names, data` (pandas DataFrame) and `metadata` (`image_rows`, `image_cols`, `px_per_unit`, `excluded_pct`). `add_age(model_depth, model_age, extrapolate=False)` adds an `age` column (§5). |
 | `IndexScheme(name, tiers, reference)` | `indices.py` | An index defined as data: tiers `(lower, upper, value)`, half-open `[lower, upper)`. `BI_TAYLOR_GOLDRING` and `II_DROSER_BOTTJER` are the defaults. |
 | `pixel_depths(n_rows, top, bottom)`, `depth_to_age(depth, model_depth, model_age, extrapolate=False)` | `depth.py` | Depth of each row centre (§2.3) and linear age model (§5). |
+| `AgeModel`, `parse_age_model(text)`, `bacon_age_model(text, *, center="median", depth_unit="cm", age_unit="ka")`, `ages_at(model, depths)`, `depths_at(model, ages)` | `records.py` | Age models as the program reads them ([below](#age-models-and-computed-columns-in-python)). |
+| `Formula(name, text, interpolate=True)`, `computed_columns(data, formulas, *, axis="depth")` | `formulas.py` | Computed columns of the Data tab (§17.3) over a pandas DataFrame ([below](#age-models-and-computed-columns-in-python)). |
 | `to_csv(sections, path)`, `to_excel(sections, path)` | `export.py` | All sections in one table; Excel adds one sheet per section (needs `openpyxl`). |
 | `join_sections(sections, units=None, overlap="keep")` | `export.py` | Sections of one core as one series sorted by depth (§25.6). |
 | `to_las(sections, path, well="", units=None, overlap="upper", *, overwrite=True)` | `export.py` | LAS 2.0 file of one core (§25.6). Use `overwrite=False` for exclusive creation. |
@@ -2730,6 +2732,26 @@ section = analyze_mask(mask, top=0, bottom=150, units="cm", bin_cm=1, class_name
 section.add_age(model_depth=[0, 150], model_age=[0, 12.5])
 to_csv([section], "S1_bioturbation.csv")
 ```
+
+#### Age models and computed columns in Python
+
+`sedcoretool.records` and `sedcoretool.formulas` (card M8.5.8o) give scripts the age models and computed columns of the program.
+They are imported from their modules (`from sedcoretool.records import parse_age_model`), not from `sedcoretool` itself. They call
+the readers and kernels of the engine methods `core.age_model/1`, `core.bacon/1`, `core.ages/1`, `core.depths/1` and `core.columns/1`
+([contract §9.8, §9.10-§9.12](roadmap-engine-contract.md)), so they give the program's results: bit-identical for reading texts, for
+`depths_at` and for the exact formula operations, `ages_at` within 1e-9 age units, the other formula functions within decision Z11
+(`tests/test_records.py`, `tests/test_formulas.py`, on the reference fixtures of those methods). The text readers and the formula
+language follow the program's rules as they are now, including those that card M8.5.8p may correct.
+
+| Name | Behaviour |
+|---|---|
+| `AgeModel` | Frozen dataclass: `depth`, `age` and, with a range, `age_min` and `age_max` (read-only float64 arrays; the range both `None` without one); `reversals` (rows whose age is smaller than the age above, computed), `range_ignored` and `bacon` (how a text was read; 0 and `False` for a model built by hand). At least 2 rows, finite values, `depth` strictly increasing and `age_min <= age <= age_max`; otherwise `ValueError` (`TypeError` for a column that is not numbers). Compared by identity. |
+| `parse_age_model(text)` | The age-box text read as in §5 (headers in English or Spanish, `;`/tab/comma/space separators, `#` comments, sorting, merging of identical rows, the range kept only when every row has a finite range around its age). `ValueError` naming the depth when one depth has two different rows, or when fewer than two rows remain; `TypeError` when `text` is not a `str`. |
+| `bacon_age_model(text, *, center, depth_unit, age_unit)` | A Bacon `*_ages.txt` table converted as the program converts it when opened in the age box (depth from cm to `depth_unit` `mm`, `cm` or `m`; ages from calendar years divided by 1 for `a` and `yr BP`, 1,000 for `ka`, 1,000,000 for `Ma`; the `center` column `median` or `mean`; 8 significant digits), then read by `parse_age_model`. `ValueError` for another option, a text that is not a Bacon table with two complete rows, or an overflow. |
+| `ages_at(model, depths)` | DataFrame with one row per depth (a Series keeps its index): `age`, and `age_min`, `age_max` with a range, interpolated linearly; NaN outside `[first, last]` model depth and for NaN. `ValueError` for depths that are not one-dimensional or an interpolation that overflows. |
+| `depths_at(model, ages)` | Array of the shape of `ages`: the depth through the inverted model (§5, the rule of `core.depths/1`); NaN outside `[smallest, largest]` age and for NaN; the range is not used. |
+| `Formula(name, text, interpolate=True)` | One computed column (§17.3). `name` a non-empty `str`, `text` a `str`, `interpolate` a `bool`. |
+| `computed_columns(data, formulas, *, axis="depth")` | Evaluates the formulas in order over the columns of `data` (string column names, unique). A cell is present when it is a finite real number (not a `bool` or text). `depth` and `age` always name those columns (missing when absent) and are never interpolated; with `interpolate`, every other column a formula names is first filled linearly along the column `axis`. Returns a DataFrame with the index of `data` and one float64 column per formula name (the last formula of a repeated name gives it; NaN where missing), and a dict from each failed column's name to its error key (`noCol`, `unkFn`, `tooLong`, ...). A formula's error is never raised; `ValueError` when a formula interpolates and `axis` is not a column. |
 
 #### Palette colour inputs
 

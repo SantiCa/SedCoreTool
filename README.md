@@ -201,6 +201,20 @@ section.add_age(model_depth=[0, 500], model_age=[0, 40_000])     # optional age 
 section.data.to_csv("core.csv", index=False)                     # depth, bioturbation_pct, <class>_pct, BI, ii, age
 ```
 
+Age models and computed columns can be scripted with the program's rules (see the
+[technical documentation](docs/TECHNICAL_DOCUMENTATION.md#age-models-and-computed-columns-in-python)):
+
+```python
+import pandas as pd
+from sedcoretool.records import ages_at, bacon_age_model, parse_age_model
+from sedcoretool.formulas import Formula, computed_columns
+
+model = parse_age_model(open("core_age_model.txt", encoding="utf-8").read())   # or bacon_age_model(text, age_unit="ka")
+data = pd.read_csv("core_records.csv")                                          # columns depth, TOC, CaCO3, ...
+data["age"] = ages_at(model, data["depth"])["age"]                              # NaN outside the model
+columns, errors = computed_columns(data, [Formula("ratio", "[TOC] / [CaCO3]")])  # errors: {column: error key}
+```
+
 Python palettes and `--palette` JSON files accept short colours such as `#f00`, full colours such as `#ff0000`,
 and RGB triplets such as `[255, 0, 0]`. Hexadecimal strings may omit `#` and include surrounding whitespace;
 malformed strings report the class to correct. See the [palette input contract](docs/TECHNICAL_DOCUMENTATION.md#palette-colour-inputs).

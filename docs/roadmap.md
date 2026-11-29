@@ -31,7 +31,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
   **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); **M8.5.8m** done. *Desktop builds* regression since `150817f` (tiled-sections e2e: reopen cache refused `BUSY` because the page's two
   pipelined chunks of M8.5.8i2 took both of the program's binary slots) fixed: binary requests of the page and the tile store wait for a
-  slot (`desktop/engine.js` `waitForSlot`); GitHub green on `9e5b704`. **M8.5.8n** done; next **M8.5.8o** (most capable, medium); quirks of slice (a) → card
+  slot (`desktop/engine.js` `waitForSlot`); GitHub green on `9e5b704`. **M8.5.8n** and **M8.5.8o** done; next **M8.5.8p** (design block, most capable, high); quirks of slice (a) → card
   **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
@@ -1311,7 +1311,15 @@ after. The order is the order of this list; cards written later go before the ga
     engine on equal to off within Z11 and the same error texts; the Data-tab CSV equal. `npm test`, typecheck, standalone build,
     `tests/e2e/desktop.mjs` on and off.
   - *Done when:* development gate; `app.js` lines before and after recorded.
-- [ ] **M8.5.8o - Public functions of slice (a)** (Y7; waits for Z17; after M8.5.8c, M8.5.8e, M8.5.8h).
+- [x] **M8.5.8o - Public functions of slice (a)** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed both modules):* `sedcoretool.records` (`AgeModel` frozen,
+    validated, read-only arrays; `parse_age_model` on `read_age_model`; `bacon_age_model` on `read_bacon`, writing and re-reading the box
+    text as the page does, `age_unit` "a", "ka", "Ma" or "yr BP" = years (not the program's /1000 bug of M8.5.8p "Also" (1)); `ages_at`
+    and `depths_at` on the kernels with the methods' overflow refusal) and `sedcoretool.formulas` (`Formula`, `computed_columns` on
+    `core_columns.evaluate_formulas`); not in `__all__`; architecture test covers them. Tests: `tests/test_records.py` (107: every age,
+    Bacon, core_ages and core_depths fixture), `tests/test_formulas.py` (77: 62 of 63 core_columns fixtures within Z11; `column-named-depth`
+    cannot be expressed in one DataFrame). TECHNICAL §1.4 and §25.2, README, ARCHITECTURE §3.1. Checks (Windows): pytest 1,720/9 skipped,
+    ruff; Python 3.10 syntax checked.
   - *Goal:* the functions of Z17 exist, are documented and tested, and call the kernels and methods (no second copy of a formula); nothing
     existing changes.
   - *Read first:* ARCHITECTURE §3.1 (public API layer); `depth.py`; `kernels/ages.py`, `kernels/jstext.py`, `kernels/formula.py`; contract

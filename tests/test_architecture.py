@@ -21,7 +21,7 @@ STDLIB = set(sys.stdlib_module_names)
 IO_LIKE = {"os", "sys", "pathlib", "subprocess", "socket", "shutil", "tempfile", "urllib", "http", "ssl", "glob", "io",
            "ctypes", "multiprocessing", "threading", "importlib"}
 ENGINE_SIBLINGS = {"buffers", "lifetime", "protocol", "server", "specs", "worker"}   # imported by bare name when run with python -I
-PUBLIC = {"pipeline", "indices", "depth", "io", "segmentation", "export", "batch", "cli", "plotting"}
+PUBLIC = {"pipeline", "indices", "depth", "io", "segmentation", "export", "batch", "cli", "plotting", "records", "formulas"}
 STORE_FOR_THE_COORDINATOR = {"sedcoretool.store", "sedcoretool.store.format", "sedcoretool.store.tiles", "sedcoretool.store.masks"}
 STORE_STANDARD_LIBRARY_ONLY = {"__init__.py", "format.py", "tiles.py", "masks.py"}
 
