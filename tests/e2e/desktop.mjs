@@ -381,6 +381,62 @@ try {
   assert.ok(depthParity.rows > 50, `M8.5.8l: enough rows compared (${depthParity.rows})`);
   assert.equal(depthParity.state, engineOn ? 'ready' : null, engineOn ? 'M8.5.8l: record depths came from the engine' : 'M8.5.8l: without the experiment record depths stay in JavaScript');
   if (engineOn) assert.deepEqual(depthParity.pendingKeys, ['MS', 'Ca'], 'M8.5.8l: while pending, the age-axis series are absent from the merged table');
+  // Card M8.5.8n: a generated core (nothing read from a file) with an age model and five computed columns, one failing and one naming
+  // `age`. With the engine on the columns come from `core.columns/1` once the core's ages are published; values equal the JavaScript
+  // evaluation of the same merged table within decision Z11 (exact classes bit for bit), the error texts are the same, and the Data tab's
+  // CSV equals the CSV written from the JavaScript values (the button is clicked twice; `saveFile` is captured through `window.claude`).
+  const columnParity = await p.evaluate(async () => {
+    const I = window.ichantool, { makeCore } = await import('app://corantool/app/js/app.js');
+    const { applyComputedColumns } = await import('app://corantool/app/js/computedcolumns.js'), { fxText } = await import('app://corantool/app/js/i18n.js');
+    const depth = Array.from({ length: 40 }, (_, i) => i * 0.1), core = makeCore({ name: 'M8.5.8n', units: 'm', age: { text: '0,0\n4,40', units: 'ka' },
+      imp: { depth, age: depth.map(() => null), proxies: { Ca: depth.map((d, i) => (i % 5 === 2 ? null : 1 + Math.sin(i) ** 2 * 10)), Fe: depth.map((d, i) => (i % 7 === 3 ? null : i * 0.37 - 4)) } } });
+    const sheet = () => [
+      { name: 'CaFe', formula: '[Ca] * 2 + [Fe]', core: core.id }, { name: 'ageSum', formula: '[age] * 1000 + cumsum([Fe])', core: core.id, interp: false },
+      { name: 'logCa', formula: 'log10([Ca])', core: core.id }, { name: 'smooth', formula: 'movavg([Ca], 3)', core: core.id },
+      { name: 'broken', formula: '[Ca] / nosuch(1)', core: core.id }];
+    const classes = { CaFe: 'exact', ageSum: 'exact', logCa: 'ulp2', smooth: 'rel' };
+    const view = new DataView(new ArrayBuffer(8)), bits = (x) => { view.setFloat64(0, x); const b = view.getBigInt64(0); return b < 0n ? -(b & 0x7fffffffffffffffn) : b; };
+    const within = (a, e, cls) => Object.is(a, e) || (typeof a === 'number' && typeof e === 'number' && (cls === 'ulp2' ? (bits(a) - bits(e) <= 2n && bits(e) - bits(a) <= 2n) : cls === 'rel' && Math.abs(a - e) <= 1e-12 * Math.max(1, Math.abs(e))));
+    const keepColumns = I.S.sheet.columns, keepCore = document.getElementById('dCore').value, captured = [];
+    window.claude = { use: async () => ({ save: async ({ data }) => { captured.push(await data.text()); } }) };
+    I.S.sheet.columns = sheet(); I.S.cores.push(core);
+    try {
+      I.refreshCoreData(core);
+      const pending = core.columnsAnalysis?.state ?? null;
+      await I.settleCoreAges([core]);
+      // The JavaScript evaluation of the same merged table (its row ages included).
+      const ref = { ...core, proxies: {}, src: {} }, refColumns = sheet();
+      for (const [name, src] of Object.entries(core.src)) if (src !== 'calc') { ref.proxies[name] = core.proxies[name]; ref.src[name] = src; }
+      applyComputedColumns(ref, refColumns, fxText);
+      const mismatches = [];
+      if (JSON.stringify(Object.keys(core.proxies)) !== JSON.stringify(Object.keys(ref.proxies))) mismatches.push(`columns ${Object.keys(core.proxies)} vs ${Object.keys(ref.proxies)}`);
+      for (const [name, cls] of Object.entries(classes)) ref.proxies[name].forEach((e, i) => { const a = core.proxies[name]?.[i]; if (!within(a, Number.isFinite(e) ? e : null, cls)) mismatches.push(`${name}[${i}]: ${a} vs ${e}`); });
+      const errors = I.S.sheet.columns.map((c) => c.error ?? null), refErrors = refColumns.map((c) => c.error ?? null);
+      // The Data tab's CSV of this core, then again with the JavaScript values in place of the computed columns.
+      I.setMode('data');
+      const select = document.getElementById('dCore');
+      select.value = core.id; select.dispatchEvent(new Event('change'));
+      await I.settleCoreAges([core]);
+      const csv = async () => { const n = captured.length; document.getElementById('dCsv').click(); for (let k = 0; k < 400 && captured.length === n; k++) await new Promise((r) => setTimeout(r, 25)); return (captured[n] ?? '').split(/\r?\n/).filter((line) => line && !line.startsWith('#')).join('\n'); };   // provenance and edit notes left out
+      const engineCsv = await csv();
+      for (const name of Object.keys(classes)) core.proxies[name] = ref.proxies[name];
+      const javascriptCsv = await csv();
+      return { pending, state: core.columnsAnalysis?.state ?? null, ages: core.ageAnalysis?.state ?? null, rows: core.depth?.length ?? 0, errors, refErrors, mismatches: mismatches.slice(0, 10),
+        csvLines: engineCsv.split('\n').length, sameCsv: engineCsv === javascriptCsv, hasColumns: ['CaFe', 'ageSum', 'logCa', 'smooth'].every((k) => engineCsv.split('\n')[0]?.includes(k)) };
+    } finally {
+      I.S.sheet.columns = keepColumns; I.S.cores.splice(I.S.cores.indexOf(core), 1); delete window.claude;
+      const select = document.getElementById('dCore'); select.value = keepCore; I.setMode('section');
+    }
+  });
+  console.log('M8.5.8n: computed columns:', JSON.stringify(columnParity));
+  assert.deepEqual(columnParity.mismatches, [], 'M8.5.8n: computed columns equal the JavaScript evaluation within Z11');
+  assert.equal(columnParity.rows, 40, 'M8.5.8n: the generated core has its rows');
+  assert.deepEqual(columnParity.errors, columnParity.refErrors, 'M8.5.8n: the same error texts engine on and off');
+  assert.deepEqual(columnParity.errors.map((e) => e !== null), [false, false, false, false, true], 'M8.5.8n: exactly the failing formula has an error');
+  assert.ok(columnParity.hasColumns && columnParity.csvLines > 40, 'M8.5.8n: the Data-tab CSV holds the computed columns');
+  assert.ok(columnParity.sameCsv, 'M8.5.8n: the Data-tab CSV equals the CSV of the JavaScript values');
+  assert.deepEqual([columnParity.pending, columnParity.state, columnParity.ages], engineOn ? ['pending', 'ready', 'ready'] : [null, null, null],
+    engineOn ? 'M8.5.8n: the columns waited for the ages, then came from the engine' : 'M8.5.8n: without the experiment the computed columns stay in JavaScript');
   // Card M8.5.8a: twenty cores asking for engine ages at once wait in the page instead of being refused with `BUSY`.
   const many = await p.evaluate(manyCoreAges, 20);
   console.log('M8.5.8a: 20 generated cores:', JSON.stringify(many));

@@ -871,7 +871,8 @@ double. TECHNICAL_DOCUMENTATION §5 lists the header names in short; the regular
 
 ### 9.12 Method `core.columns/1`
 
-**State: specified on 28 November 2026 (card M8.5.8g); implemented in the engine (card M8.5.8h), not used by the interface.** It evaluates
+**State: specified on 28 November 2026 (card M8.5.8g); implemented in the engine (card M8.5.8h); requested by the interface with the engine
+experiment on (card M8.5.8n, `app/js/enginecolumns.js`).** It evaluates
 the computed columns of one core (Data tab, TECHNICAL_DOCUMENTATION §17.3) in order, as `app.js::applyComputedColumns` does today with
 `sheet.js` (`parseFormula`, `evalColumn`, `formulaRefs`, `fillLinear`, `checkComputedCount`) as fixed by card M8.5.8f (decisions Z9-Z12).
 Reference fixtures made by that JavaScript: `tests/fixtures/core_columns/` (generator `tools/make_core_columns_fixtures.mjs`; its README
@@ -891,7 +892,7 @@ the code is surprising the rule says what the code does.
 | Tolerance (decision Z11) | Exact (bit-identical, `-0` included): `+ − × ÷`, comparisons, `abs`, `sqrt`, `round`, `min`, `max`, `min2`, `max2`, `count`, `sum`, `cumsum`, `diff`, `median`, `norm01`, `if`, the filling of `fillLinear`, the missing pattern, the error columns (keys and arguments) and `summary`. At most 2 units in the last place: `log10`, `ln`, `log`, `exp`, `pow`, `^` of exact operands (also negated or under `abs`). \|Δ\| ≤ 1e-12 · max(1, \|reference\|): `mean`, `average`, `std`, `stdev`, `zscore`, `movavg`, `corr`, and any value computed from a value of the last two groups. A comparison, `round` or `if` condition that depends on such a value must still agree exactly; a difference is shown to the maintainer with its inputs, never accepted (the fixtures name these columns `fragile`). Sums follow row order (no pairwise summation). Each fixture names the class of each output column. |
 | Refusals | As §9.2 and §4: the field is named. `UNSUPPORTED_INPUT`: `settings` of another version (a `version` that is not the integer 1, a boolean included). `INVALID_REQUEST`: `settings` with another field, a missing field or not an object; `settings.formulas` not a list or empty, or an entry that is not exactly `{name, formula, interp}` of the types above; `settings.formulas.name` empty, longer than 256 bytes or `__proto__`; `settings.columns` not a list, an entry that is not exactly `{name}` with a text, or a repeated name; `data.columns` other columns, another order, a number of `c` columns different from `settings.columns`, or `depth` (`age`) present when no formula that parses names it or absent when one does. `LIMIT_EXCEEDED`: `settings.formulas` with more than 256 entries, or when the output table would exceed the §4 limits (formulas × rows × 9 bytes > 8 MiB: at most 9 formulas at 100,000 rows, 256 formulas up to 3,640 rows), checked before any formula is evaluated, so the coordinator never answers `INTERNAL` for it; both name the field `settings.formulas`. An error of a formula is never a refusal. |
 
-**The page (what the interface card sends; transcribed by `pageRequest` in the generator).**
+**The page (what the interface sends: `enginecolumns.js::columnsRequest`, which the generator uses as `pageRequest`).**
 
 1. *Which formulas.* The page walks `S.sheet.columns` in order and keeps those whose `core` is absent, empty, `all` or the core's id
    (`applyComputedColumns`). Each kept formula has a position p = 1, 2, … among them. A formula with p > 256 gets `tooManyCols`
@@ -1088,9 +1089,10 @@ computed columns until the output.
 
 **Differences between the page today and this contract** (recorded by card M8.5.8g, for the interface card):
 
-1. With `interp` on, `applyComputedColumns` looks a referenced name up with `c.proxies[r]`, which also finds inherited names: a formula
-   naming `constructor`, `toString`, `valueOf`, `hasOwnProperty`, `__proto__`… makes `fillLinear` throw a `TypeError` whose browser text
-   is shown and kept in `col.error`; the method gives `noCol` (as `interp` off does today). The generator uses a null-prototype object.
+1. *(Fixed by card M8.5.8n: `computedcolumns.js::applyComputedColumns` looks names up as own properties.)* With `interp` on,
+   `applyComputedColumns` looked a referenced name up with `c.proxies[r]`, which also finds inherited names: a formula
+   naming `constructor`, `toString`, `valueOf`, `hasOwnProperty`, `__proto__`… made `fillLinear` throw a `TypeError` whose browser text
+   was shown and kept in `col.error`; the method gives `noCol`. The generator uses a null-prototype object.
 2. *(Fixed by card M8.5.8j: the publication now merges the core again from its sources.)* With the engine experiment on, `engineAges`
    published ages by calling `applyCellEdits` and `applyComputedColumns` again on a core
    whose `proxies` already hold the previous run's computed columns and edited cells: a name used before its formula, or after its
@@ -1098,12 +1100,16 @@ computed columns until the output.
    edited one. This contract follows a fresh merge (`afterMerge`).
 3. A computed column keeps ±Infinity or NaN cells made by an overflow in `c.proxies` (TECHNICAL §17.3 says a computed column holds only
    numbers and missing values); the output writes them missing. Inside one request later formulas see them as JavaScript does.
-4. A core column holding NaN, ±Infinity or a non-number is sent missing, whereas JavaScript's `fillLinear` takes it as an anchor (not
-   checked whether the program can produce such a cell).
-5. A core without rows cannot be sent (§4: a table has at least one row); JavaScript still evaluates its formulas and shows their
-   errors. The interface card decides what the page shows.
+4. *(Fixed by card M8.5.8n.)* A core column holding NaN, ±Infinity or a non-number is sent missing, whereas JavaScript's `fillLinear`
+   took it as an anchor. The interface itself writes only finite numbers or missing values (an edited cell must be a finite number), but
+   a project file can hold a text or a boolean in an imported, manual or record column or in a cell edit (JSON has no NaN or Infinity); the
+   JavaScript path now reads every such cell of a core column (and of the axis, `depth` and `age`) as missing, as the method receives it.
+5. *(Decided by card M8.5.8n.)* A core without rows cannot be sent (§4: a table has at least one row). The page sends nothing for it and
+   shows what it shows without the engine: every applying formula's column empty, and the formulas' errors (syntax, `noCol`, `argKind`…)
+   from `sheet.js` on zero rows; no numeric value is computed.
 6. `badChar` on a character outside the BMP: `sheet.js` reports its first UTF-16 code unit (a lone surrogate, which UTF-8 cannot carry);
-   the method reports the whole character. A lone surrogate in a formula or a name reaches the method as U+FFFD (§9.11, `TextEncoder`).
+   the method reports the whole character, which the page shows whole with the engine on (card M8.5.8n). Without the engine the text
+   still shows the lone unit (`sheet.js` is unchanged; a quirk for card M8.5.8p). A lone surrogate in a formula or a name reaches the method as U+FFFD (§9.11, `TextEncoder`).
    No fixture contains either.
 
 **Errors travel as result columns** (decided by the maintainer on 28 November 2026, option (b); card M8.5.8h). Z12 first sent each

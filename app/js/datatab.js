@@ -16,6 +16,7 @@ import { deleteManualColumn, originalCellValue } from './dataedit.js';
 import { createIntervalLookup, intervalsOnAxis } from './geo.js';
 import { validHexColor } from './log.js';
 import { FUNCTIONS, cellName, evalCells, parseFormula } from './sheet.js';
+import { freeCellColumn } from './computedcolumns.js';
 
 /* ───────────── data tab: all data of the project, computed and manual columns, free cells ───────────── */
 
@@ -222,10 +223,11 @@ function renderDataTable() {
       ${f.type !== 'man' ? `<label class="chk"><input type="checkbox" id="dsInterp" ${fcol?.interp === false ? '' : 'checked'}><span>${t('ds.interp')}</span></label>` : ''}
       ${fcol?.error ? `<p class="note err">${esc(fcol.error)}</p>` : ''}
       <div class="row"><button type="button" class="btn small primary" id="dsSave">${t(fcol ? 'ds.save' : 'ds.add')}</button>${fcol ? `<button type="button" class="btn small" id="dsDel">${t('ds.del')}</button>` : ''}<button type="button" class="btn small ghost" id="dsCancel">${t('ds.cancel')}</button></div></div>` : '';
-  const engineNotice = coreEngineNotice(M.cores);   // row ages (card M8.5.8) and record depths (card M8.5.8l) from the engine
+  const engineNotice = coreEngineNotice(M.cores);   // row ages (card M8.5.8), record depths (card M8.5.8l) and computed columns (card M8.5.8n) from the engine
   const ageError = engineNotice?.state === 'error' ? engineNotice : null, agePending = engineNotice?.state === 'pending';
+  const columnsError = !!ageError && M.cores.some((c) => c.columnsAnalysis === ageError);
   const ageNotice = ageError
-    ? `<p class="note" role="alert">${esc(t(`engine.error.${ageError.code}`) === `engine.error.${ageError.code}` ? t('engine.error.INTERNAL') : t(`engine.error.${ageError.code}`))}${ageError.field ? ` (${esc(ageError.field)})` : ''} <button type="button" class="btn small" id="engineAgesRetry">${t('engine.retry')}</button></p>`
+    ? `<p class="note" role="alert">${columnsError ? `${esc(t('engine.columnsFailed'))} ` : ''}${esc(t(`engine.error.${ageError.code}`) === `engine.error.${ageError.code}` ? t('engine.error.INTERNAL') : t(`engine.error.${ageError.code}`))}${ageError.field ? ` (${esc(ageError.field)})` : ''} <button type="button" class="btn small" id="engineAgesRetry">${t('engine.retry')}</button></p>`
     : agePending ? `<p class="note">${t('engine.pending')}</p>` : '';
   $('dBody').innerHTML = `<div class="dsbar">
       <label class="chk ${dataEditOn ? 'on' : ''}"><input type="checkbox" id="dsEdit" ${dataEditOn ? 'checked' : ''}><span>${t('ds.edit')}</span></label>
@@ -389,13 +391,7 @@ $('dBody').addEventListener('click', (e) => {
 });
 const CELL_COLS = 10, CELL_ROWS = 40;
 function cellResults() {
-  return evalCells(S.sheet.cells, (name, coreName) => {
-    const c = coreName ? S.cores.find((x) => x.name === coreName || x.id === coreName) : curCore();
-    if (!c) throw Object.assign(new Error('noCore'), { key: 'noCore', args: { v: coreName } });
-    if (name === 'depth' || name === 'age') return c[name] || [];
-    if (!c.proxies[name]) throw Object.assign(new Error('noCol'), { key: 'noCol', args: { v: name } });
-    return c.proxies[name];
-  });
+  return evalCells(S.sheet.cells, (name, coreName) => freeCellColumn(S.cores, curCore(), name, coreName));   // own columns only (card M8.5.8n)
 }
 function renderDataCells() {
   const R = cellResults(), show = (v) => (v && v.error ? '#ERR' : typeof v === 'number' ? fmt(v, 6) : v ?? '');

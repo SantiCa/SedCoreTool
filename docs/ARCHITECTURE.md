@@ -102,7 +102,7 @@ matching tier and the Python API the **last**; the kernel takes `precedence="fir
 
 | Kind | Rule | Examples |
 |---|---|---|
-| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
+| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `enginecolumns.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
 | State | The shared project state `S` and small helpers | `state.js` |
 | Controllers and views | Read and change `S`, call pure modules, build DOM/SVG, wire events | `app.js`, `columns.js`, `datatab.js`, `figures.js`, `multiproxy.js`, `panels.js`, `diagnostics.js`, `folderversion.js`, `tiledproject.js`, `tiledsplitui.js`, `tiledstate.js`, `tiledtools.js`, `tiledview.js`, `tableview.js` |
 | Storage | IndexedDB project library | `storage.js` |
@@ -139,8 +139,8 @@ Pure modules for M8.3:
 - `corejobs.js` — the page-side gate of core-scope engine jobs (M8.5.8a): first in, first out, at most 2 core jobs in flight, so
   that a project with many cores does not fill the engine's queue (one running and four waiting jobs per priority, shared with
   section analyses; contract §9.4) and get `BUSY`. A waiter whose request is superseded, cleared or released leaves the queue.
-  `app.js` creates one gate and gives it to every core-scope engine module (today `engineages.js`, `enginedepths.js` and
-  `engineagemodel.js`, which hold it around their uploads and `method.run`).
+  `app.js` creates one gate and gives it to every core-scope engine module (today `engineages.js`, `enginedepths.js`,
+  `engineagemodel.js` and `enginecolumns.js`, which hold it around their uploads and `method.run`).
 - `enginedepths.js` — with the engine experiment on, the depths of a core's age-axis record series from `core.depths/1` (M8.5.8l):
   one request per core with all those series, per-core state `core.depthAnalysis`, results kept by inputs, superseded by the core's
   revision, published through a fresh merge of the core; no JavaScript fallback. `coredata.js::collectCoreParts` asks it through the
@@ -151,6 +151,11 @@ Pure modules for M8.3:
   `app.js` asks it from the age box (`setAge`), `makeCore` and `multiproxy.js::addImported` through `readCoreAgeModel`; a publication
   updates the age status of the open core (`showAge`) or merges the core again. The page writes a Bacon table's text from the engine's
   numbers (`agemodel.js::baconRowsText`, decision Z7).
+- `enginecolumns.js` — with the engine experiment on, the computed columns of a core from `core.columns/1` (M8.5.8n): one request per
+  core built by `columnsRequest` (the page duties of contract §9.12), per-core state `core.columnsAnalysis`, results kept by inputs,
+  superseded by revision, published through a fresh merge of the core; a core waits while its age model, record depths or (when a
+  formula names `age`) row ages are pending, and sends nothing while its record depths or named ages failed; no JavaScript fallback. `computedcolumns.js::applyComputedColumns` asks it during the
+  merge (`afterMerge`) and writes the columns and their error texts.
 
 ### 3.3 Electron main process (`desktop/`)
 

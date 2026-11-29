@@ -31,7 +31,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
   **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); **M8.5.8m** done. *Desktop builds* regression since `150817f` (tiled-sections e2e: reopen cache refused `BUSY` because the page's two
   pipelined chunks of M8.5.8i2 took both of the program's binary slots) fixed: binary requests of the page and the tile store wait for a
-  slot (`desktop/engine.js` `waitForSlot`). Next **M8.5.8n** (most capable, medium); quirks of slice (a) → card
+  slot (`desktop/engine.js` `waitForSlot`); GitHub green on `9e5b704`. **M8.5.8n** done; next **M8.5.8o** (most capable, medium); quirks of slice (a) → card
   **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
@@ -1278,8 +1278,17 @@ after. The order is the order of this list; cards written later go before the ga
     project text byte-identical engine on and off, ages equal within 1e-9. `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs`
     on and off, `tests/e2e/interrupted-saves.mjs`.
   - *Done when:* development gate; `app.js` lines before and after recorded.
-- [ ] **M8.5.8n - Computed columns from the engine** (engine experiment; waits for Z9-Z13 and for M8.5.8i's `columns` and `chain` results;
-  after M8.5.8j).
+- [x] **M8.5.8n - Computed columns from the engine** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed `computedcolumns.js`, `datatab.js` and the `app.js` wiring):*
+    pure module `app/js/enginecolumns.js` (`columnsRequest` = the page request of §9.12, now also used by the fixture generator;
+    `decodeColumnErrors`; `createEngineColumns`: per-core `columnsAnalysis`, cache by settings and cells, waits for the core's age model,
+    record depths and, when a formula names `age`, row ages; publication through a fresh merge; failures shown with Retry; no fallback).
+    `computedcolumns.js`: engine path for cores with rows; a core without rows is evaluated in JavaScript on zero rows (empty columns, errors
+    shown; no request can be sent); computed columns written as own properties. Both modes: own-name lookups for `interp` and free-sheet
+    `COL()` (`noCol`), non-numeric cells of saved columns read as missing. Tests: `tests/app/engine-columns.test.mjs` (14; all non-binary
+    fixtures through the page path), a `desktop.mjs` step (5 formulas, one failing; values within Z11, same error texts, Data-tab CSV equal).
+    Checks (Windows): `npm test` 832/832, typecheck, `build_standalone.py`, fixtures `--check`, `desktop.mjs` engine off and on. `app.js`
+    4,572 → 4,572 lines. Findings → Q24 and M8.5.8p "Also".
   - *Also (found in M8.5.8f, added 28 Nov 2026):* in the free sheet `COL("constructor")` (and other prototype names) resolves through
     `datatab.js::cellResults` by a prototype lookup of `c.proxies[name]` (no code runs; reads as missing). Look the name up as an own
     property and give `noCol`, as column formulas do since M8.5.8f; a test that fails before the fix.
@@ -1329,6 +1338,10 @@ after. The order is the order of this list; cards written later go before the ga
     the select offers `yr BP`, which falls back to 1000; both modes, and the engine labels those columns `ka`. (2) `multiproxy.js::addImported`
     merges with the core's previous age model (`mergeMixedImports(core.imp, imp, core.ageModel?.model)` before the new `ageText` is
     applied). Each with a test that fails before the fix; (1) changes results for users and goes in the CHANGELOG "For users".
+  - *Also (found in M8.5.8n, added 30 Nov 2026):* (3) a computed column's `error` is one field per sheet column shared by every core: with
+    a formula applied to several cores that fails differently per core, JavaScript shows the last core's error and the engine the last
+    core to publish; decide per-core errors or a combined message. (4) `badChar` outside the BMP still shows a lone surrogate with the engine
+    off (`sheet.js`); the engine path shows the whole character.
   - *Steps:* (1) a design block lists each quirk with options (keep, fix, error) and a recommendation, answered once by the maintainer;
     (2) one card or step per group (age text, Bacon, formulas), each changing `core.js`/`sheet.js` and the Python methods together,
     regenerating fixtures, and listing the changed results.
@@ -1710,6 +1723,9 @@ web/frontend security, UI correctness and architecture cards sit here.
     for an imported header), `computedcolumns.js::applyComputedColumns` (`c.proxies[col.name]`, `c.src[col.name]` for a computed column
     named `__proto__` typed in the interface; project load already drops it, Z13) and the code building `P` in `multiproxy.js::addImported`;
     use `coredata.js::setOwnColumn` (or the same rule) with a test each that fails before the fix.
+  - *Also (found in M8.5.8n, added 30 Nov 2026):* `datatab.js` (`dsSave` handler, `ncAdd` in `renderDataCols`) accepts a computed-column
+    name of `__proto__` or longer than 256 UTF-8 bytes; `cleanSheetColumns` drops it on reload and, with the engine on, `core.columns/1`
+    refuses the whole request. Refuse such a name when it is typed, with the Z13 rule; a test that fails before the fix.
   - *Read first:* `app/js/computedcolumns.js` (`applyCellEdits`, `applyComputedColumns`); `app/js/app.js` (`loadProject`, `renderTrain`); `app/js/datatab.js` (`cellResults`); `app/js/coredata.js` (`mergeCoreData`); `app/js/geo.js` (`coreFromRows`, `buildSamples`, `mapSummary`); `app/js/multiproxy.js` (`normalizeGeo`, `addImported`); `app/js/learn.js` (`Classifier.fit`); `app/js/sheet.js` (`evalCells`); `app/js/locmap.js` (`lmMultiples`, `buildLocMapSVG`); `app/js/log.js` (`niceTicks`, `mergedStyle`); `app/js/plot.js` (`ticksOf`); `src/sedcoretool/store/tiles.py`; `src/sedcoretool/store/format.py` (`read_description`); `desktop/tile-reader.js`; `desktop/trainer.js` (`Trainer.install`).
   - *Change:*
     1. Prototype pollution & `Object.prototype` collisions: use `Object.hasOwn` on `c.proxies`/`c.edits` lookups (`computedcolumns.js`, `datatab.js`), strip/reject `__proto__`/`constructor`/`prototype` when sanitizing loaded project objects before `Object.assign(S.settings, ...)` (`app.js`), and use `Map` or `Object.create(null)` for dynamic column/class/label dictionaries (`coredata.js`, `geo.js`, `multiproxy.js`, `learn.js`).

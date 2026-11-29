@@ -5,7 +5,7 @@ import { effectiveClassId, effectiveClassIndex, computeSectionBins, binsFromRowC
 import { createEngineClient } from './engineclient.js';
 import { createEngineAnalysis } from './engineanalysis.js';
 import { createEngineAges } from './engineages.js';
-import { createEngineDepths } from './enginedepths.js'; import { createEngineAgeModel } from './engineagemodel.js';
+import { createEngineDepths } from './enginedepths.js'; import { createEngineAgeModel } from './engineagemodel.js'; import { createEngineColumns } from './enginecolumns.js';
 import { createCoreJobGate } from './corejobs.js';
 import { createMaskChanges, indexRangeOfPairs } from './maskchanges.js';
 import { createPixelBudget, createPixelLoader, lruPush, pixelSourceKind } from './pixelbudget.js';
@@ -1247,8 +1247,8 @@ const engineBridge = /** @type {any} */ (window).corantoolDesktop?.engine;
 const engineClient = engineBridge?.enabled === true ? createEngineClient(engineBridge) : null;
 const engineAnalysis = engineClient ? createEngineAnalysis({ client: engineClient, project: analysisProject, maskChanges, onNotice: (key) => toast(t(key), 6000), onChange: scheduleEngineRefresh }) : null;
 const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineDepths = engineClient ? createEngineDepths({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // a fresh merge; its ages and depths requests hit the cache (cards M8.5.8j, M8.5.8l)
-const engineAgeModel = engineClient ? createEngineAgeModel({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c, parsed) => { if (c === curCore()) showAge(parsed); else if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // card M8.5.8m: the core's model, then a fresh merge
-export const settleCoreAges = async (cores = S.cores) => { await engineAgeModel?.all(cores); await engineDepths?.all(cores); await engineAges?.all(cores); }, retryCoreAges = async (cores = S.cores) => { await engineAges?.restartAndRetry(cores); await engineAgeModel?.retryFailed(cores); await engineDepths?.retryFailed(cores); };   // models, then depths: each publication asks for what follows
+const engineAgeModel = engineClient ? createEngineAgeModel({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c, parsed) => { if (c === curCore()) showAge(parsed); else if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineColumns = engineClient ? createEngineColumns({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // card M8.5.8m: the core's model, then a fresh merge; card M8.5.8n: computed columns, then a fresh merge
+export const settleCoreAges = async (cores = S.cores) => { await engineAgeModel?.all(cores); await engineDepths?.all(cores); await engineAges?.all(cores); await engineColumns?.all(cores); }, retryCoreAges = async (cores = S.cores) => { await engineAges?.restartAndRetry(cores); await engineAgeModel?.retryFailed(cores); await engineDepths?.retryFailed(cores); await engineColumns?.retryFailed(cores); };   // models, then depths, ages and computed columns: each publication asks for what follows
 export function analyzeSections(sections) {
   const maskless = (s) => s.frozen === 'engine' || s.frozen === 'store';   // no masks here: D2 of card M8.4.18; a missing stored version (M8.4.27)
   for (const s of sections) if (maskless(s)) s.bins = [];
@@ -2890,7 +2890,7 @@ function activateCore(id, silent = false) {
 
 /** Recompute the derived arrays of a core (all sources merged on the union of depths). */
 export function refreshCoreData(c) {
-  mergeCoreData(c, { classes: S.classes, bioLabel: t('geo.p.bio'), analyzeSection: analyze, afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core, S.sheet.columns, fxText); }, resolveAges: engineAges ? (core, req) => { void engineAges.request(core, req); } : null, clearAges: engineAges ? (core) => engineAges.clear(core) : null, resolveDepths: engineDepths ? (core, req) => engineDepths.resolve(core, req) : null, clearDepths: engineDepths ? (core) => engineDepths.clear(core) : null });
+  mergeCoreData(c, { classes: S.classes, bioLabel: t('geo.p.bio'), analyzeSection: analyze, afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core, S.sheet.columns, fxText, engineColumns); }, resolveAges: engineAges ? (core, req) => { void engineAges.request(core, req); } : null, clearAges: engineAges ? (core) => engineAges.clear(core) : null, resolveDepths: engineDepths ? (core, req) => engineDepths.resolve(core, req) : null, clearDepths: engineDepths ? (core) => engineDepths.clear(core) : null });
 }
 export function refreshAllCores() { for (const c of S.cores) refreshCoreData(c); }
 
@@ -3135,7 +3135,7 @@ function resetState() {
   clearNavigationPreviews();
   const closedSections = S.cores.flatMap((c) => c.sections);
   pixelBudget.clearAll(closedSections); MEM.mask.length = 0;   // V0.1: pictures of the previous project can be freed
-  for (const q of closedSections) stopTiledWork(q); resetTiles(); resetTiledTools(); engineAnalysis?.releaseAll(); engineAges?.releaseAll(); engineDepths?.releaseAll(); engineAgeModel?.releaseAll(); forgetSections(closedId); forgetLastImport(); forgetMapBackgrounds();   // card M8.4.39, M8.5.8
+  for (const q of closedSections) stopTiledWork(q); resetTiles(); resetTiledTools(); engineAnalysis?.releaseAll(); engineAges?.releaseAll(); engineDepths?.releaseAll(); engineAgeModel?.releaseAll(); engineColumns?.releaseAll(); forgetSections(closedId); forgetLastImport(); forgetMapBackgrounds();   // card M8.4.39, M8.5.8
   S.selected = 0; S.multi.clear(); S.library = []; S.sheet = { columns: [], cells: {} }; resetFigTabs(); S.kind = 'normal'; S.multiSource = null; S.plots = []; S.plotCur = 0; S.coreModels = {};
   S.geo = defaultGeo(); geoReset();
   S.classes = defaultClasses(); S.active = 'undet';

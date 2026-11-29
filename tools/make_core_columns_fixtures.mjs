@@ -16,8 +16,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkComputedCount, evalColumn, fillLinear, formulaRefs, parseFormula, FORMULA_LIMITS } from '../app/js/sheet.js';
+import { checkComputedCount, evalColumn, fillLinear, formulaRefs, parseFormula } from '../app/js/sheet.js';
 import { stableJSON } from './make_age_model_fixtures.mjs';
+import { columnsRequest } from '../app/js/enginecolumns.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FIXTURE_DIR = path.join(root, 'tests/fixtures/core_columns');
@@ -77,32 +78,11 @@ export function pageRun(core, sheetColumns) {
 // ---- what the page sends (decision Z12) --------------------------------------------------------------------------------
 
 /**
- * The method's inputs for one core: the formulas that apply to it, minus those the page refuses itself (position beyond
- * FORMULA_LIMITS.columnsPerCore: `tooManyCols`; more than FORMULA_LIMITS.bytes UTF-8 bytes: `tooLong`, which a `utf8json`
- * string cannot carry), and the core's columns named by them (formulaRefs; a formula that does not parse names nothing).
+ * The method's inputs for one core: the page's own function since card M8.5.8n (`app/js/enginecolumns.js::columnsRequest`), so the
+ * fixtures record exactly what the interface sends (the formulas that apply, minus `tooManyCols` and `tooLong`, which the page refuses
+ * itself, and the core's columns the formulas name).
  */
-export function pageRequest(core, sheetColumns) {
-  const applying = sheetColumns.map((col, position) => ({ col, position })).filter(({ col }) => !(col.core && col.core !== 'all' && col.core !== core.id));
-  const sent = [], refused = [];
-  applying.forEach(({ col, position }, k) => {
-    if (k + 1 > FORMULA_LIMITS.columnsPerCore) refused.push({ position, key: 'tooManyCols', arg: null });
-    else if (utf8Length(String(col.formula)) > FORMULA_LIMITS.bytes) refused.push({ position, key: 'tooLong', arg: null });
-    else sent.push({ col, position });
-  });
-  const named = [];
-  for (const { col } of sent) { let refs = []; try { refs = formulaRefs(col.formula); } catch { /* the method reports the error */ } for (const r of refs) if (!named.includes(r)) named.push(r); }
-  const dataNames = named.filter((r) => Object.hasOwn(core.proxies, r));
-  const n = (core.depth || core.age || []).length;
-  const missing = () => new Array(n).fill(null);
-  const present = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  const columns = { x: (core.depth || core.age).map(present) };
-  dataNames.forEach((name, j) => { columns[`c${j}`] = core.proxies[name].map(present); });
-  if (named.includes('depth')) columns.depth = (core.depth || missing()).map(present);
-  if (named.includes('age')) columns.age = (core.age || missing()).map(present);
-  const settings = { version: 1, formulas: sent.map(({ col }) => ({ name: col.name, formula: col.formula, interp: col.interp !== false })), columns: dataNames.map((name) => ({ name })) };
-  const data = { version: 1, rows: n, columns: Object.keys(columns).map((name) => ({ name, unit: '' })) };
-  return { settings, data, columns, sent: sent.map((s) => s.position), refused };
-}
+export const pageRequest = columnsRequest;
 
 // ---- tolerance class of an output column (decision Z11) ----------------------------------------------------------------
 

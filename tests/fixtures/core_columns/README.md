@@ -18,8 +18,8 @@ must reproduce them within decision Z11 (each output column names its tolerance)
   and `fillLinear`, `evalColumn`, the result written under the column's name, the error path). Deliberate differences: the
   core's columns are a null-prototype object (app.js looks them up with `c.proxies[r]`, which also finds `constructor`,
   `toString`…; see contract §9.12 "Differences"), errors are kept as key and argument instead of translated text, and the
-  results are returned instead of written into the project. `pageRequest` is what the interface card must send (Z12); the
-  interface card proves page parity.
+  results are returned instead of written into the project. `pageRequest` is the page's own request,
+  `app/js/enginecolumns.js::columnsRequest` (Z12; card M8.5.8n).
 - **Encoding.** Every JSON file is one line of printable ASCII JSON: characters outside it are `\u` escapes (a character
   outside the BMP is a surrogate pair; no lone surrogate occurs). `-0.0` is minus zero (compare with `Object.is` /
   `math.copysign`); `null` is a missing slot.

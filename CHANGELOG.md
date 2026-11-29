@@ -30,6 +30,10 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
   failure is shown, and the text written from a Bacon table is the same as before (card M8.5.8m).
 - Projects whose saved age model has a malformed field (a Bacon table or text that is not text, or a centre other than median/mean) open
   with that field emptied or set to median (card M8.5.8m).
+- **Experimental, off by default** (engine experiment): computed columns of the Data tab are calculated by the engine; the Data tab shows
+  while they are pending or failed (with Retry) and its CSV exports wait for them (card M8.5.8n).
+- **Computed columns:** a formula naming `constructor`, `toString` or a similar name reports a missing column instead of a browser error
+  (also `COL()` in the free sheet), and a non-numeric value in a saved column is read as missing by formulas (card M8.5.8n).
 - **Fixed (engine experiment):** saving a project with tiled sections could skip writing the cache that makes it reopen fast, while
   the page was sending data to the engine; such writes now wait for their turn instead of failing (regression of card M8.5.8i2).
 - **Fixed:** the single-file offline version (`SedCoreTool_V0.154.html`) stopped at start with a script error; it starts again.

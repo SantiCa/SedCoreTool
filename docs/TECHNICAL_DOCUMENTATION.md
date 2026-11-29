@@ -165,7 +165,8 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `tiledit.js` | Editing the masks of tiled sections (card M8.4.16): the edit window (`EditWindow`: whole level-0 mask tiles as flat arrays, written back tile by tile; `windowRange`, `WINDOW_TILES`) and object statistics kept per tile and summed per object (`tileStats`, `TiledObjectStats` with its budget `STATS_BUDGET_BYTES`, card M8.4.37, `affectedTiles`, `tilesUnder`, `TiledStatsRunner`: published per object only when current, tiles prioritised for an operation, card M8.4.28) | Yes |
 | `coremerge.js` | Joining the tables of one core from several projects in the units of the first one, with disagreeing values counted (card Q3; moved out of `app.js`) | Yes |
 | `coredata.js` | Merging a core's image intervals, external records, imported data and manual columns onto the union of depths or ages (card M8.5.7; moved out of `app.js`) | Yes |
-| `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns and the error-text function passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`) | Yes |
+| `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns, the error-text function and, with the engine experiment on, `enginecolumns.js` passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`); `freeCellColumn`, the column a free-sheet `COL()` reads (card M8.5.8n) | Yes |
+| `enginecolumns.js` | With the engine experiment on, the computed columns of a core from `core.columns/1`: `columnsRequest` (the formulas and columns the page sends, also used by the fixtures' generator), `decodeColumnErrors` (the packed error columns), per-core state `core.columnsAnalysis` (`pending`, `ready`, `error`), kept by inputs, superseded by revision, through the `corejobs.js` gate, waiting for the core's pending age model, record depths and (when named) ages and sending nothing while those depths or ages failed, without JavaScript fallback (card M8.5.8n) | Yes |
 | `agemodel.js` | Status line of a parsed age model (`describeAgeModel`, with the engine's pending or error part when the experiment is on) and a Bacon table as the age-box text with its comment header (`baconAgeText`; `baconRowsText` from the numbers of `core.bacon/1` with the same template; `baconBoxText` builds the options and translated labels and converts by either path) (card M8.5.8k; moved out of `app.js`); the saved age fields normalised on load (`savedAgeFields`, decision Z8, card M8.5.8m) | Yes |
 | `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
 | `enginedepths.js` | Per-core state (`pending`, `ready`, `error`) and publication for `core.depths/1` when the engine experiment is on: the depths of a core's age-axis record series, one request per core through the `corejobs.js` gate, kept by inputs and superseded by revision, without JavaScript fallback; `coreEngineNotice` and `coreEnginePending` give the Data tab's banner and the CSV exports the state of age models, ages and depths together (cards M8.5.8l, M8.5.8m) | Yes |
@@ -1508,7 +1509,8 @@ and so does a text result (`if(c, "a", "b")`): a computed column holds only numb
 overflow in `movavg`, `diff`, `cumsum`, a value passed through `if` or `fillLinear` can leave ±Infinity or NaN cells, which
 later formulas see (the engine contract §9.12 states the exact rule). Function and
 column names are looked up only among the defined functions and the core's columns (never `constructor`,
-`toString`…). A column given where a number is expected (`round(x, d)` with a column `d`, `movavg(x, n)` with a column
+`toString`…: `noCol`, with `interp` on or off). A cell of a core's column that is not a finite number (a text or a boolean
+from a project file) is read by formulas as a missing value, also by `fillLinear`. A column given where a number is expected (`round(x, d)` with a column `d`, `movavg(x, n)` with a column
 `n`), a number where a column is expected (`movavg`, `diff`, `cumsum`, `corr`) or `round` decimals outside 0-100 give
 the error `argKind`; any other failure gives `invalid`. Because formulas are read from project files, they are bounded
 (`sheet.js::FORMULA_LIMITS`): at most 4,096 UTF-8 bytes and 1,024 tokens, nesting (parentheses, calls, unary minus,
@@ -1528,11 +1530,23 @@ Implementation: `sheet.js::parseFormula, evalColumn, formulaRefs, fillLinear` wi
 engine method `core.columns/1` (`methods/core_columns.py`, with the tokenizer, parser, evaluator and `fillLinear` in
 `kernels/formula.py`; [contract §9.12](roadmap-engine-contract.md)), which evaluates one core's formulas in order without `eval` or
 any lookup of Python objects by a name taken from a formula, returns each error's key and full argument in result columns, and
-reproduces the 62 reference fixtures of `tests/fixtures/core_columns/` within decision Z11. The interface does not request it yet.
+reproduces the 62 reference fixtures of `tests/fixtures/core_columns/` within decision Z11. With the engine experiment on, the interface
+requests it for each core with at least one row (`enginecolumns.js`; the request is `enginecolumns.js::columnsRequest`): formulas beyond
+the 256th of a core (`tooManyCols`) or longer than 4,096 bytes (`tooLong`) are refused by the page and not sent; the core's columns the
+formulas name are sent with every value that is not a finite number missing. A core waits while its age model or record depths are
+being computed, and while its row ages are when a formula names `age`; while its record depths (or its named ages) failed it sends
+nothing and the Data tab shows that error. While the request is pending or after it failed, each sent
+formula's column is shown empty (unless a core column has its name) with its last error text, and the Data tab shows the pending state
+or the error with Retry; the Data tab's CSV, the plot CSV and the Multiproxy CSV wait for it. The result's columns replace the
+columns by name in order, as in JavaScript, except that a value that is not finite is written missing (JavaScript keeps ±Infinity and NaN
+cells, which display and export as empty); each error's key and argument are written with the same text as in JavaScript (a character
+outside the BMP in `badChar` is shown whole, where JavaScript shows its first UTF-16 unit). A core without rows is not sent: its columns are
+empty and its formulas' errors are shown as without the engine. Nothing is computed in JavaScript instead of a pending or failed request.
 
 ### 17.4 Free sheet
 `sheet.js::evalCells`: cells A1… with a number, text or a formula starting with `=`; references, ranges `A1:B5`, the
-same functions and `COL("column", "core")`, which returns a column of a core (by default the active one); a cell
+same functions and `COL("column", "core")`, which returns an own column of a core (by default the active one; `depth` and `age` are
+its axes; any other name, `constructor` and `toString` included, that is not a column gives `noCol`); a cell
 receiving a column shows its mean. Circular references give an error.
 
 ### 17.5 Plots
