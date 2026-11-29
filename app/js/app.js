@@ -1,5 +1,5 @@
 // SedCoreTool web (antes CorAnTool e IchAnTool) — application (UI, state, tools, rendering, files).
-import { rleValid, safeImageURL, sanitizeThumbs, baconToAgeText, BI, II, UNIT_TO_CM, idsAt, topAt, hasId, stackIndex, codeFor, withoutId, renameId, compactStacks, parseAgeModel, parseAgeModelDetailed, interpAge, toCSV, rleEncode, rleDecode, unitFactor, minOf, maxOf } from './core.js';
+import { rleValid, safeImageURL, sanitizeThumbs, BI, II, UNIT_TO_CM, idsAt, topAt, hasId, stackIndex, codeFor, withoutId, renameId, compactStacks, parseAgeModel, parseAgeModelDetailed, interpAge, toCSV, rleEncode, rleDecode, unitFactor, minOf, maxOf } from './core.js';
 import { pxPerCm, depthAtRow, rowAtDepth } from './sectiondepth.js';
 import { effectiveClassId, effectiveClassIndex, computeSectionBins, binsFromRowCounts, binRowsOfSection } from './sectionanalysis.js';
 import { createEngineClient } from './engineclient.js';
@@ -35,6 +35,7 @@ import { nestedIndicator, singleFlight } from './singleflight.js';
 import { joinCoreTables } from './coremerge.js';
 import { mergeCoreData } from './coredata.js';
 import { applyCellEdits, applyComputedColumns } from './computedcolumns.js';
+import { baconAgeText, describeAgeModel } from './agemodel.js';
 import { createTiledProject } from './tiledproject.js';
 import { FORMAT_VERSION_WINDOW, opensReadOnly, projectFormatVersion, serTiledSection } from './tiledrecord.js';
 import { createTiledSplitController } from './tiledsplitui.js';
@@ -2690,11 +2691,9 @@ for (const [id, dir] of [['rotL', -1], ['rotR', 1]]) $(id).addEventListener('cli
 
 function setAge() {
   S.age.text = $('ageText').value; S.age.units = $('ageUnits').value;
-  const parsed = parseAgeModelDetailed(S.age.text); S.age.model = parsed.model;
-  const m = S.age.model;
-  $('ageStatus').textContent = m ? t('age.ok', { n: m.depth.length, a: fmt(minOf(m.age), 3), b: fmt(maxOf(m.age), 3), u: S.age.units }) + (m.reversals ? ' ' + t('age.reversal', { n: m.reversals }) : '') + (m.bacon ? ' ' + t('age.baconPasted') : '') + (m.rangeIgnored ? ' ' + t('age.rangeIgnored', { n: m.rangeIgnored }) : '')
-    : parsed.issue?.kind === 'dupDepth' ? t('age.dupDepth', { d: fmt(parsed.issue.depth, 4) }) : t('age.none');
-  $('ageStatus').classList.toggle('warn', !!(m?.reversals || m?.bacon || m?.rangeIgnored || parsed.issue));
+  const parsed = parseAgeModelDetailed(S.age.text), { model: m, parts, warn } = describeAgeModel(parsed, S.age.units); S.age.model = m;
+  $('ageStatus').textContent = parts.map((p) => t(p.key, Object.fromEntries(Object.entries(p.values).map(([k, v]) => [k, typeof v === 'number' ? fmt(v, p.digits) : v])))).join(' ');
+  $('ageStatus').classList.toggle('warn', warn);
   const c = curCore(); if (c) { c.ageText = S.age.text; if (engineAges) refreshCoreData(c); }
   scheduleAnalysis(); markDirty(); scheduleLog(); if (geoRT) geoRT.dirty = true;
   $('logAxis').querySelector('[value=age]').disabled = !m;
@@ -2705,8 +2704,8 @@ $('ageFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return; const txt = decodeText(await f.arrayBuffer()); e.target.value = '';
   // V0.28: a Bacon table (*_ages.txt) is converted to core units; other files are read as "depth, age[, min, max]"
   const units = S.sections[0]?.units || curCore()?.units || 'cm', div = { a: 1, ka: 1000, Ma: 1e6 }[$('ageUnits').value] || 1000;
-  const bac = baconToAgeText(txt, { center: S.age.center || 'median', depthUnit: units, ageDiv: div });
-  if (bac) { S.age.bacon = txt; $('ageText').value = `# ${t('age.baconHead', { f: f.name, c: t('age.c.' + (S.age.center || 'median')), u: units, a: $('ageUnits').value })}\n# ${t('age.cols')}\n` + bac.join('\n'); toast(t('age.baconOk', { n: bac.length })); }
+  const bac = baconAgeText(txt, { center: S.age.center || 'median', depthUnit: units, ageDiv: div }, { head: t('age.baconHead', { f: f.name, c: t('age.c.' + (S.age.center || 'median')), u: units, a: /** @type {HTMLSelectElement} */ ($('ageUnits')).value }), cols: t('age.cols') });
+  if (bac) { S.age.bacon = txt; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; toast(t('age.baconOk', { n: bac.count })); }
   else { S.age.bacon = null; $('ageText').value = txt; }
   setAge(); renderAgeCenter();
 });
@@ -2715,8 +2714,8 @@ function renderAgeCenter() { $('ageCenterRow').hidden = !S.age.bacon; $('ageCent
 $('ageCenter').addEventListener('change', (e) => {
   S.age.center = e.target.value; if (!S.age.bacon) return;
   const units = S.sections[0]?.units || curCore()?.units || 'cm', div = { a: 1, ka: 1000, Ma: 1e6 }[$('ageUnits').value] || 1000;
-  const bac = baconToAgeText(S.age.bacon, { center: S.age.center, depthUnit: units, ageDiv: div }); if (!bac) return;
-  $('ageText').value = `# ${t('age.baconHead', { f: 'Bacon', c: t('age.c.' + S.age.center), u: units, a: $('ageUnits').value })}\n# ${t('age.cols')}\n` + bac.join('\n'); setAge();
+  const bac = baconAgeText(S.age.bacon, { center: S.age.center, depthUnit: units, ageDiv: div }, { head: t('age.baconHead', { f: 'Bacon', c: t('age.c.' + S.age.center), u: units, a: /** @type {HTMLSelectElement} */ ($('ageUnits')).value }), cols: t('age.cols') }); if (!bac) return;
+  /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; setAge();
 });
 
 /* toolbar */

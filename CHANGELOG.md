@@ -35,6 +35,7 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 - Card M8.5.8b: engine contract and reference fixtures of `core.depths/1` (depth of each age through the inverted age model).
 - Card M8.5.8c: engine method `core.depths/1`, bit-identical to the JavaScript conversion; not used by the interface yet.
 - Card M8.5.8d: engine contract and reference fixtures of `core.age_model/1` (age-model text) and `core.bacon/1` (Bacon tables).
+- Card M8.5.8k: the age-model status and the Bacon-table text moved out of `app.js` into `agemodel.js` (no behaviour change).
 - Formula fixture tests compare `log`/`exp`/`pow` values, and values computed from them, within the tolerance of decision Z11 (V8 on
   macOS rounds `Math.log` differently in the last bit); everything else stays bit-identical (maintainer, 28 Nov 2026).
 - Card M8.5.8i2: the engine client sends and reads buffers two chunks at a time and decodes table results without a copy; computed

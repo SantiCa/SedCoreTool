@@ -29,7 +29,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Found, not done:** **Q19** (intermittent macOS "window: labels"; most capable, medium), **Q17** (spurious BUSY notices; most capable, medium), and council audit of 28 Nov 2026 (**Q24–Q29**: hostile-input hardening, tiled sync/backup/restore races, kernel/client concurrency edge cases, ZIP64 cap, LGPL/packaging/standalone/CI, tests/i18n/docs).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-j**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8k** (fast, medium); quirks of slice (a) → card
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-k**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8l** (most capable, medium); quirks of slice (a) → card
   **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
@@ -1199,7 +1199,13 @@ after. The order is the order of this list; cards written later go before the ga
   - *Tests:* Node: edits applied before formulas; formulas in order, a later one using an earlier one; an error keeps the others; `interp`
     on and off; the `core` filter (`all`, an identifier); `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`.
   - *Done when:* `app.js` is shorter and the checks pass; development gate.
-- [ ] **M8.5.8k - The age-model workflow out of `app.js`.**
+- [x] **M8.5.8k - The age-model workflow out of `app.js`** (done 29 Nov 2026, development gate).
+  - *As built (29 Nov 2026; fast / medium sub-agent, resumed once after a usage limit; sampled review by the director):* pure module
+    `app/js/agemodel.js` (`describeAgeModel(parsed, units)` → `{model, parts, warn}`, the status pieces as i18n keys and values;
+    `baconAgeText(raw, options, labels)` → `{text, count}` or `null`, the translated header passed in); `setAge` and the `ageFile`/`ageCenter`
+    handlers call it (DOM, `fmt`, `t` stay in `app.js`). `tests/app/agemodel.test.mjs` (10; the Bacon text byte-equal to the former text
+    for median, mean and metres). Checks (Windows): `npm test` 773/773, typecheck, `build_standalone.py`, `smoke.mjs`. `app.js` 4,573 →
+    4,572 lines (`APP_JS_CEILING` 4572).
   - *Goal:* the non-DOM logic of `setAge` (the status of a parsed model: key, values, warning) and of the `ageFile` and `ageCenter` handlers
     (a Bacon table turned into the age-box text with its comment header) moves to a pure module without changing behaviour, so that
     M8.5.8m changes only where the model and the Bacon numbers come from.
