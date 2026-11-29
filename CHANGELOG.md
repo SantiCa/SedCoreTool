@@ -28,6 +28,8 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### Internal
 
+- Council audit (28 Nov 2026): added roadmap cards Q24–Q29 covering hostile-input hardening, tiled sync/backup/restore races,
+  kernel/client concurrency edge cases, ZIP64 large-package limits, desktop LGPL notices/packaging/CI, and test/i18n/doc gaps.
 - Design card A2: roadmap cards M8.5.8a-M8.5.8o for the rest of slice (a) of the engine migration, and decisions Z1-Z17 for the
   maintainer.
 - Card M8.5.8b: engine contract and reference fixtures of `core.depths/1` (depth of each age through the inverted age model).

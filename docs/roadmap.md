@@ -13,7 +13,7 @@ file and leave one line here.
 
 ## Status and handoff
 
-Updated 26 November 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
+Updated 28 November 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
 not appended). Earlier status records, check logs and audit texts: [roadmap-history.md § Status log](roadmap-history.md#status-log-until-21-november-2026).
 
 - **Branch:** `work/2026-11-13` (pushed); `master` (V0.154, `1db156a`) is contained in it.
@@ -26,8 +26,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Milestone gates:** M8.4 part C (M8.4.19) and part B (M8.4.11) met; M8.4 is complete.
 - **V0.154 offline file broken:** `SedCoreTool_V0.154.html` as built on `master` stops at start (two imports on one `app.js` line since
   Q11); fixed on the branch in `2170fec` (with a test). No V0.154 Release exists; the fix reaches `master` with the next version.
-- **Found, not done:** **Q19** (intermittent macOS "window: labels"; most
-  capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
+- **Found, not done:** **Q19** (intermittent macOS "window: labels"; most capable, medium), **Q17** (spurious BUSY notices; most capable, medium), and council audit of 28 Nov 2026 (**Q24–Q29**: hostile-input hardening, tiled sync/backup/restore races, kernel/client concurrency edge cases, ZIP64 cap, LGPL/packaging/standalone/CI, tests/i18n/docs).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
   **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-j**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8k** (fast, medium); quirks of slice (a) → card
@@ -1669,6 +1668,83 @@ web/frontend security, UI correctness and architecture cards sit here.
     delete ignores a missing id. `autoPick` with null `feat` was already safe (no change). `table-viewport.mjs` (smoke) now asserts no cap,
     a 10,000-row scroll and a Blob-URL PNG. Checks (Windows): `check_all --desktop --smoke` passed (pytest 1024/9 skipped, `npm test`
     667/667, typecheck, ruff, e2e desktop off/on, smoke). `app.js` 4,647 lines before and after.
+
+- [ ] **Q24 - Guard project load, cell edits, free-sheet formulas, tick loops and pyramid readers against hostile inputs** (council audit, 28 Nov 2026).
+  - *Goal:* close verified prototype-pollution, renderer-hang/OOM and pyramid-decompression-bomb defects on untrusted projects, tables and cached pyramid files.
+  - *Read first:* `app/js/computedcolumns.js` (`applyCellEdits`, `applyComputedColumns`); `app/js/app.js` (`loadProject`, `renderTrain`); `app/js/datatab.js` (`cellResults`); `app/js/coredata.js` (`mergeCoreData`); `app/js/geo.js` (`coreFromRows`, `buildSamples`, `mapSummary`); `app/js/multiproxy.js` (`normalizeGeo`, `addImported`); `app/js/learn.js` (`Classifier.fit`); `app/js/sheet.js` (`evalCells`); `app/js/locmap.js` (`lmMultiples`, `buildLocMapSVG`); `app/js/log.js` (`niceTicks`, `mergedStyle`); `app/js/plot.js` (`ticksOf`); `src/sedcoretool/store/tiles.py`; `src/sedcoretool/store/format.py` (`read_description`); `desktop/tile-reader.js`; `desktop/trainer.js` (`Trainer.install`).
+  - *Change:*
+    1. Prototype pollution & `Object.prototype` collisions: use `Object.hasOwn` on `c.proxies`/`c.edits` lookups (`computedcolumns.js`, `datatab.js`), strip/reject `__proto__`/`constructor`/`prototype` when sanitizing loaded project objects before `Object.assign(S.settings, ...)` (`app.js`), and use `Map` or `Object.create(null)` for dynamic column/class/label dictionaries (`coredata.js`, `geo.js`, `multiproxy.js`, `learn.js`).
+    2. Free-sheet DoS: sanitize `S.sheet.cells` on project load (`cleanSheetCells`), bound cell-range expansion in `sheet.js::evalCells` while charging the formula cost budget, and add an explicit recursion-depth cap in `value()`.
+    3. Tick/grid loops: validate `geo.settings.step` (`> 0`, finite), `yDiv`, and `fig.loc.gridStep` at load/normalization, and add iteration caps plus float progress checks (`next <= cur`) in `buildSamples`, `lmMultiples`, `niceTicks`, and `ticksOf`.
+    4. Pixel pyramid readers: reject symlinks and oversized files via `lstat` before reading `pyramid.json`, `.tiles.sha256`, and tile blobs, and bound decompression output to the expected tile size (`zlib.decompressobj().decompress(raw, expected + 1)` + `.eof`/`unused_data` in `store/tiles.py`; `{ maxOutputLength: expected }` in `desktop/tile-reader.js`).
+    5. Minor hardening: create the staging folder in `desktop/trainer.js::Trainer.install` with `fs.mkdtempSync`; escape `TR.last.evaluation.cores` and `p.device` with `esc(...)` in `app/js/app.js::renderTrain`.
+  - *Do not touch:* scientific formulas on valid inputs, saved project compatibility (AGENTS §3.4), `app.js` ceiling.
+  - *Model:* most capable, effort high (security against hostile input).
+  - *Tests:* Node and Python regression tests for `__proto__` in `c.edits`/`p.settings`, `A1:ZZZZ999999` and deep chains in `evalCells`, hostile `step`/`gridStep`/`yDiv`/large-coordinate ticks, zlib-bomb and symlink refusal in `tiles.py` and `tile-reader.js`, and HTML escaping in `renderTrain`.
+  - *Done when:* all new regression tests fail before the fix and pass after, with `pytest`, `npm test`, and `npm run typecheck` green; development gate.
+
+- [ ] **Q25 - Tiled-section sync, backup, restore, undo and project-deletion integrity races** (council audit, 28 Nov 2026).
+  - *Goal:* eliminate verified data-loss, corrupt-backup-acceptance and store/IndexedDB desynchronisation races in tiled sections and project lifecycle.
+  - *Read first:* `app/js/tiledsync.js` (`MaskSync.settled`, `checkedTables`, `round`); `app/js/tiledtools.js` (`startTiledStroke`, `moveTiledStroke`, `finishTiledStroke`, `commitTiledOp`); `app/js/tiledbackup.js` (`writeChecked`, `backupVersion`, `backupSource`); `app/js/tiledproject.js` (`restoreTiledOf`, `settleTiledSections`); `app/js/app.js` (`replayEditHistory`, `sectionRecord`, `saveOnce`, `flushSave`, `desktopClose`, `saveFailDialog`, `onProjectListClick`, `restoreFiles`, `#classList`/`#addClass`, `acceptSuggestions`, `objCls.onchange`, `learnNow`, `#resAll`); `app/js/tiledstate.js` (`storeProject`); `app/js/storage.js` (`putProject`, `deleteProject`); `src/sedcoretool/store/masks.py` (`write_blob`, `retain`, `info`); `src/sedcoretool/store/format.py` (`write_json_atomically`).
+  - *Change:*
+    1. `MaskSync`: prevent `round()` from committing post-stroke tiles with pre-stroke tables (snapshot dirty tiles before building tables or re-check `changed()` before `commit` and retry on mismatch); make `settled` return `false` whenever `changed().length > 0` or a tiled stroke is active; call `maskSync(q).request(['objects'])` on class renames/additions.
+    2. Backup & restore: delete the written file (`dir.removeEntry(name)`) in `tiledbackup.js::writeChecked` and `backupSource` whenever read-back length/SHA-256 verification fails; in `tiledproject.js::restoreTiledOf`, verify referenced blobs or run `restoreVersion()` whenever `readFile` is available instead of skipping on `maskInfo()` alone.
+    3. Project deletion, replacement & close: in `onProjectListClick` `'del'` when `id === S.id`, call `resetState()` and await `saves.running` before `deleteProject(id)`; in `restoreFiles()` when replacing `p.id === S.id`, stop tiled workers before overwriting `storeProject(p.id)`/IndexedDB and validate the restored record; await `backupNow()`/`backupPromise` in `desktopClose()`; avoid stale `_tiledRecord` in `backupNow()`/`saveFailDialog`.
+    4. Grouped tiled undo & guards: preserve `op.group || ''` in `commitTiledOp()`; inspect all steps in the topmost group for `tiles.missing()` in `replayEditHistory()` before popping; guard `acceptSuggestions`, `objCls.onchange`, `learnNow`, and `#resAll` with `!s.frozen`.
+    5. Store durability & ID collisions: check `blob_path(sha256).is_file()` in `MaskStore.write_blob()` before skipping on RAM cache hit; sweep `*.tmp` in `manifests/` and `blobs/*/` during `retain()`; add `fsync` + transient-lock retry to `format.write_json_atomically()`; avoid collisions in `storeProject(id)` when normalized/truncated and escape `|` in `storage.js` section keys (keeping legacy reads intact).
+  - *Do not touch:* mask-store on-disk format, compatibility identifiers (AGENTS §3.4), D2 placeholder preservation.
+  - *Model:* most capable, effort high (saving, backup, recovery and editing that could lose user work).
+  - *Tests:* unit/integration tests for each race: mid-stroke `MaskSync.round()`, `BACKUP_MISMATCH` cleanup + retry, damaged-blob restore, `deleteProject` vs `saveOnce`, grouped tiled undo with evicted lower-step tile, class rename on settled tiled section, and `MaskStore.write_blob` after external blob deletion.
+  - *Done when:* all new regression tests plus `pytest`, `npm test`, `npm run typecheck`, and `tests/e2e/tiled-sections.mjs` pass; development gate.
+
+- [ ] **Q26 - Engine kernel edge cases and client concurrency/retry fixes** (council audit, 28 Nov 2026).
+  - *Goal:* fix two Python kernel crashes/hangs on edge inputs, a shared-`AbortSignal` upload deadlock in `engineclient.js`/`engineages.js`, a byte-counter leak in `tiledcounts.js`, and a missing `RESIDENT_LOST` retry in `engineanalysis.js`.
+  - *Read first:* `src/sedcoretool/kernels/counting.py` (`object_row_counts`); `src/sedcoretool/kernels/binning.py` (`bin_edges`); `app/js/engineclient.js` (`ensurePixels`, `ensureTable`, `analyze`); `app/js/engineages.js` (`request`, `runCoreAges`); `app/js/tiledcounts.js` (`TiledRowCounts.setArea`, `drop`, `commit`); `app/js/engineanalysis.js` (`analyseWithResidentInputs`).
+  - *Change:*
+    1. `counting.py`: compute `neg_mask = window & (block < 0)` and gate both the `has_stacks` check and `k.max() >= stacks` on `neg_mask.any()` / `k.size > 0` so excluded overlap pixels never raise `ValueError`.
+    2. `binning.py`: short-circuit `bin_edges` before casting to `int64` when `bin_edge(1, bin_px) >= n` (or evaluate the `>= n` bound in `float64`) so `bin_px >= 2**63` does not overflow to `INT64_MIN` and loop until `MemoryError`.
+    3. `engineclient.js` & `engineages.js`: never return another caller's abortable `running.promise` directly from `ensurePixels`/`ensureTable` (wait for completion and re-check cache/re-upload while this caller's `signal` is active), and in `engineages.js` suppress error publication on `AbortError` only when `job.controller.signal.aborted` is true.
+    4. `tiledcounts.js`: subtract `pending.bytes` from `this.bytes` before `this.fresh.delete(tile)` in `setArea()`.
+    5. `engineanalysis.js`: retry `attempt === 0` on `code === 'RESIDENT_LOST'` across all modes (`reuse`, `derive`, `full`).
+  - *Do not touch:* scientific formulas on normal inputs, engine wire protocol.
+  - *Model:* most capable, effort medium (scientific kernels and engine concurrency).
+  - *Tests:* Python tests for all-excluded negative-label block in `object_row_counts` and `bin_edges(100, 1e19)`; Node tests for superseding `engineAges.request` mid-upload, `TiledRowCounts.setArea` byte accounting on `fresh` tiles, and `RESIDENT_LOST` retry in `'full'`/`'derive'` modes.
+  - *Done when:* all new tests plus `pytest`, `npm test`, and `npm run typecheck` pass; development gate.
+
+- [ ] **Q27 - ZIP64 large-package directory cap and local extra-field check** (council audit, 28 Nov 2026).
+  - *Goal:* ensure large tiled `.sedcoretool` ZIP64 packages exported by the program can always be reopened, and support external deflated ZIP64 archives where only uncompressed size overflows 32 bits.
+  - *Read first:* `app/js/zip.js` (`ZIP_DIRECTORY_LIMIT`, `unzipBlob`).
+  - *Change:* raise `ZIP_DIRECTORY_LIMIT` to cover large multi-section tiled packages (bounded proportionally to `MAX_POSITIONS`), and parse local ZIP64 extra-field sizes whenever `localSize === MAX32 || localCsize === MAX32` (not only when both equal `MAX32`).
+  - *Do not touch:* ZIP64 writer format, path-traversal and CRC32 checks.
+  - *Model:* most capable, effort medium (permanent archive format).
+  - *Tests:* Node tests in `tests/app/zip.test.mjs` covering a synthetic deflated ZIP64 member where only uncompressed size is `0xFFFFFFFF` and the updated directory-size boundary.
+  - *Done when:* `npm test` and `npm run typecheck` pass; development gate.
+
+- [ ] **Q28 - Desktop packaging LGPL notices, runtime pruning and standalone/CI hardening** (council audit, 28 Nov 2026).
+  - *Goal:* ship the required LGPL license text for `libvips` with desktop packages, keep the bundled Linux/macOS runtimes lean, prevent silent standalone-HTML regressions, and close CI/version-script gaps.
+  - *Read first:* `THIRD_PARTY_NOTICES.md`; `desktop/scripts/prepare.js`; `desktop/scripts/build.js`; `desktop/scripts/check-package.js`; `tools/prepare_engine_runtime.py` (`UNUSED_INTERPRETER_PATHS`); `tools/build_standalone.py`; `tests/test_standalone_modules.py`; `tools/sync_version.py`; `tools/integrate_version.py`; `tools/typecheck.mjs`; `.github/workflows/desktop.yml`; `.github/workflows/tests.yml`; `eslint.config.js`.
+  - *Change:*
+    1. Update `THIRD_PARTY_NOTICES.md` (add `pyvips`, `pyvips-binary`/`libvips`, `cffi`; remove pruned `pip`), bundle `THIRD_PARTY_NOTICES.md` and the LGPL license text into desktop packages (`prepare.js`/`build.js`), and verify them in `check-package.js`.
+    2. Update `UNUSED_INTERPRETER_PATHS` in `tools/prepare_engine_runtime.py` from `tcl8.6`/`tk8.6` to CPython 3.12.16's `tcl9`/`tcl9.0`/`tk9.0`/`itcl4.3.8`/`thread3.0.6`, `python/share/terminfo` (~2,846 files on Linux), and `python/share/man`.
+    3. Harden `tools/build_standalone.py` (`ORDER` completeness check against `app/js/*.js`, destructuring names in `TOP_DECL`, explicit rejection of `export default`/`export *`/`import * as`) and add a startup smoke check booting the built `dist/SedCoreTool_V*.html` bundle.
+    4. Add `SEDCORETOOL_REQUIRE_PYVIPS: '1'` to `desktop.yml`'s `test` job, derive `strictFiles` in `tools/typecheck.mjs` from `tsconfig.strict.json`, align `sync_version.py`/`integrate_version.py` version regexes to `V\d+(?:\.\d+)*` (scoping `RELEASE_NOTES.md` replacement to heading/filenames), and evaluate extending ESLint/typecheck to `desktop/` and `tools/`.
+  - *Do not touch:* runtime lockfile hashes unless re-preparing runtimes, `app.js` ceiling.
+  - *Model:* most capable, effort medium (packaging on three systems and release integrity).
+  - *Tests:* `tests/test_standalone_modules.py` + standalone HTML boot test, `check_engine_runtime.py`, `desktop/scripts/check-package.js`, `tools/sync_version.py --check`, `npm test`, `pytest`.
+  - *Done when:* all checks pass on Windows and the next *Desktop builds* CI run passes on Windows, macOS and Linux with notices verified; development gate (packaging verified on CI at milestone gate).
+
+- [ ] **Q29 - Architecture test completeness, test blind spots, i18n copy and documentation refresh** (council audit, 28 Nov 2026).
+  - *Goal:* close architecture-enforcement and test-coverage blind spots, fix core-age error wording in the Data tab, and update stale "planned / not yet" statements across project docs.
+  - *Read first:* `tests/test_architecture.py`; `tests/app/architecture.test.mjs`; `tests/app/desktop-hardening.test.mjs`; `desktop/preload.js`; `src/sedcoretool/plotting.py`; `app/js/datatab.js`; `app/js/i18n.js`; `docs/ARCHITECTURE.md`; `docs/TECHNICAL_DOCUMENTATION.md`; `docs/roadmap-engine-contract.md`; `tests/e2e/desktop.mjs`.
+  - *Change:*
+    1. `tests/test_architecture.py`: add `identity.py` to `STORE_STANDARD_LIBRARY_ONLY` and forbid `sedcoretool.engine` imports in `src/sedcoretool/__init__.py`.
+    2. `docs/ARCHITECTURE.md §3.2` & `tests/app/architecture.test.mjs`: classify `tiff.js`, `vision.js`, `tiledsource.js`, `i18n.js`, and `worker.js`, assert that every `app/js/*.js` file appears in the §3.2 table, and match both quote styles and multiple imports per line.
+    3. Tests: remove the silent `try/catch -> t.skip` on engine handshake failure in `tests/app/desktop-hardening.test.mjs` (`line 313`), add a unit test for `desktop/preload.js` channel forwarding, add a functional test for `src/sedcoretool/plotting.py`, and update the stale assertion label in `tests/e2e/desktop.mjs` (`line 171`).
+    4. i18n & docs: make `engine.error.*` phrasing in `app/js/i18n.js` (or dedicated core-age keys in `datatab.js`) accurate for core age-model errors instead of referring to section edits; refresh stale "planned / not yet" labels and missing source-map entries in `docs/ARCHITECTURE.md`, `docs/TECHNICAL_DOCUMENTATION.md`, and `docs/roadmap-engine-contract.md`.
+  - *Do not touch:* scientific behaviour, normative engine contract limits/schemas.
+  - *Model:* fast, effort low (bounded test, i18n and documentation cleanup).
+  - *Tests:* `pytest tests/test_architecture.py`, `npm test`, `npm run typecheck`, `tools/sync_version.py --check`.
+  - *Done when:* all updated and new tests pass and documentation reflects current built state; development gate.
 
 - [ ] **A4 - Modular decomposition of remaining `app.js` workflows (post-M8.4.19).**
   - *Goal:* reduce `app.js` from 4,664 lines to wiring only by extracting the remaining cohesive controller workflows into dedicated modules, one
