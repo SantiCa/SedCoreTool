@@ -1249,6 +1249,8 @@ after. The order is the order of this list; cards written later go before the ga
   - *Open (from M8.5.8d, decide before this card):* a Bacon depth beyond about 1.8e307 mm overflows; JavaScript writes `Infinity` or
     `-Infinity` into the saved text (the age-model reader then drops that row), while `core.bacon/1` returns a missing slot without the
     sign (contract §9.11, fixture `bacon-depth-overflow-mm`). The saved text can then not be byte-identical for that hostile input only.
+    **Decided 29 Nov 2026 by the maintainer:** `core.bacon/1` refuses such a table visibly (a converted value that is not finite) and the
+    interface shows the refusal; nothing is written. The JavaScript keeps writing `Infinity` (a quirk for card M8.5.8p).
   - *Goal:* with the engine experiment on, a core's `ageModel.model` comes from `core.age_model/1` (age box, project opening, imported cores
     of `multiproxy.js::addImported`) and an opened Bacon table from `core.bacon/1`; the pending rule of Z5; the text written from a Bacon
     table is byte-identical to today's, so the saved `age.text` does not change (Z7); the load rule of Z8; a failure is visible; with the
