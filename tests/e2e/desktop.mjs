@@ -2,7 +2,7 @@
 // Needs desktop/npm ci + prepare-web and puppeteer-core at the repository root.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -156,6 +156,39 @@ async function manyCoreAges(count) {
   } finally {
     I.S.cores.splice(I.S.cores.indexOf(cores[0]), count);
   }
+}
+
+/** Card M8.5.8m: a generated Bacon age-depth table (`*_ages.txt` layout; depth in cm, ages in cal yr BP), nothing read from a file. */
+const generatedBacon = () => 'depth min max median mean\n' + Array.from({ length: 41 }, (_, i) => {
+  const median = 120 + i * 37.123456789;
+  return [i * 2.5, (median - 50 - i * 0.731).toFixed(4), (median + 60 + i * 0.917).toFixed(4), median.toFixed(6), (median + 3.3333).toFixed(5)].join(' ');
+}).join('\n') + '\n';
+
+/**
+ * Runs in the page (card M8.5.8m): the age box of the open core next to the text JavaScript writes for its stored Bacon table
+ * (`agemodel.js::baconAgeText` with the same labels), once the engine work of the core has settled.
+ */
+async function baconBoxState(name) {
+  const I = window.ichantool, core = I.S.cores.find((c) => c.id === I.S.curCore);
+  const [{ baconAgeText }, { t }] = await Promise.all([import('app://corantool/app/js/agemodel.js'), import('app://corantool/app/js/i18n.js')]);
+  await I.settleCoreAges([core]);
+  const units = I.S.sections[0]?.units || core.units || 'cm', a = document.getElementById('ageUnits').value, center = I.S.age.center || 'median';
+  const want = baconAgeText(I.S.age.bacon, { center, depthUnit: units, ageDiv: { a: 1, ka: 1000, Ma: 1e6 }[a] || 1000 },
+    { head: t('age.baconHead', { f: name, c: t('age.c.' + center), u: units, a }), cols: t('age.cols') });
+  return { box: document.getElementById('ageText').value, kept: core.ageModel.text, want: want?.text ?? null, center, state: core.ageModelAnalysis?.state ?? null };
+}
+
+/** Runs in the page (card M8.5.8m): the open core's row ages, once its sections are analysed, against the JavaScript merge with the model
+ * parsed in JavaScript (1e-9). */
+async function coreAgesAgainstJavaScript() {
+  const I = window.ichantool, core = I.S.cores.find((c) => c.id === I.S.curCore), { parseAgeModel } = await import('app://corantool/app/js/core.js');
+  await I.analyzeSections(I.S.sections);
+  I.refreshCoreData(core);
+  await I.settleCoreAges([core]);
+  const expected = I.referenceCoreAges({ ...core, ageModel: { ...core.ageModel, model: parseAgeModel(core.ageModel.text) } }), actual = core.age, mismatches = [];
+  if (!Array.isArray(actual) || !Array.isArray(expected) || actual.length !== expected.length) mismatches.push(`length ${actual?.length} vs ${expected?.length}`);
+  else actual.forEach((x, i) => { const e = expected[i]; if ((x == null) !== (e == null) || (x != null && Math.abs(x - e) > 1e-9)) mismatches.push(`row ${i}: ${x} vs ${e}`); });
+  return { rows: actual?.length ?? 0, present: (actual || []).filter((v) => v != null).length, text: core.ageModel.text, model: !!core.ageModel.model, mismatches: mismatches.slice(0, 10) };
 }
 
 let run;
@@ -445,11 +478,51 @@ try {
     return seen;
   });
   for (const [id, state] of Object.entries(tabs)) assert.equal(state.pressed, 'true', `${id} opens`);
+  // Card M8.5.8m: type an age model (each keystroke supersedes the last), then open a generated Bacon table (median, then mean). With the
+  // engine on the model comes from `core.age_model/1` and the table from `core.bacon/1`; in both modes the box text equals the text that
+  // JavaScript writes byte for byte, so the saved text is the same engine on and off. It is checked again after the restart below.
+  const typed = await p.evaluate(async () => {
+    const I = window.ichantool, core = I.S.cores.find((c) => c.id === I.S.curCore), box = document.getElementById('ageText');
+    const text = '0, 0\n0.5, 2.5\n1, 7.25\n4, 31';
+    for (let i = 1; i <= text.length; i++) { box.value = text.slice(0, i); box.dispatchEvent(new Event('input')); }
+    const pending = core.ageModelAnalysis?.state ?? null;
+    await I.settleCoreAges([core]);
+    const { parseAgeModel } = await import('app://corantool/app/js/core.js');
+    return { pending, state: core.ageModelAnalysis?.state ?? null, same: JSON.stringify(core.ageModel.model) === JSON.stringify(parseAgeModel(text)), status: document.getElementById('ageStatus').textContent };
+  });
+  console.log('M8.5.8m: typed age model:', JSON.stringify(typed));
+  assert.ok(typed.same, 'M8.5.8m: the typed model equals the JavaScript parse');
+  assert.deepEqual([typed.pending, typed.state], engineOn ? ['pending', 'ready'] : [null, null], 'M8.5.8m: with the engine on the model was pending, then came from the engine');
+  const baconFile = path.join(profile, 'generated_ages.txt');
+  writeFileSync(baconFile, generatedBacon());
+  await (await p.$('#ageFile')).uploadFile(baconFile);
+  await p.waitForFunction(() => !!window.ichantool.S.age.bacon && document.getElementById('ageText').value.startsWith('# '), { timeout: 30000 });
+  const median = await p.evaluate(baconBoxState, 'generated_ages.txt');
+  await p.evaluate(() => { const select = document.getElementById('ageCenter'); select.value = 'mean'; select.dispatchEvent(new Event('change')); });
+  await p.waitForFunction((before) => document.getElementById('ageText').value !== before, { timeout: 30000 }, median.box);
+  const mean = await p.evaluate(baconBoxState, 'Bacon');
+  for (const [label, state] of [['median', median], ['mean', mean]]) {
+    assert.equal(state.center, label, `M8.5.8m: the ${label} of the table`);
+    assert.ok(state.want && state.want.split('\n').length === 43, `M8.5.8m: JavaScript reads the generated table (${label})`);
+    assert.equal(state.box, state.want, `M8.5.8m: the box text from the Bacon table (${label}) is byte-identical to the JavaScript text`);
+    assert.equal(state.kept, state.want, `M8.5.8m: the core keeps that text (${label})`);
+    assert.equal(state.state, engineOn ? 'ready' : null, `M8.5.8m: the model of the Bacon text came from the engine with it on (${label})`);
+  }
+  const savedAgeText = mean.box, agesBefore = await p.evaluate(coreAgesAgainstJavaScript);
+  console.log('M8.5.8m: core ages with the Bacon model:', JSON.stringify({ ...agesBefore, text: agesBefore.text.length }));
+  assert.deepEqual(agesBefore.mismatches, [], 'M8.5.8m: the row ages from the Bacon model equal the JavaScript ones within 1e-9');
+  await p.waitForFunction(() => document.getElementById('saveState').dataset.state === 'saved', { timeout: 30000 });
   assert.deepEqual(errors, [], 'no page error while the tabs show engine results');
   await close(run); run = null;
   run = await start();
   await run.page.waitForFunction(() => window.ichantool.S.sections.length === 6, { timeout: 60000 });
   assert.equal(await run.page.evaluate(signature), edited, 'pending edit survived a full process restart');
+  const reopened = await run.page.evaluate(coreAgesAgainstJavaScript);
+  console.log('M8.5.8m: reopened core:', JSON.stringify({ ...reopened, text: reopened.text.length }));
+  assert.equal(reopened.text, savedAgeText, 'M8.5.8m: the saved age-model text is reopened byte for byte');
+  assert.ok(reopened.model && reopened.present > 0, 'M8.5.8m: the reopened core has its model and ages');
+  assert.deepEqual([reopened.rows, reopened.present], [agesBefore.rows, agesBefore.present], 'M8.5.8m: the same rows and ages as before saving');
+  assert.deepEqual(reopened.mismatches, [], 'M8.5.8m: the reopened ages equal the JavaScript ones within 1e-9');
   await crashDesktopDiagnosticCheck(run.page, profile);
   run.browser.disconnect(); run.child.kill(); await run.exited; run = null;
   run = await start();

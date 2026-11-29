@@ -25,6 +25,11 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 - **Experimental, off by default** (engine experiment): records dated by age are placed at depth by the engine; until it answers they
   are left out of the core's data with a pending note, and a failure shows with a Retry button. A column named `__proto__` in an imported
   table is now kept as an ordinary column (card M8.5.8l).
+- **Experimental, off by default** (engine experiment): each core's age model is read by the engine (age box, opened projects, imported
+  cores) and Bacon tables are converted by it; while a new text is read the last model stays in use and the age status says so, a
+  failure is shown, and the text written from a Bacon table is the same as before (card M8.5.8m).
+- Projects whose saved age model has a malformed field (a Bacon table or text that is not text, or a centre other than median/mean) open
+  with that field emptied or set to median (card M8.5.8m).
 - **Fixed:** the single-file offline version (`SedCoreTool_V0.154.html`) stopped at start with a script error; it starts again.
 - **Experimental, off by default** (desktop program, engine experiment): a project with many cores no longer shows "engine busy"
   errors for the ages of some cores; the cores' requests now wait their turn (card M8.5.8a).

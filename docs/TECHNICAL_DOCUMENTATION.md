@@ -166,9 +166,10 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `coremerge.js` | Joining the tables of one core from several projects in the units of the first one, with disagreeing values counted (card Q3; moved out of `app.js`) | Yes |
 | `coredata.js` | Merging a core's image intervals, external records, imported data and manual columns onto the union of depths or ages (card M8.5.7; moved out of `app.js`) | Yes |
 | `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns and the error-text function passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`) | Yes |
-| `agemodel.js` | Status line of a parsed age model (`describeAgeModel`) and a Bacon table as the age-box text with its comment header (`baconAgeText`, translated labels passed in) (card M8.5.8k; moved out of `app.js`) | Yes |
+| `agemodel.js` | Status line of a parsed age model (`describeAgeModel`, with the engine's pending or error part when the experiment is on) and a Bacon table as the age-box text with its comment header (`baconAgeText`; `baconRowsText` from the numbers of `core.bacon/1` with the same template; `baconBoxText` builds the options and translated labels and converts by either path) (card M8.5.8k; moved out of `app.js`); the saved age fields normalised on load (`savedAgeFields`, decision Z8, card M8.5.8m) | Yes |
 | `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
-| `enginedepths.js` | Per-core state (`pending`, `ready`, `error`) and publication for `core.depths/1` when the engine experiment is on: the depths of a core's age-axis record series, one request per core through the `corejobs.js` gate, kept by inputs and superseded by revision, without JavaScript fallback; `coreEngineNotice` and `coreEnginePending` give the Data tab's banner and the CSV exports the state of ages and depths together (card M8.5.8l) | Yes |
+| `enginedepths.js` | Per-core state (`pending`, `ready`, `error`) and publication for `core.depths/1` when the engine experiment is on: the depths of a core's age-axis record series, one request per core through the `corejobs.js` gate, kept by inputs and superseded by revision, without JavaScript fallback; `coreEngineNotice` and `coreEnginePending` give the Data tab's banner and the CSV exports the state of age models, ages and depths together (cards M8.5.8l, M8.5.8m) | Yes |
+| `engineagemodel.js` | With the engine experiment on, a core's age model from `core.age_model/1` (per-core state `core.ageModelAnalysis`: `pending`, `ready`, `error`; the model last published is kept while a newer text is pending or after a failure, none at opening; an unchanged text is not sent again; superseded by revision; no JavaScript fallback) and an opened Bacon table's rows from `core.bacon/1`; texts sent through `engineclient.js::runWithText`, jobs through the `corejobs.js` gate (card M8.5.8m) | Yes |
 | `engineages.js` | Per-core row-age state (`pending`, `ready`, `error`) and publication for `core.ages/1` when the engine experiment is on, preserving imported ages and superseding stale revisions without JavaScript fallback (card M8.5.8); with a gate from `corejobs.js` each core's table uploads and `core.ages/1` run wait for a place (card M8.5.8a) | Yes |
 | `tiledview.js` | The viewer of tiled sections (card M8.4.30 step 4): working image from the pyramid, tile cache and schedulers, mask overlay, the dialog of a long build or copy; context object from `app.js` | No (controller) |
 | `tiledtools.js` | Editing tiled sections (card M8.4.30 step 3): strokes on edit windows, undo and redo of tiled edits, wand, lasso, scissors and object operations, the wait for objects' statistics; context object from `app.js` | No (controller) |
@@ -478,8 +479,15 @@ baconToAgeText` (program); engine method `core.ages/1` (`methods/core_ages.py`, 
 validated model to a table of depths without extrapolation and matches the program's reference fixtures within 1e-9 age units. With the engine experiment on, the interface requests it for each core (`engineages.js`, card M8.5.8).
 Engine methods `core.age_model/1` (`methods/core_age_model.py`) and `core.bacon/1` (`methods/core_bacon.py`, [contract §9.11](roadmap-engine-contract.md))
 read the age-model text and convert a Bacon table as `parseAgeModelDetailed` and `baconToAgeText` do, with the ECMAScript number, whitespace
-and `toPrecision(8)` rules of `kernels/jstext.py`; they reproduce the 65 reference fixtures of `tests/fixtures/age_model/` bit for bit. The
-interface does not request them yet.
+and `toPrecision(8)` rules of `kernels/jstext.py`; they reproduce the reference fixtures of `tests/fixtures/age_model/` bit for bit, except
+`bacon-depth-overflow-mm`: `core.bacon/1` refuses a table whose converted value is not finite (a depth beyond about 1.8e307 mm), where the
+JavaScript writes `Infinity` into the text. With the engine experiment on, the interface requests them (`engineagemodel.js`, card M8.5.8m):
+the age box, project opening and imported cores send the text to `core.age_model/1` (an empty text is not sent and means no model); while a
+parse is pending the core keeps the model last published for it (none at opening) and the age status says so; a failure is shown in the
+status and the Data tab, keeps the last model and computes nothing in JavaScript. An opened Bacon table goes to `core.bacon/1`, and the page
+writes the box text from its numbers with the same template, so the saved text is byte-identical; a refusal is shown and writes nothing.
+On load, in both modes, a saved `age.text` or `age.bacon` that is not text becomes empty and a `center` other than `median`/`mean`
+becomes `median` (decision Z8; malformed files only).
 
 - **Input:** pairs `(depth, age)`, sorted by depth. Separators may be comma, semicolon, tab or space; lines that
   are not numeric and lines starting with `#` are ignored. If a line uses `;` or tab, the comma is the decimal
@@ -3090,7 +3098,9 @@ allowed; table cells as typed-array views, read once without a boxed copy, card 
 `tablesnapshot.js::readTableResult` (`null` where a value is missing; the inverse of `buildTableSnapshot`; a validity other than 0 or 1,
 a present value that is not finite or cells whose shape is not `[columns, rows]` are `INTERNAL`) and returns `{dimensions, columns,
 tables, summary, provenance, inputsKey}`; an abort cancels the job, and a cancelled (or superseded) job rejects with an `AbortError`.
-No interface calls `run` yet.
+`runWithText(method, {..., inputs, texts}, {signal})` (card M8.5.8m) first sends each entry of `texts` as a `u8` rank-1 buffer of its
+`TextEncoder` bytes (1 byte to 4 MiB, `MAX_TEXT_BYTES`; an empty text is `INVALID_REQUEST` and a longer one `LIMIT_EXCEEDED`, naming the
+input, before anything is sent) and releases those buffers when the call ends, whatever its outcome.
 
 `buffer.begin`, `chunk`, `commit` and `release` stage data in private temporary files. Validate shape/dtype/
 declared size before allocation; enforce exact offsets, length, SHA-256, finite f64 data and strict metadata

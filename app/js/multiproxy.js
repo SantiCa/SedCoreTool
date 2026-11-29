@@ -5,9 +5,9 @@ import { mergeAgeImports, mergeMixedImports } from './geo.js';
 import { GEO_PARAMS, sanitizeGeoClassifier } from './mlsettings.js';
 import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModel, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, segmentsOnAxis, tidyIntervals, transformSample, zoomBBox } from './geo.js';
 import { $, S, fetchAsset, fmt, sec, uid } from './state.js';
-import { DELIVERY, armed, busy, compositeMarks, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, toast, updateTip, view, withProv, zoomAt } from './app.js';
+import { DELIVERY, armed, busy, compositeMarks, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, toast, updateTip, view, withProv, zoomAt } from './app.js';
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
-import { interpAge, parseAgeModel, toCSV } from './core.js';
+import { interpAge, toCSV } from './core.js';
 import { coreAgeRelation } from './coredata.js';
 import { coreEnginePending } from './enginedepths.js';
 import { buildLogSVG, compositeRows, decodeText, eventShadeOptions, eventShading, mergedStyle, parseTable, validHexColor } from './log.js';
@@ -432,7 +432,7 @@ export function addImported(c, source, id = null) {
     } else core.imp = imp;
     if (c.lat != null) core.lat = c.lat; if (c.lon != null) core.lon = c.lon;
   } else { core = makeCore({ id: id || undefined, name: c.name, lat: c.lat, lon: c.lon, source, imp, units: c.units, age: { text: c.ageText || '' } }); S.cores.push(core); }
-  if (c.ageText) { core.ageModel.text = c.ageText; core.ageModel.model = parseAgeModel(c.ageText); }
+  if (c.ageText) { core.ageModel.text = c.ageText; core.ageModel.model = readCoreAgeModel(core); }   // from core.age_model/1 with the engine experiment on (card M8.5.8m)
   if (c.units) core.units = c.units;
   core.source ||= source;
   refreshCoreData(core);

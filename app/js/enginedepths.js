@@ -72,22 +72,23 @@ function depthTableInputs(name, tokens) {
 }
 
 /**
- * What a group of cores shows for its engine work on the merged table (row ages of card M8.5.8, record depths of card M8.5.8l): the
- * first error (ages before depths), otherwise `{state: 'pending'}` while any of it is pending, otherwise null.
+ * What a group of cores shows for its engine work on the merged table (row ages of card M8.5.8, record depths of card M8.5.8l, the age
+ * model of card M8.5.8m): the first error (age model, then ages, then depths), otherwise `{state: 'pending'}` while any of it is pending,
+ * otherwise null.
  * @param {readonly any[]} cores
  * @returns {{state: 'pending'} | {state: 'error', code: string, field: string | null} | null}
  */
 export function coreEngineNotice(cores) {
-  for (const key of ['ageAnalysis', 'depthAnalysis']) {
+  for (const key of ['ageModelAnalysis', 'ageAnalysis', 'depthAnalysis']) {
     const failed = (cores || []).find((c) => c?.[key]?.state === 'error');
     if (failed) return failed[key];
   }
   return coreEnginePending(cores) ? { state: 'pending' } : null;
 }
 
-/** True while the row ages or the record depths of any of `cores` wait for the engine. @param {readonly any[]} cores */
+/** True while the age model, the row ages or the record depths of any of `cores` wait for the engine. @param {readonly any[]} cores */
 export function coreEnginePending(cores) {
-  return (cores || []).some((c) => c?.ageAnalysis?.state === 'pending' || c?.depthAnalysis?.state === 'pending');
+  return (cores || []).some((c) => c?.ageModelAnalysis?.state === 'pending' || c?.ageAnalysis?.state === 'pending' || c?.depthAnalysis?.state === 'pending');
 }
 
 /**

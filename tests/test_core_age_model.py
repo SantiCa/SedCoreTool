@@ -107,12 +107,25 @@ def test_age_model_reproduces_every_reference_fixture_bit_for_bit(name):
     print(f"{name}: {compared} values bit-identical")
 
 
-@pytest.mark.parametrize("name", BACON_NAMES)
+# A converted value that is not finite is refused by the engine (maintainer, 29 Nov 2026); the fixture keeps JavaScript's behaviour.
+BACON_REFUSED = ("bacon-depth-overflow-mm",)
+
+
+@pytest.mark.parametrize("name", [name for name in BACON_NAMES if name not in BACON_REFUSED])
 def test_bacon_reproduces_every_reference_fixture_bit_for_bit(name):
     case = load(name)
     result = bacon(case["inputs"]["table_text"], case["inputs"]["settings"])
     compared = assert_bacon_matches(case, result.dimensions, result.columns, result.tables, result.summary)
     print(f"{name}: {compared} values bit-identical")
+
+
+def test_a_depth_that_overflows_after_conversion_is_refused_naming_the_table_text():
+    case = load("bacon-depth-overflow-mm")
+    assert None in case["expected"]["rows"]["depth"], "the fixture records JavaScript's overflow"
+    refused(lambda: bacon(case["inputs"]["table_text"], case["inputs"]["settings"]), "UNSUPPORTED_INPUT", "table_text")
+    # the same rows without the overflowing ones convert as before
+    kept = "depth min max median mean\n5 1 2 1.5 1.5\n6 1 2 1.5 1.5\n"
+    assert bacon(kept, case["inputs"]["settings"]).summary == {"rows": 2}
 
 
 # ---- plain transcriptions of the JavaScript, on seeded random texts --------------------------------------------------------------
@@ -467,7 +480,7 @@ def test_age_model_fixtures_through_method_run_of_the_real_coordinator_and_worke
     assert unpinned(coordinator)
 
 
-@pytest.mark.parametrize("name", ["bacon-median-cm-ka", "bacon-rounding-ties", "bacon-depth-overflow-mm", "bacon-no-min-column", "bacon-large-10000"])
+@pytest.mark.parametrize("name", ["bacon-median-cm-ka", "bacon-rounding-ties", "bacon-no-min-column", "bacon-large-10000"])
 def test_bacon_fixtures_through_method_run_of_the_real_coordinator_and_worker(engine, name):
     coordinator, session = engine
     case = load(name)
@@ -478,6 +491,13 @@ def test_bacon_fixtures_through_method_run_of_the_real_coordinator_and_worker(en
     assert_bacon_matches(case, result["dimensions"], download(coordinator, session, result) or
                          {"rows_values": np.zeros((4, 0)), "rows_valid": np.zeros((4, 0), dtype="u1")}, result["tables"], result["summary"])
     assert unpinned(coordinator)
+
+
+def test_a_depth_that_overflows_is_refused_through_the_coordinator(engine):
+    coordinator, session = engine
+    case = load("bacon-depth-overflow-mm")
+    error = answer(coordinator, text_job(coordinator, session, specs.CORE_BACON, case["inputs"]["table_text"], case["inputs"]["settings"]))["error"]
+    assert (error["code"], error["details"]) == ("UNSUPPORTED_INPUT", {"field": "table_text"}) and unpinned(coordinator)
 
 
 @pytest.mark.parametrize("method, size, code, field", [

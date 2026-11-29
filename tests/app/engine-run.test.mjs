@@ -443,6 +443,43 @@ test('an abort cancels the job; a cancelled or failed job rejects', async () => 
   await assert.rejects(before.run('probe.core/1', runRequest(), { signal: aborted.signal }), (error) => error.name === 'AbortError');
 });
 
+// Card M8.5.8m: text inputs (`u8`, rank 1, UTF-8; contract §9.11, decision Z6).
+const textRequest = (texts) => ({ scope: 'core', target: uuid(), revision: 3, inputs: { settings: { version: 1 } }, texts });
+const emptyAnswer = (request) => ({ method: request.method, scope: request.scope, target: request.target, revision: request.revision,
+  settings_hash: request.settings_hash, inputs_key: 'e'.repeat(64), dimensions: { rows: 0 }, outputs: {},
+  layout: { model_values: { dtype: 'f64le', shape: [2, 0], offset: 0, byte_length: 0 }, model_valid: { dtype: 'u8', shape: [2, 0], offset: 0, byte_length: 0 } },
+  tables: { model: { version: 1, rows: 0, columns: [{ name: 'depth', unit: '' }, { name: 'age', unit: '' }] } }, summary: { rows: 0 }, provenance: {} });
+
+test('runWithText sends each text as its UTF-8 bytes (u8, rank 1) and releases the text and the settings afterwards', async () => {
+  const bridge = memoryBridge(emptyAnswer), text = 'depth,edad\n0,1\n\u{1F600}\uD800 ,2\n';
+  const result = await createEngineClient(bridge).runWithText('core.age_model/1', textRequest({ text }));
+  const sent = bridge.runs[0], buffer = bridge.buffers.get(sent.inputs.text);
+  assert.deepEqual([buffer.dtype, buffer.shape, buffer.byte_length], ['u8', [buffer.data.length], buffer.data.length]);
+  assert.deepEqual(buffer.data, new TextEncoder().encode(text), 'TextEncoder bytes (a lone surrogate becomes U+FFFD)');
+  assert.deepEqual(Object.keys(sent.inputs).sort(), ['settings', 'text']);
+  assert.equal(result.summary.rows, 0);
+  await tick();
+  assert.deepEqual(bridge.released.sort(), [sent.inputs.settings, sent.inputs.text].sort());
+});
+
+test('runWithText refuses an empty text and one above 4 MiB before sending anything; a failed run still releases the text', async () => {
+  const quiet = memoryBridge(() => assert.fail('not sent')), client = createEngineClient(quiet);
+  await assert.rejects(client.runWithText('core.age_model/1', textRequest({ text: '' })), (error) => error instanceof EngineError && error.code === 'INVALID_REQUEST' && error.field === 'text');
+  await assert.rejects(client.runWithText('core.bacon/1', textRequest({ table_text: 'é'.repeat(2097152) + 'x' })),
+    (error) => error instanceof EngineError && error.code === 'LIMIT_EXCEEDED' && error.field === 'table_text');
+  assert.equal(quiet.buffers.size, 0, 'nothing was uploaded');
+  const failing = memoryBridge(() => ({ error: { code: 'UNSUPPORTED_INPUT', field: 'table_text' } }));
+  await assert.rejects(createEngineClient(failing).runWithText('core.bacon/1', textRequest({ table_text: 'x'.repeat(4194304) })),
+    (error) => error instanceof EngineError && error.code === 'UNSUPPORTED_INPUT' && error.field === 'table_text');
+  const sent = failing.runs[0];
+  assert.equal(failing.buffers.get(sent.inputs.table_text).byte_length, 4194304, 'exactly 4 MiB is sent, in chunks');
+  await tick();
+  assert.deepEqual(failing.released.sort(), [sent.inputs.settings, sent.inputs.table_text].sort());
+  const aborted = new AbortController(), held = memoryBridge(() => assert.fail('not sent'));
+  aborted.abort();
+  await assert.rejects(createEngineClient(held).runWithText('core.age_model/1', textRequest({ text: 'a' }), { signal: aborted.signal }), (error) => error.name === 'AbortError');
+});
+
 test('run refuses missing settings and table cells that do not match their description', async () => {
   const client = createEngineClient(memoryBridge(() => assert.fail('not sent')));
   for (const settings of [undefined, null, 'x', [1]]) {

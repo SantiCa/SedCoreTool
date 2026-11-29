@@ -45,6 +45,8 @@ export const RESIDENT_PIXEL_BYTES = 192 * 1048576;
  * budget. The 3 buffers of 128 tables (one project request's family, contract §9.7) and the 11 of 16 sections are 560 of the engine's
  * 1,024 handles and of the bridge's 1,024 tokens per page. Contract §3. */
 export const RESIDENT_TABLE_BYTES = 16 * 1048576, RESIDENT_TABLES = 128;
+/** The largest text input of a method (`u8`, rank 1: the UTF-8 bytes of a string), the metadata cap of contract §3 (decision Z6). */
+export const MAX_TEXT_BYTES = 4194304;
 /** The buffers of one table (tablesnapshot.js), replaced together when its identity changes. */
 const TABLE_BUFFERS = /** @type {const} */ (['meta', 'values', 'valid']);
 
@@ -581,6 +583,37 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
   }
 
   /**
+   * `run` with text inputs (contract §9.11, decision Z6; card M8.5.8m): each entry of `texts` (input name -> string) is encoded with
+   * `TextEncoder` and sent as a `u8` rank-1 buffer of 1 byte to `MAX_TEXT_BYTES`, then `method` runs with those tokens beside `inputs`.
+   * An empty text is refused with `INVALID_REQUEST` and a longer one with `LIMIT_EXCEEDED`, naming the input, before anything is sent
+   * (the caller does not send an empty text: it means no model). The text tokens live only for this call: they are released on every
+   * exit (result, refusal, failure or abort).
+   * @param {string} method
+   * @param {{scope: string, target: string, revision: number, priority?: 'interactive' | 'batch', inputs: Record<string, any>, texts: Record<string, string>}} request
+   * @param {{signal?: AbortSignal}} [options]
+   * @returns {ReturnType<typeof run>}
+   */
+  async function runWithText(method, { texts, inputs, ...request }, { signal } = {}) {
+    const encoded = Object.entries(texts ?? {}).map(([name, text]) => {
+      if (typeof text !== 'string') throw new EngineError('INVALID_REQUEST', name);
+      const bytes = new TextEncoder().encode(text);
+      if (!bytes.length) throw new EngineError('INVALID_REQUEST', name);
+      if (bytes.length > MAX_TEXT_BYTES) throw new EngineError('LIMIT_EXCEEDED', name);
+      return /** @type {const} */ ([name, bytes]);
+    });
+    await ready();
+    const transient = /** @type {Set<string>} */ (new Set());
+    try {
+      /** @type {Record<string, string>} */
+      const tokens = {};
+      for (const [name, bytes] of encoded) tokens[name] = await put(bytes, 'u8', [bytes.length], signal, transient);
+      return await run(method, { ...request, inputs: { ...inputs, ...tokens } }, { signal });
+    } finally {
+      void releaseTokens([...transient]);
+    }
+  }
+
+  /**
    * Starts a new engine session (card M8.4.7). Everything the old session held is gone, so every resident input is forgotten without
    * asking the engine to release it, and the next analysis of each section uploads its inputs whole. `automatic` marks the one restart per
    * program session that the interface may make by itself; the main process refuses a second one with `LIMIT_EXCEEDED`.
@@ -595,7 +628,7 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
     await ready();
   }
 
-  return { analyze, run, ready, restart, hasMasks, canDerive, forget, releaseAll, ensurePixels, hasPixels, ensureTable, hasTable,
+  return { analyze, run, runWithText, ready, restart, hasMasks, canDerive, forget, releaseAll, ensurePixels, hasPixels, ensureTable, hasTable,
     residentBytes: resident.bytes, residentSections: resident.owners, residentPixelBytes: pixels.bytes, residentPixelSections: pixels.owners,
     residentTableBytes: tables.bytes, residentTables: tables.owners,
     stats: () => ({ ...stats, residentBytes: resident.bytes(), residentPixelBytes: pixels.bytes(), residentPixelSections: pixels.owners(),

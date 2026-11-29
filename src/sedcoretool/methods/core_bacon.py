@@ -47,7 +47,7 @@ class Snapshot:
 @dataclass
 class Result:
     """``dimensions`` = rows. ``columns`` holds the cells of the table ``rows`` (``rows_values`` f64 [4, rows] and ``rows_valid`` u8,
-    0 where a converted value is not finite); ``tables`` describes it (contract §9.3) and ``summary`` is ``{"rows"}``."""
+    always 1: a converted value that is not finite is refused); ``tables`` describes it (contract §9.3) and ``summary`` is ``{"rows"}``."""
     dimensions: dict
     columns: dict
     tables: dict
@@ -84,7 +84,8 @@ def _cells(line: str, wanted: int) -> list[str]:
 
 def read_bacon(text: str, center: str, depth_unit: str, age_divisor: int, cancelled=lambda: False) -> np.ndarray:
     """``baconToAgeText`` as numbers: float64 [4, rows] (depth, age, age_min, age_max), rows in file order; 0 rows when the header
-    lacks a column or fewer than 2 lines are kept. A value that is not finite after conversion stays as it is (±Infinity)."""
+    lacks a column or fewer than 2 lines are kept. A value that is not finite after conversion stays as it is (±Infinity); ``run``
+    refuses it."""
     empty = np.zeros((4, 0), dtype="<f8")
     lines = (line for line in iter_lines(text) if trim(line))
     header = next(lines, None)
@@ -125,9 +126,12 @@ def run(snapshot: Snapshot, report=lambda stage, completed, total: None, cancell
         raise Cancelled()
     converted = read_bacon(s.text, s.center, s.depth_unit, s.age_divisor, cancelled)
     output_within_limits(len(COLUMNS), int(converted.shape[1]), "table_text")
-    finite = np.isfinite(converted)
-    values = np.where(finite, converted, 0.0).astype("<f8")
-    valid = finite.astype("u1")
+    if not np.isfinite(converted).all():
+        # Only a depth beyond about 1.8e307 mm overflows. Refused visibly, so that the page writes nothing (maintainer, 29 Nov 2026);
+        # JavaScript writes `Infinity` into the text there (a quirk for card M8.5.8p).
+        fail("UNSUPPORTED_INPUT", "table_text")
+    values = converted.astype("<f8")
+    valid = np.ones(converted.shape, dtype="u1")
     rows = int(converted.shape[1])
     report("converting", 1, 1)
     age_unit = AGE_UNITS[s.age_divisor]

@@ -29,7 +29,8 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **Found, not done:** **Q19** (intermittent macOS "window: labels"; most capable, medium), **Q17** (spurious BUSY notices; most capable, medium), and council audit of 28 Nov 2026 (**Q24–Q29**: hostile-input hardening, tiled sync/backup/restore races, kernel/client concurrency edge cases, ZIP64 cap, LGPL/packaging/standalone/CI, tests/i18n/docs).
 - **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
 - **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); next **M8.5.8m** (most capable, medium; its open overflow point first); quirks of slice (a) → card
+  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); **M8.5.8m** done; first fix the *Desktop builds* regression (tiled-sections e2e on Windows and macOS since `150817f`), then
+  **M8.5.8n** (most capable, medium); quirks of slice (a) → card
   **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
 - **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
@@ -1244,8 +1245,18 @@ after. The order is the order of this list; cards written later go before the ga
   - *Tests:* Node: pending, ready, error, superseded, unchanged inputs not sent again, restart once; desktop: a core with an age-axis record,
     merged table engine on equal to off within Z4. `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs` on and off.
   - *Done when:* development gate; `app.js` lines before and after recorded.
-- [ ] **M8.5.8m - Age model and Bacon tables from the engine** (engine experiment; waits for Z5-Z8 and for M8.5.8i's `agemodel` and `bacon`
-  results; after M8.5.8k).
+- [x] **M8.5.8m - Age model and Bacon tables from the engine** (done 29 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (29 Nov 2026; most capable / medium sub-agent; director reviewed the save/load path, the `app.js` wiring and the engine
+    refusal):* pure module `app/js/engineagemodel.js` (per-core `ageModelAnalysis`, a text equal to the last one not resent, superseding,
+    `coreJobGate`, retries, Z5: the last published model kept while pending, none at opening; `bacon()` for `core.bacon/1`; no JavaScript
+    fallback); `engineclient.js::runWithText` (text inputs as `u8`, 4 MiB, released on every exit); `agemodel.js` (`baconRowsText`,
+    `baconBoxText`, `savedAgeFields` for Z8, engine status parts); `app.js` split `setAge`/`showAge`; `multiproxy.js::addImported` uses
+    `readCoreAgeModel`; `enginedepths.js` notices include the age-model state (outside the card's list). `core_bacon.py` refuses a
+    non-finite conversion (`UNSUPPORTED_INPUT`, `table_text`; maintainer, 29 Nov 2026); contract §9.11. Tests:
+    `tests/app/engine-agemodel.test.mjs` (35: all 41 age fixtures and 23 Bacon fixtures through the page path, the overflow refused),
+    2 in `engine-run.test.mjs`, pytest refusal, a `desktop.mjs` step (typed model, Bacon median then mean, saved text byte-identical after a
+    restart). Checks (Windows): `npm test` 817/817, typecheck, `build_standalone.py`, pytest 1,534/9 skipped, ruff, `desktop.mjs` engine
+    off and on (with `verifyInterruptedSaves`). `app.js` 4,572 → 4,572 lines. Two bugs found → M8.5.8p "Also".
   - *Open (from M8.5.8d, decide before this card):* a Bacon depth beyond about 1.8e307 mm overflows; JavaScript writes `Infinity` or
     `-Infinity` into the saved text (the age-model reader then drops that row), while `core.bacon/1` returns a missing slot without the
     sign (contract §9.11, fixture `bacon-depth-overflow-mm`). The saved text can then not be byte-identical for that hostile input only.
@@ -1312,6 +1323,11 @@ after. The order is the order of this list; cards written later go before the ga
     skipped; formulas: in five places a string or bracketed name acts as an operator (`2 "^" 3` = 8); `mean`, `std` and `median` use
     only their first argument; `movavg` with a negative n uses `slice` wrap-around; `round(-0.4)` gives −0; scalar results are not
     filtered for finiteness (`if(exp(1000), 1, 2)` = 1); a text `n` or round digits are coerced.
+  - *Also (found in M8.5.8m, added 29 Nov 2026; real bugs, not quirks):* (1) **a Bacon table opened with the age unit «yr BP» is divided
+    by 1000** while its header says yr BP: the divisor table (`agemodel.js::baconBoxText`, formerly `app.js`) has keys `a`, `ka`, `Ma` and
+    the select offers `yr BP`, which falls back to 1000; both modes, and the engine labels those columns `ka`. (2) `multiproxy.js::addImported`
+    merges with the core's previous age model (`mergeMixedImports(core.imp, imp, core.ageModel?.model)` before the new `ageText` is
+    applied). Each with a test that fails before the fix; (1) changes results for users and goes in the CHANGELOG "For users".
   - *Steps:* (1) a design block lists each quirk with options (keep, fix, error) and a recommendation, answered once by the maintainer;
     (2) one card or step per group (age text, Bacon, formulas), each changing `core.js`/`sheet.js` and the Python methods together,
     regenerating fixtures, and listing the changed results.

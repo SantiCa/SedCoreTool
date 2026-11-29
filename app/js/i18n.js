@@ -2271,3 +2271,15 @@ Object.assign(D.en, {
   'fig.rangeRecs': 'Geochemical proxies and other records',
   'taxa.compact': 'Compact distribution view (tilted names)',
 });
+
+// Card M8.5.8m: the age model and Bacon tables read by the scientific engine (engine experiment)
+Object.assign(D.es, {
+  'age.enginePending': 'Leyendo el modelo de edad con el motor científico… (mientras tanto se usa el último modelo leído)',
+  'age.engineError': '⚠ El motor científico no pudo leer este texto ({e}); se mantiene el último modelo leído y no se usa otro cálculo.',
+  'age.baconRefused': 'El motor científico rechazó la tabla de Bacon ({e}); no se ha cambiado nada.',
+});
+Object.assign(D.en, {
+  'age.enginePending': 'Reading the age model with the scientific engine… (the last model read is used meanwhile)',
+  'age.engineError': '⚠ The scientific engine could not read this text ({e}); the last model read is kept and no other calculation is used.',
+  'age.baconRefused': 'The scientific engine refused the Bacon table ({e}); nothing was changed.',
+});

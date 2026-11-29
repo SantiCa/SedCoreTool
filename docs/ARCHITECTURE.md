@@ -102,7 +102,7 @@ matching tier and the Python API the **last**; the kernel takes `precedence="fir
 
 | Kind | Rule | Examples |
 |---|---|---|
-| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
+| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
 | State | The shared project state `S` and small helpers | `state.js` |
 | Controllers and views | Read and change `S`, call pure modules, build DOM/SVG, wire events | `app.js`, `columns.js`, `datatab.js`, `figures.js`, `multiproxy.js`, `panels.js`, `diagnostics.js`, `folderversion.js`, `tiledproject.js`, `tiledsplitui.js`, `tiledstate.js`, `tiledtools.js`, `tiledview.js`, `tableview.js` |
 | Storage | IndexedDB project library | `storage.js` |
@@ -139,12 +139,18 @@ Pure modules for M8.3:
 - `corejobs.js` — the page-side gate of core-scope engine jobs (M8.5.8a): first in, first out, at most 2 core jobs in flight, so
   that a project with many cores does not fill the engine's queue (one running and four waiting jobs per priority, shared with
   section analyses; contract §9.4) and get `BUSY`. A waiter whose request is superseded, cleared or released leaves the queue.
-  `app.js` creates one gate and gives it to every core-scope engine module (today `engineages.js` and `enginedepths.js`, which
-  hold it around their table uploads and `method.run`).
+  `app.js` creates one gate and gives it to every core-scope engine module (today `engineages.js`, `enginedepths.js` and
+  `engineagemodel.js`, which hold it around their uploads and `method.run`).
 - `enginedepths.js` — with the engine experiment on, the depths of a core's age-axis record series from `core.depths/1` (M8.5.8l):
   one request per core with all those series, per-core state `core.depthAnalysis`, results kept by inputs, superseded by the core's
   revision, published through a fresh merge of the core; no JavaScript fallback. `coredata.js::collectCoreParts` asks it through the
   `resolveDepths` hook of `mergeCoreData`; drawing sites keep `log.js::toAxis` (decision Z3).
+- `engineagemodel.js` — with the engine experiment on, a core's age model from `core.age_model/1` and an opened Bacon table from
+  `core.bacon/1` (M8.5.8m), texts sent as `u8` buffers by `engineclient.js::runWithText`: per-core state `core.ageModelAnalysis`, the
+  model last published kept while a newer text is pending (none at opening; decision Z5), superseded by revision, no JavaScript fallback.
+  `app.js` asks it from the age box (`setAge`), `makeCore` and `multiproxy.js::addImported` through `readCoreAgeModel`; a publication
+  updates the age status of the open core (`showAge`) or merges the core again. The page writes a Bacon table's text from the engine's
+  numbers (`agemodel.js::baconRowsText`, decision Z7).
 
 ### 3.3 Electron main process (`desktop/`)
 
