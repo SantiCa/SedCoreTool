@@ -160,9 +160,14 @@ def failure(text, columns=None, rows=3):
     return caught.value.key, caught.value.arg
 
 
-def test_precedence_associativity_and_the_token_text_quirks():
+def test_precedence_associativity_and_the_token_kinds():
     assert one("-2^2") == -4.0 and one("2^3^2") == 512.0 and one("2^-2^2") == 2.0 ** -4 and one("1 < 2 < 3") == 1.0
-    assert one('2 "^" 3') == 8.0 and one("[-]5") == -5.0 and one('sum(1 "," 2)') == 3.0 and one('(1 ")"') == 1.0 and one('sum"(" 1)') == 1.0
+    # Decision P13: only an operator token acts as an operator; a string or a bracketed name with the same text is an operand.
+    assert failure('2 "^" 3') == ("extra", "^") and failure("[-]5") == ("extra", "5") and failure('"-" 3') == ("extra", "3")
+    assert failure('sum(1 "," 2)') == ("expected", ")") and failure('(1 ")"') == ("expected", ")") and failure('sum"(" 1)') == ("extra", "(")
+    assert failure("sum(1 [,] 2)") == ("expected", ")") and failure("2 ^ [-]") == ("noCol", "-")
+    assert one("[-]", {"-": [4.0, 5.0, 6.0]}).vals.tolist() == [4.0, 5.0, 6.0], "a column may be named like an operator"
+    assert one("2 ^ -[-]", {"-": [1.0, 2.0, 3.0]}).vals.tolist() == [0.5, 0.25, 0.125]
     assert failure("+3") == ("unexpected", "+") and failure("1.2.3") == ("extra", "0.3") and failure("0x10") == ("extra", "x10")
     assert failure("a:b") == ("badChar", ":") and failure("1 1e21") == ("extra", "1e+21") and failure("1 1e-7") == ("extra", "1e-7")
 
@@ -199,9 +204,83 @@ def test_sums_are_left_folds_from_plus_zero_in_row_order():
 
 
 def test_math_pow_and_division_follow_ecmascript_not_python():
-    assert np.isnan(one("(-8)^(1/3)")) and one("0^-1") == float("inf") and one("(-0)^-1") == float("-inf") and one("1/0") is None
-    assert one("exp(1000)") == float("inf") and np.isnan(one("sqrt(-1)")) and one("if(exp(1000), 1, 2)") == 1.0 and one("if(sqrt(-1), 1, 2)") == 2.0
-    assert one("log10(0)") == float("-inf") and np.isnan(one("ln(-1)"))
+    # Decision P17: a value that is not finite is missing at every step, so these scalars are missing, not NaN or an infinity.
+    assert one("(-8)^(1/3)") is None and one("0^-1") is None and one("(-0)^-1") is None and one("1/0") is None
+    assert one("exp(1000)") is None and one("sqrt(-1)") is None and one("log10(0)") is None and one("ln(-1)") is None
+    assert one("2^3") == 8.0 and one("exp(1)") == math.e
+
+
+# ---- card M8.5.8p3: decisions P13-P21, expectations written by hand ------------------------------------------------------------------
+
+def cells(value):
+    """A column as a list: its number or None for every missing cell."""
+    return [float(value.vals[i]) if value.kind[i] == formula.NUM else None for i in range(len(value))]
+
+
+def test_p14_mean_std_and_median_pool_every_argument_as_sum_does():
+    columns = {"a": [1.0, 2.0, 3.0], "b": [5.0, None, 7.0]}   # the values 1, 2, 3, 5, 7: mean 3.6, sum of squares 23.2
+    assert one("mean([a], [b])", columns) == 3.6 and one("average([a], [b])", columns) == 3.6
+    assert one("std([a], [b])", columns) == pytest.approx(math.sqrt(23.2 / 4), rel=1e-12)
+    assert one("stdev([a], [b])", columns) == pytest.approx(math.sqrt(5.8), rel=1e-12)
+    assert one("median([a], [b])", columns) == 3.0 and one("median([a], [b], 4)", columns) == 3.5
+    assert one("mean(1, \"x\", 3)") == 2.0 and one("stdev(1, 3)") == pytest.approx(math.sqrt(2.0), rel=1e-12)
+    assert one("mean()") is None and one("median()") is None and one("std(1)") is None and one("mean([a])", columns) == 2.0
+
+
+def test_p15_round_digits_and_movavg_n_must_be_present_numbers():
+    for text in ('round(1.2345, "2")', 'round(1.2345, "")', 'round(1.2345, mean("x"))', "round(1.2345, 1e400)", "round(1.2345, sqrt(-1))",
+                 "round(1.2345, -1)", "round(1.2345, 101)", "round(1.2345, [a])"):
+        assert failure(text, {"a": [1.0, 2.0, 3.0]}) == ("argKind", "round"), text
+    assert one("round(1.2345, 2)") == 1.23 and one("round(1.2345)") == 1.0 and one("round(2.5, 0.9)") == 3.0 and one("round(2.5, 100.9)") == 2.5
+    assert one("round(1.2345, if(0, 1))") == 1.0, "an absent argument keeps its default (0)"
+    seven = {"a": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]}
+    for text in ('movavg([a], "5")', "movavg([a], 0)", "movavg([a], 0.5)", "movavg([a], -3)", 'movavg([a], mean("x"))', "movavg([a], 1e400)",
+                 "movavg([a], sqrt(-1))", "movavg([a], [a])"):
+        assert failure(text, seven, 7) == ("argKind", "movavg"), text
+    assert failure("movavg(3, 1)", seven, 7) == ("argKind", "movavg")
+    assert cells(one("movavg([a], 1)", seven, 7)) == seven["a"] and cells(one("movavg([a], 1.9)", seven, 7)) == seven["a"]
+    assert cells(one("movavg([a])", seven, 7)) == [1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 6.5], "n absent means 3"
+
+
+def test_p16_an_even_n_gives_the_window_of_the_next_odd_n():
+    seven = {"a": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]}
+    four = cells(one("movavg([a], 4)", seven, 7))
+    assert four == [2.0, 2.5, 3.0, 4.0, 5.0, 5.5, 6.0], "five rows (2 x floor(4 / 2) + 1), shorter at the ends"
+    assert four == cells(one("movavg([a], 5)", seven, 7))
+
+
+def test_p17_a_value_that_is_not_finite_is_missing_at_every_step():
+    big = {"a": [1e308, 1e308, 1e308]}
+    for text in ("exp(1000)", "sqrt(-1)", "ln(-1)", "log10(0)", "0^-1", "1e400", "-1e400", "sum(1e308, 1e308)", "mean(1e308, 1e308)", "1e308 * 10",
+                 "median(1e308, 1e308)", "1e308 + 1e308"):
+        assert one(text) is None, text
+    assert cells(one("movavg([a], 3)", big)) == [None, None, None], "every window sum overflows"
+    assert cells(one("cumsum([a])", big)) == [1e308, None, None] and cells(one("diff([a])", {"a": [1e308, -1e308, 0.0]})) == [None, None, 1e308]
+    assert cells(one("if(movavg([a], 3), 1, 2)", big)) == [None, None, None], "later formulas see missing cells, not an infinity"
+    assert cells(one("if([a] > 0, 1e400, 2)", big)) == [None, None, None] and one("if(1, 1e400, 2)") is None
+    for text in ("movavg([a], 3)", "cumsum([a])", "if([a] > 0, [a] * 10, 1)", "diff([a] * 10)"):
+        column = one(text, big)
+        assert np.isfinite(column.vals[column.kind == formula.NUM]).all(), text
+
+
+def test_p18_a_scalar_condition_must_be_a_present_number():
+    for text in ('if("a", 1, 2)', 'if("", 1, 2)', 'if(mean("x"), 1, 2)', "if(1e400, 1, 2)", "if(sqrt(-1), 1, 2)", "if(exp(1000), 1, 2)",
+                 "if(median([e]), 1, 2)", "if(if(1), 1, 2)"):
+        assert one(text, {"e": [None, None, None]}) is None, text
+    assert one("if(0, 1, 2)") == 2.0 and one("if(-0, 1, 2)") == 2.0 and one("if(3, 1, 2)") == 1.0 and one("if(-0.5, 1, 2)") == 1.0
+    assert one("if(1)") is formula.ABSENT and one("if(0, 1)") is formula.ABSENT, "a missing branch is absent, as before"
+    column = {"a": [1.0, 0.0, None]}
+    assert cells(one("if([a], 10, 20)", column)) == [10.0, 20.0, None], "a column condition is unchanged"
+    assert cells(one("if(mean([a]), [a], 0)", column)) == [1.0, 0.0, None]
+
+
+def test_p19_and_p20_negative_zero_and_the_natural_log_are_kept():
+    assert math.copysign(1.0, one("round(-0.4)")) == -1.0 and math.copysign(1.0, one("round(-0)")) == 1.0
+    assert one("log(100)") == one("ln(100)") == math.log(100) and one("sum()") == 0.0
+
+
+def test_p21_bad_character_outside_the_basic_plane_is_reported_whole():
+    assert failure("1 + \U0001F600") == ("badChar", "\U0001F600") and failure("a\U0001F600b") == ("badChar", "\U0001F600")
 
 
 # ---- hostile names and bounds ------------------------------------------------------------------------------------------------------
@@ -230,7 +309,7 @@ def test_ten_thousand_nested_parentheses_are_refused_without_recursion_error():
         assert failure("(" * 1000 + "1") == ("tooDeep", None)
         assert failure("-" * 1000 + "1") == ("tooDeep", None) and failure("abs(" * 500 + "1") == ("tooDeep", None)
         assert failure("2^" * 500 + "2") == ("tooDeep", None) and failure("1^-" * 300 + "1") == ("tooDeep", None)
-        for opener in (("op", "("), ("op", "-"), ("str", "-")):            # 10,000 tokens given to the parser itself
+        for opener in (("op", "("), ("op", "-")):                          # 10,000 tokens given to the parser itself
             with pytest.raises(FormulaError) as caught:
                 formula._Parser([opener] * 10_000 + [("num", 1.0)]).formula()
             assert caught.value.key == "tooDeep"
@@ -261,29 +340,23 @@ def test_tokens_and_arguments_at_their_bound_and_beyond():
 
 
 def slice_lengths(rows, n):
-    """The sum over the cells of the length of ECMAScript x.slice(max(0, i - h), i + h + 1), by the slice rules themselves."""
-    h = math.floor(n / 2) if math.isfinite(n / 2) else n / 2
-    total = 0
-    for i in range(rows):
-        def clamp(k):
-            if k != k:
-                return 0
-            k = k if math.isinf(k) else math.trunc(k)
-            return max(rows + k, 0) if k < 0 else min(k, rows)
-        start, end = clamp(max(0, i - h) if h == h else float("nan")), clamp(i + h + 1)
-        total += max(0, end - start)
-    return total
+    """The sum over the cells of the length of the window x.slice(max(0, i - h), i + h + 1), h = floor(n / 2) >= 0, counted cell by
+    cell (the windows are clipped to the column)."""
+    h = math.floor(n / 2)
+    return sum(min(rows, i + h + 1) - max(0, i - h) for i in range(rows))
 
 
 @pytest.mark.parametrize("rows", [1, 2, 3, 7, 20, 61])
 def test_movavg_additions_are_the_slice_lengths_for_every_n(rows):
     x = formula.Col.from_values(np.ones(rows), np.ones(rows, dtype=bool))
-    for n in (-200, -130, -61, -40, -13, -7, -4, -3, -2, -1, -0.0, 0, 1, 2, 3, 5, 12, 39, 40, 41, 121, 122, 500, 2.5, -2.5,
-              math.nan, math.inf, -math.inf):
+    for n in (1, 1.5, 2, 3, 5, 12, 39, 40, 41, 121, 122, 500, 2.5, 1e9):
         assert formula.movavg_additions([x, float(n)], rows) == slice_lengths(rows, float(n)), (rows, n)
-    assert formula.movavg_additions([x, "7"], rows) == slice_lengths(rows, 7.0)
-    assert formula.movavg_additions([x, "abc"], rows) == 0.0 and formula.movavg_additions([x, None], rows) == rows
     assert formula.movavg_additions([x], rows) == slice_lengths(rows, 3.0), "n absent means 3"
+    # Decision P15: n must be a present number of at least 1 (checked before the cost is charged).
+    for n in (0.0, -0.0, 0.5, -1.0, -40.0, math.nan, math.inf, -math.inf, "7", "abc", None, formula.Col.missing(rows)):
+        with pytest.raises(FormulaError) as caught:
+            formula.movavg_additions([x, n], rows)
+        assert (caught.value.key, caught.value.arg) == ("argKind", "movavg"), (rows, n)
 
 
 def test_one_budget_of_ten_to_the_eight_cell_operations_per_formula():
@@ -292,14 +365,12 @@ def test_one_budget_of_ten_to_the_eight_cell_operations_per_formula():
     # movavg(x, 19996) adds 10,000 x 19,997 - 9,998 x 9,999 = 99,999,998 cells; 19996 + 0 * 1 spends 2 more: exactly 10^8.
     assert isinstance(one("movavg([x], 19996 + 0 * 1)", x, rows), formula.Col)
     assert failure("movavg([x], 19996 + 0 * (1 + 1))", x, rows) == ("tooCostly", "movavg"), "10^8 + 1, refused before it runs"
-    assert failure("0 * 1 + movavg([x], 1e400)", x, rows) == ("tooCostly", "movavg"), "every window over all rows"
-    assert failure("movavg([x], 1e400) + 0", x, rows) == ("tooCostly", "+"), "the operator at which the budget runs out"
-    assert failure("-movavg([x], 1e400)", x, rows) == ("tooCostly", "-")
-    assert failure("abs(movavg([x], 1e400))", x, rows) == ("tooCostly", "abs")
-    # A negative n: windows of rows i < -h - 1, each rows + 2h + 1 long.
-    y = {"y": [1.0] * 30_000}
-    assert failure("movavg([y], -15000)", y, 30_000) == ("tooCostly", "movavg"), "7,499 x 15,001 = 112,492,499 additions"
-    assert not one("movavg([y], -2)", y, 30_000).present().any(), "h = -1: no window, nothing added"
+    assert failure("0 * 1 + movavg([x], 1e9)", x, rows) == ("tooCostly", "movavg"), "every window over all rows"
+    assert failure("movavg([x], 1e9) + 0", x, rows) == ("tooCostly", "+"), "the operator at which the budget runs out"
+    assert failure("-movavg([x], 1e9)", x, rows) == ("tooCostly", "-")
+    assert failure("abs(movavg([x], 1e9))", x, rows) == ("tooCostly", "abs")
+    # Decision P15: a negative or an infinite n is an argument error, not a cost.
+    assert failure("movavg([x], -15000)", x, rows) == ("argKind", "movavg") and failure("movavg([x], 1e400)", x, rows) == ("argKind", "movavg")
     # Element-wise operations and functions alone: 499 additions of a 200,000-row column and sum reading it spend exactly 10^8.
     z, chain = {"z": [1.0] * 200_000}, "[z]" + "+[z]" * 499
     assert one(f"sum({chain})", z, 200_000) == 1e8
@@ -487,34 +558,20 @@ def test_the_worst_accepted_formulas_finish_within_the_interactive_deadline():
     assert len(formula.tokenize(text)) <= formula.MAX_TOKENS
     result, power_time = timed(plain_inputs([text], {"a": a}, rows=rows))
     assert result.summary["errors"] == 0 and result.columns["columns_valid"].all()
-    # movavg at the budget: n = 213 adds rows x 213 - 106 x 107 = 99,253,687 cells, n = 215 adds 100,185,539 (refused);
-    # a negative n = -430 adds 214 windows of rows - 429 cells: 99,639,256.
+    # movavg at the budget: n = 213 adds rows x 213 - 106 x 107 = 99,253,687 cells, n = 215 adds 100,185,539 (refused).
     assert formula.movavg_additions([formula.Col.missing(rows), 213.0], rows) <= 1e8 < formula.movavg_additions([formula.Col.missing(rows), 215.0], rows)
-    assert formula.movavg_additions([formula.Col.missing(rows), -430.0], rows) == 214 * (rows - 429) <= 1e8
     result, movavg_time = timed(plain_inputs(["movavg([a], 213)", "movavg([a], 215)"], {"a": a}, rows=rows))
     assert result.summary == {"rows": rows, "errors": 1} and result.columns["columns_valid"][0].all()
-    result, negative_time = timed(plain_inputs(["movavg([a], -430)"], {"a": a}, rows=rows))
-    assert result.summary["errors"] == 0
     print(f"on {rows} rows: the 1,024-token formula refused in {tokens_time:.2f} s; 211 powers and 3 additions {power_time:.2f} s; "
-          f"movavg at the budget {movavg_time:.2f} s; movavg(-430) {negative_time:.2f} s")
+          f"movavg at the budget {movavg_time:.2f} s")
 
 
-def js_slice_bound(value: float, rows: int) -> int:
-    """ECMAScript Array.prototype.slice: ToIntegerOrInfinity, then a negative bound counts from the end."""
-    if value != value or value == float("-inf"):
-        return 0
-    if value < 0:
-        return int(max(rows + value, 0))
-    return int(min(value, rows))
-
-
-MOVAVG_ARGUMENTS = [("-40", -40.0), ("-7", -7.0), ("-4", -4.0), ("-3", -3.0), ("-2", -2.0), ("-1", -1.0), ("-0", -0.0), ("0", 0.0),
-                    ("1", 1.0), ("2", 2.0), ("3", 3.0), ("4", 4.0), ("5", 5.0), ("9", 9.0), ("41", 41.0), ("sqrt(-1)", float("nan")),
-                    ("-1e308*10", float("-inf")), ('"4"', 4.0), ('" 0x6 "', 6.0), ('"abc"', float("nan")), ("1/0", 0.0), ("if(0, 1)", 3.0)]
+MOVAVG_ARGUMENTS = [("1", 1.0), ("1.5", 1.5), ("2", 2.0), ("3", 3.0), ("4", 4.0), ("5", 5.0), ("9", 9.0), ("41", 41.0), ("2*3", 6.0),
+                    ("1e9", 1e9), ("if(0, 1)", 3.0)]
 
 
 @pytest.mark.parametrize("rows", [1, 2, 5, 17, 40])
-def test_movavg_windows_equal_a_transcription_of_the_javascript_slice(rows):
+def test_movavg_windows_equal_a_transcription_of_the_window_rule(rows):
     rng = np.random.default_rng(rows)
     values = [None if rng.random() < 0.2 else float(rng.normal()) * 10.0 ** int(rng.integers(-3, 4)) for _ in range(rows)]
     for argument, number in MOVAVG_ARGUMENTS:
@@ -522,8 +579,7 @@ def test_movavg_windows_equal_a_transcription_of_the_javascript_slice(rows):
         h = float(np.floor(np.float64(number) / 2))
         want = []
         for i in range(rows):
-            start = float("nan") if h != h else max(0.0, i - h)
-            cells = [v for v in values[js_slice_bound(start, rows):js_slice_bound(i + h + 1, rows)] if v is not None]
+            cells = [v for v in values[int(max(0.0, i - h)):int(min(i + h + 1, rows))] if v is not None]
             total = 0.0
             for v in cells:
                 total += v

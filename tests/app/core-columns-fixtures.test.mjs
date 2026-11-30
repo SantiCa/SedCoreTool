@@ -286,7 +286,9 @@ test('fixtures cover what card M8.5.8g asks for', () => {
   assert.equal(failed.get(at(Array(513).fill('1').join('+'))), 'tooManyTokens');
   assert.equal(failed.get(at(`${'('.repeat(64)}1${')'.repeat(64)}`)), undefined, 'depth 64');
   assert.equal(failed.get(at(`${'('.repeat(65)}1${')'.repeat(65)}`)), 'tooDeep');
-  assert.equal(failed.get(at('movavg([a], 1e400)')), undefined, 'movavg adds its slice lengths: 256² cells');
+  assert.equal(failed.get(at('movavg([a], 1e9)')), undefined, 'movavg adds its slice lengths: 256² cells');
+  assert.equal(failed.get(at('movavg([a], 1e400)')), 'argKind', 'decision P15: n must be a finite number');
+  assert.equal(failed.get(at('movavg([a], -1e9)')), 'argKind', 'decision P15: n must be at least 1');
   const live = `sum(${Array(64).fill('[a]+0').join(',')})`;
   assert.equal(failed.get(at(live)), undefined, '64 intermediate columns alive');
   assert.equal(failed.get(at(`[a]*1+${live}`)), 'tooCostly', '65 intermediate columns alive');
@@ -295,7 +297,8 @@ test('fixtures cover what card M8.5.8g asks for', () => {
   const costAt = (formula) => cost.inputs.settings.formulas.findIndex((f) => f.formula === formula);
   assert.equal(costFailed.get(costAt('movavg([a], 19996 + 0 * 1)')), undefined, '10^8 cell operations');
   assert.equal(costFailed.get(costAt('movavg([a], 19996 + 0 * (1 + 1))')), 'movavg', '10^8 + 1 cell operations');
-  assert.equal(costFailed.get(costAt('0 * 1 + movavg([a], 1e400)')), 'movavg');
+  assert.equal(costFailed.get(costAt('0 * 1 + movavg([a], 1e9)')), 'movavg');
+  assert.equal(costFailed.get(costAt('movavg([a], -5000)')), 'movavg', 'decision P15: a negative n is argKind, not a cost');
   assert.ok(bounds.inputs.settings.formulas.some((f) => utf8Length(f.formula) === FORMULA_LIMITS.bytes), '4,096 bytes are sent');
   // The 128-byte cut keeps whole characters.
   const errorsDoc = all.find((d) => d.name === 'errors');

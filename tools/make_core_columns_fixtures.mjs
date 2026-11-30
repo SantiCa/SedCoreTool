@@ -273,15 +273,17 @@ function handCases() {
     list(['log10([a])', 'ln([a])', 'log([a])', 'exp([b])', 'sqrt([a])', 'abs([a])', 'log10(1000)', 'ln(0)', 'exp(1)', 'sqrt(-0)', 'abs(-0)', 'sqrt(2)',
       'LOG10([a])', 'Exp([b])', 'log10()', 'abs()', 'log10([a], [b])', 'sqrt("4")', 'abs(-[b])']));
 
-  add('aggregates', 'mean/average, std/stdev (sample, first argument only), median (first argument only), sum and count (every argument), min/max (fold, or element-wise with exactly two columns).',
+  add('aggregates', 'mean/average, std/stdev (sample) and median over every argument pooled (decision P14), sum and count (every argument), min/max (fold, or element-wise with exactly two columns).',
     depthCore(D8, BASE),
     list(['mean([a])', 'average([a])', 'mean([a], [b])', 'mean(3)', 'mean("x")', 'mean([e])', 'mean()', 'std([a])', 'stdev([a])', 'std(3)', 'std([c])',
       'median([a])', 'median([b])', 'median([a], [b])', 'median(-0, 0)', 'median(0, -0)', 'median([e])', 'sum([a])', 'sum([a], [b])', 'sum([a], 3, [b])',
       'sum()', 'sum("3", 1)', 'sum([e])', 'sum(-0)', 'count([a])', 'count([a], "a", 3, [e])', 'count()', 'min([a])', 'max([a])', 'min([a], [b])',
       'max([a], [b])', 'min([a], 2)', 'min([a], [b], [c])', 'min()', 'max()', 'min(0, -0)', 'max(-0, 0)', 'max(-0)', 'min2([a], [b])', 'max2([a], 1)',
-      'min2(-0, 0)', 'max2(-0, 0)', 'sum(1e308, 1e308)', 'mean([a]) + std([a])', '[a] - mean([a])']));
+      'min2(-0, 0)', 'max2(-0, 0)', 'sum(1e308, 1e308)', 'mean([a]) + std([a])', '[a] - mean([a])',
+      // decision P14: every argument is pooled; decision P17: an overflow is missing
+      'average([a], [b])', 'std([a], [b])', 'stdev([a], [b], 3)', 'median([a], [b], 100)', 'mean(1, "x", [e], 3)', 'mean(1e308, 1e308)', 'median(1e308, 1e308)']));
 
-  add('series', 'zscore, norm01, movavg (windows 2⌊n/2⌋+1, ends shorter, negative and text n), diff, cumsum (gaps), corr (at least 3 pairs).',
+  add('series', 'zscore, norm01, movavg (windows 2⌊n/2⌋+1, ends shorter; n must be a present number of at least 1, decision P15), diff, cumsum (gaps), corr (at least 3 pairs).',
     depthCore(D8, BASE),
     list(['zscore([a])', 'zscore([c])', 'zscore(3)', 'norm01([a])', 'norm01([c])', 'norm01(5)', 'norm01([e])', 'movavg([a])', 'movavg([a], 1)',
       'movavg([a], 2)', 'movavg([a], 3)', 'movavg([a], 4)', 'movavg([a], 5)', 'movavg([a], 0)', 'movavg([a], -3)', 'movavg([a], -1)', 'movavg([a], 2.5)',
@@ -293,16 +295,18 @@ function handCases() {
     depthCore([5, 6], { a: [1, 2], b: [3, 5] }),
     list(['corr([a], [b])', 'std([a])', 'zscore([a])', 'movavg([a], 9)', 'diff([a])', 'cumsum([a])', 'median([a])', 'norm01([a])']));
 
-  add('overflow-kept', 'Overflow inside movavg, diff and cumsum stays in the computed column (±Infinity) for later formulas, but is written as missing.',
+  add('overflow-kept', 'Overflow inside movavg, diff and cumsum is missing at once (decision P17), also for later formulas; scalars that overflow are missing.',
     depthCore([0, 1, 2, 3, 4, 5], { big: [1e308, 1e308, 1e308, -1e308, null, 1], s: [1, 2, 3, 4, 5, 6] }),
     [F('movavg([big], 3)', 'm'), F('diff([big])', 'd'), F('cumsum([big])', 'cs'), F('[m]', 'copy', false), F('if([m], 1, 2)', 'truth', false),
-      F('[m] + 0', 'plus', false), F('[cs]', 'filled', true), F('if([m] > 0, [m], 0)', 'pick', false), F('movavg([big], -3)', 'wrap')]);
+      F('[m] + 0', 'plus', false), F('[cs]', 'filled', true), F('if([m] > 0, [m], 0)', 'pick', false), F('movavg([big], 1)', 'one'),
+      F('if(exp(1000), 1, 2)', 'scalar_overflow'), F('if(sqrt(-1), 1, 2)', 'scalar_nan'), F('sum(1e308, 1e308) + 1', 'scalar_sum'), F('if(1, 1e400, 2)', 'literal')]);
 
-  add('if-truthiness', 'if(): a column condition picks row by row (missing condition: missing; 0 and -0 false); a scalar condition picks a whole argument by truthiness (missing, "" false; any other text true); text results become missing.',
+  add('if-truthiness', 'if(): a column condition picks row by row (missing condition: missing; 0 and -0 false); a scalar condition picks a whole argument when it is a present number and is missing when it is missing, text, absent or not finite (decision P18); text results become missing.',
     depthCore(D8, BASE),
     list(['if([a], 1, 2)', 'if([b], [a], [c])', 'if([a] > 0, [a], -[a])', 'if([e], 1, 2)', 'if(1, [a], [b])', 'if(0, [a], [b])', 'if(-0, 1, 2)', 'if("", 1, 2)',
       'if("a", 1, 2)', 'if(mean("x"), 1, 2)', 'if(mean([a]), [a], 0)', 'if([a], "yes", 7)', 'if([a])', 'if([a], 1)', 'if()', 'if(1)', 'if([a], [b], [c], [e])',
-      'if(if([a], "", "t"), 1, 2)', 'if([a] / 0, 1, 2)', 'if(1, "a", 2)']));
+      'if(if([a], "", "t"), 1, 2)', 'if([a] / 0, 1, 2)', 'if(1, "a", 2)', 'if(1e400, 1, 2)', 'if(exp(1000), 1, 2)', 'if(sqrt(-1), 1, 2)', 'if(2, [a], [b])',
+      'if([a], 1e400, 2)', 'if(median([e]), 1, 2)']));
 
   add('chains', 'Each result is a column for later formulas by its name; a computed column replaces a data column of the same name; a failed formula leaves its name to the data column (or absent: noCol); a name used before it is defined is noCol; a repeated name is replaced.',
     depthCore([0, 1, 2, 3, 4], { a: [1, 2, 3, 4, 5], b: [10, 20, 30, 40, 50] }),
@@ -329,7 +333,7 @@ function handCases() {
     [F('[depth]', 'on', true), F('[depth]', 'off', false), F('[age]', 'age_on', true), F('[age]', 'age_off', false), F('[v] * 10', 'depth', false),
       F('depth', 'after_on', true), F('depth', 'after_off', false), F('depth + age', 'bare_names', false)]);
 
-  add('names-and-tokens', 'Names in brackets (any text but "]") and bare identifiers with "." and "$"; A1-like names are column names here; function names in any case; whitespace set; a leading "="; text tokens that act as "( ) , ^ -".',
+  add('names-and-tokens', 'Names in brackets (any text but "]") and bare identifiers with "." and "$"; A1-like names are column names here; function names in any case; whitespace set; a leading "="; strings and names that look like "( ) , ^ -" are operands, never operators (decision P13).',
     depthCore([1, 2, 3], { 'XRF Ba/Ti': [1, 2, 3], 'x.y': [4, 5, 6], '$k': [7, 8, 9], A1: [1, 1, 1], 'A1:B2': [2, 2, 2], 'd13C (‰)': [0.5, 0.25, 0.125], '-': [3, 3, 3], ')': [4, 4, 4], '': [9, 9, 9] }),
     list(['[XRF Ba/Ti] * 2', 'x.y + $k', 'A1 + A1:B2', '[d13C (‰)] * 8', '[]', '= 1 + [A1]', ' \t= 2', 'SUM([x.y])', 'Abs(-1)', ' 1 +﻿2　',
       '(1 ")"', 'sum(1 "," 2)', '2 "^" 3', '"-" 3', '[-]5', '2 ^ [-]', 'sum"(" 1)', '([)]', 'sum(1 [,] 2)', 'x.y.z', '$k$', '[x.y]+[$k]', 'col("a")', 'COL([A1], "core")',
@@ -343,28 +347,28 @@ function handCases() {
       'nosuch(1)', 'a.b(1)', 'sum:A1(1)', 'nosuch([nocol])', '[nocol] + nosuch(1)', 'col()', 'col("a")', 'col("a", [nocol])', 'COL([nocol])',
       '[nocol]', 'x.y', '[a] + [b]', 'movavg(3)', 'movavg()', 'movavg([a], [a])', 'diff(3)', 'cumsum(1)', 'corr(3, [a])', 'corr([a], 3)', 'corr([a])',
       'round([a], [a])', 'round([a], 101)', 'movavg(3, [nocol])', 'abs([nocol], nosuch(1))', `[${long}]`, `[${wide}]`, `[${emoji}]`, `nosuch${'x'.repeat(150)}(1)`,
-      `1 "${long}"`]));
+      `1 "${long}"`, '1 + \u{1F600}', `a${emoji}`]));
 
   // Bounds of Z10, at and beyond each limit (the byte and column limits are refused by the page: cases page-*).
   const tok = (k) => Array(k).fill('1').join('+');   // 2k-1 tokens
   // 256 rows: movavg(x, n) with n >= 510 adds every window over the whole column (256² additions, decision Z18); a negative n adds
   // nothing here. sum of 64 computed columns keeps 64 intermediate columns alive (allowed); one more on the left makes 65 (refused).
   const live = `sum(${Array(64).fill('[a]+0').join(',')})`;
-  add('bounds', 'Each bound of FORMULA_LIMITS at and beyond its limit: 1,024 tokens, depth 64 (parentheses, calls, unary minus, ^), 64 arguments, 64 intermediate columns alive, movavg with a large n, 4,096 bytes.',
+  add('bounds', 'Each bound of FORMULA_LIMITS at and beyond its limit: 1,024 tokens, depth 64 (parentheses, calls, unary minus, ^), 64 arguments, 64 intermediate columns alive, movavg with a large n (n below 1 or not finite is argKind, decision P15), 4,096 bytes.',
     depthCore(Array.from({ length: 256 }, (_, i) => i * 0.5), { a: Array.from({ length: 256 }, (_, i) => (i % 3 === 2 ? null : ((i * 7919) % 1000) / 10)) }),
     list([`${tok(512)} -`, `-${tok(512)}`, `${tok(512)}+1`, `${tok(513)}`, `${tok(513)} !`, `! ${tok(513)}`, `${tok(512)}+!`,
       `${'('.repeat(64)}1${')'.repeat(64)}`, `${'('.repeat(65)}1${')'.repeat(65)}`, `${'abs('.repeat(64)}[a]${')'.repeat(64)}`, `${'abs('.repeat(65)}[a]${')'.repeat(65)}`,
       `${'-'.repeat(64)}1`, `${'-'.repeat(65)}1`, `1${'^1'.repeat(64)}`, `1${'^1'.repeat(65)}`, `${'('.repeat(63)}-1${')'.repeat(63)}`, `${'('.repeat(64)}-1${')'.repeat(64)}`,
       `sum(${Array(64).fill('[a]').join(',')})`, `sum(${Array(65).fill('1').join(',')})`, `nosuch(${Array(65).fill('1').join(',')})`,
       'movavg([a], 390625)', 'movavg([a], 390624)', 'movavg([a], 390626)', 'movavg([a], 1e400)', 'movavg([a], -1e9)',
-      `${'1+'.repeat(1)}"${'x'.repeat(4096 - 4)}"`, `"${'é'.repeat(2047)}"`, live, `[a]*1+${live}`]));
+      `${'1+'.repeat(1)}"${'x'.repeat(4096 - 4)}"`, `"${'é'.repeat(2047)}"`, live, `[a]*1+${live}`, 'movavg([a], 1e9)']));
 
   // Decision Z18, one budget of 10^8 cell operations per formula, on 10,000 rows: movavg(x, 19996) adds 10,000 × 19,997 − 9,998 × 9,999
   // = 99,999,998 cells; with the two scalar operations of 19996 + 0 * 1 the formula spends exactly 10^8 (allowed), with three it spends
-  // 10^8 + 1 (refused at movavg, before it runs); movavg(x, 1e400) adds 10,000² = 10^8 alone. A negative n costs (−h − 1)(rows + 2h + 1).
+  // 10^8 + 1 (refused at movavg, before it runs); movavg(x, 1e9) adds 10,000² = 10^8 alone. A negative n is argKind (decision P15).
   add('bounds-cost', 'The per-formula budget of 10^8 cell operations at and beyond its limit on 10,000 rows, movavg additions counted from the slice lengths (decision Z18); binary columns.',
     depthCore(Array.from({ length: 10000 }, (_, i) => i * 0.01), { a: Array.from({ length: 10000 }, (_, i) => (i % 7 === 3 ? null : ((i * 7919) % 1000) / 10)) }),
-    list(['movavg([a], 19996 + 0 * 1)', 'movavg([a], 19996 + 0 * (1 + 1))', '0 * 1 + movavg([a], 1e400)', 'movavg([a], -5000)']), true);
+    list(['movavg([a], 19996 + 0 * 1)', 'movavg([a], 19996 + 0 * (1 + 1))', '0 * 1 + movavg([a], 1e9)', 'movavg([a], -5000)']), true);
 
   // Page-side refusals and the core filter: the page does not send these formulas (contract §9.12, "The page").
   add('page-too-long', 'A formula of 4,097 UTF-8 bytes is refused by the page (tooLong) and not sent; 4,096 bytes are sent; the refused column is absent for later formulas.',

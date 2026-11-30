@@ -1565,7 +1565,15 @@ after. The order is the order of this list; cards written later go before the ga
     build, `tests/e2e/desktop.mjs` engine off and on; `pytest -k bacon` (unchanged).
   - *Done when:* development gate; the changed results listed for the CHANGELOG ("For users": P10, P11, P12); `app.js` lines before and
     after.
-- [ ] **M8.5.8p3 - The formula language corrected** (waits for P1, P13-P21).
+- [x] **M8.5.8p3 - The formula language corrected** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; fast / medium sub-agent, sampled review by the director):* `sheet.js` and `kernels/formula.py` together:
+    P13 only operator tokens act as operators; P14 `mean`, `average`, `std`, `stdev`, `median` pool every argument; P15 `round` digits and
+    `movavg` n must be present finite numbers (n ≥ 1), the negative-n cost branch removed; P17 a non-finite number is missing at every
+    step; P18 a scalar `if` condition that is not a present number gives missing; P21 `badChar` reports the whole code point; P16, P19,
+    P20 kept and pinned by tests. `fx.argKind` text reworded. Fixtures regenerated (11 of `core_columns`, each change listed in the
+    sub-agent's report and explained by a decision; engine 0 mismatches within Z11); corpus: only `mean(a, b)` on three cores (e.g.
+    8.59 → 4.795). Contract §9.12, TECHNICAL §17.3-§17.4. Checks (Windows): `npm test` 861/861, typecheck, `build_standalone.py`,
+    pytest 1,752/9 skipped, ruff, fixtures `--check`. `app.js` 4,572 lines.
   - *Goal:* `sheet.js` and `kernels/formula.py` follow P13-P21 (the free sheet shares the JavaScript changes, Z15), the core_columns
     fixtures are regenerated, the corpus changes only where a decision changes it, and every changed result is listed.
   - *Read first:* decisions P13-P21; contract §9.12 (lexical rules, syntax and its five token-text places, values, functions, "Cost",

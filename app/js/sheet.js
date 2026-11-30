@@ -31,7 +31,7 @@ function tokenize(src) {
     if (id) { out.push({ t: 'id', v: id[0] }); i += id[0].length; continue; }
     const op = /^(<=|>=|==|!=|[-+*/^(),<>])/.exec(src.slice(i));
     if (op) { out.push({ t: 'op', v: op[0] }); i += op[0].length; continue; }
-    throw ferr('badChar', { v: ch });
+    throw ferr('badChar', { v: String.fromCodePoint(src.codePointAt(i)) });   // decision P21: the whole character, not a lone UTF-16 unit
   }
   if (out.length > FORMULA_LIMITS.tokens) throw ferr('tooManyTokens', { n: FORMULA_LIMITS.tokens });
   return out;
@@ -42,7 +42,10 @@ export function parseFormula(src) {
   const text = String(src);
   if (text.length > FORMULA_LIMITS.bytes || utf8Bytes(text) > FORMULA_LIMITS.bytes) throw ferr('tooLong', { n: FORMULA_LIMITS.bytes });
   const tk = tokenize(text.replace(/^\s*=/, '')); let p = 0, depth = 0;
-  const peek = () => tk[p], eat = (v) => { if (tk[p]?.v !== v) throw ferr('expected', { v }); p++; };
+  const peek = () => tk[p];
+  /** Decision P13: only an operator token acts as an operator; a string or a bracketed name with the same text is an operand. */
+  const isOp = (v) => tk[p]?.t === 'op' && tk[p].v === v;
+  const eat = (v) => { if (!isOp(v)) throw ferr('expected', { v }); p++; };
   /** Parentheses, calls, unary minus and the right side of ^ nest; at most FORMULA_LIMITS.depth deep. */
   const nest = (parse) => { if (++depth > FORMULA_LIMITS.depth) throw ferr('tooDeep', { n: FORMULA_LIMITS.depth }); const r = parse(); depth--; return r; };
   const binary = (next, ops) => () => { let a = next(); while (tk[p]?.t === 'op' && ops.includes(tk[p].v)) { const op = tk[p++].v; a = { k: 'bin', op, a, b: next() }; } return a; };
@@ -55,13 +58,13 @@ export function parseFormula(src) {
     if (x.t === 'op' && x.v === '-') { p++; return { k: 'neg', a: nest(power) }; }
     if (x.t === 'id') {
       p++;
-      if (tk[p]?.v === '(') { p++; return nest(() => { const f = x.v.toLowerCase(), args = []; if (tk[p]?.v !== ')') { args.push(cmp()); while (tk[p]?.v === ',') { p++; if (args.length >= FORMULA_LIMITS.args) throw ferr('tooManyArgs', { v: f, n: FORMULA_LIMITS.args }); args.push(cmp()); } } eat(')'); return { k: 'call', f, args }; }); }
+      if (isOp('(')) { p++; return nest(() => { const f = x.v.toLowerCase(), args = []; if (!isOp(')')) { args.push(cmp()); while (isOp(',')) { p++; if (args.length >= FORMULA_LIMITS.args) throw ferr('tooManyArgs', { v: f, n: FORMULA_LIMITS.args }); args.push(cmp()); } } eat(')'); return { k: 'call', f, args }; }); }
       return { k: 'ref', v: x.v };
     }
     throw ferr('unexpected', { v: x.v });
   };
-  const power = () => { const a = primary(); if (tk[p]?.v === '^') { p++; return { k: 'bin', op: '^', a, b: nest(power) }; } return a; };
-  const unary = () => (tk[p]?.v === '-' ? (p++, { k: 'neg', a: nest(unary) }) : power());
+  const power = () => { const a = primary(); if (isOp('^')) { p++; return { k: 'bin', op: '^', a, b: nest(power) }; } return a; };
+  const unary = () => (isOp('-') ? (p++, { k: 'neg', a: nest(unary) }) : power());
   const mul = binary(unary, ['*', '/']);
   const add = binary(mul, ['+', '-']);
   const cmp = binary(add, ['<', '>', '<=', '>=', '==', '!=']);
@@ -80,9 +83,13 @@ function corrOf(a, b) {
   let sab = 0, saa = 0, sbb = 0; for (const [x, y] of pr) { sab += (x - ma) * (y - mb); saa += (x - ma) ** 2; sbb += (y - mb) ** 2; }
   return saa && sbb ? sab / Math.sqrt(saa * sbb) : null;
 }
+/** Decision P17: a value that is not a finite number is missing at every step, so a computed column holds only numbers and missing values. */
+const finiteOrNull = (v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v);
+const finiteCells = (a) => (a.every((v) => typeof v !== 'number' || Number.isFinite(v)) ? a : a.map(finiteOrNull));
+const finiteValue = (v) => (Array.isArray(v) ? finiteCells(v) : finiteOrNull(v));
 /** Element-wise operation; scalars broadcast; null propagates. */
 function zip(a, b, f) {
-  if (!Array.isArray(a) && !Array.isArray(b)) return ok(a) && ok(b) ? f(a, b) : null;
+  if (!Array.isArray(a) && !Array.isArray(b)) return ok(a) && ok(b) ? finiteOrNull(f(a, b)) : null;
   const n = Array.isArray(a) ? a.length : b.length, out = new Array(n);
   for (let i = 0; i < n; i++) { const x = Array.isArray(a) ? a[i] : a, y = Array.isArray(b) ? b[i] : b; const r = ok(x) && ok(y) ? f(x, y) : null; out[i] = ok(r) ? r : null; }
   return out;
@@ -90,41 +97,44 @@ function zip(a, b, f) {
 /** Argument kinds (decision Z9): a function that needs a column refuses a single value, and the reverse. */
 const needCol = (fn, x) => { if (!Array.isArray(x)) throw ferr('argKind', { v: fn }); return x; };
 const needOne = (fn, x) => { if (Array.isArray(x)) throw ferr('argKind', { v: fn }); return x; };
-/** Digits of round(): Number.prototype.toFixed accepts 0..100 after truncation (NaN counts as 0); anything else is argKind. */
-const roundDigits = (d) => { needOne('round', d); const k = Number(d), t = Number.isNaN(k) ? 0 : Math.trunc(k); if (!(t >= 0 && t <= 100)) throw ferr('argKind', { v: 'round' }); return d; };
-const map1 = (a, f) => (Array.isArray(a) ? a.map((x) => { const r = ok(x) ? f(x) : null; return ok(r) ? r : null; }) : ok(a) ? f(a) : null);
+/** Decision P15: a numeric argument of round() and movavg() must be a present number (not a text, not missing, not NaN or infinite). */
+const needNumber = (fn, x) => { needOne(fn, x); if (typeof x !== 'number' || !Number.isFinite(x)) throw ferr('argKind', { v: fn }); return x; };
+/** Digits of round(): a present number whose integer part is 0..100 (Number.prototype.toFixed's range); anything else is argKind. */
+const roundDigits = (d) => { needNumber('round', d); const t = Math.trunc(d); if (!(t >= 0 && t <= 100)) throw ferr('argKind', { v: 'round' }); return d; };
+/** Half-width of movavg()'s window (decision P15): n is a present number, at least 1. */
+const movavgHalf = (n) => { needNumber('movavg', n); if (n < 1) throw ferr('argKind', { v: 'movavg' }); return Math.floor(n / 2); };
+const map1 = (a, f) => (Array.isArray(a) ? a.map((x) => { const r = ok(x) ? f(x) : null; return ok(r) ? r : null; }) : ok(a) ? finiteOrNull(f(a)) : null);
 
 const FUN = {
   log10: (x) => map1(x, Math.log10), ln: (x) => map1(x, Math.log), log: (x) => map1(x, Math.log), exp: (x) => map1(x, Math.exp),
   sqrt: (x) => map1(x, Math.sqrt), abs: (x) => map1(x, Math.abs), round: (x, d = 0) => { roundDigits(d); return map1(x, (v) => +v.toFixed(d)); },
   pow: (x, y) => zip(x, y, Math.pow), min2: (x, y) => zip(x, y, Math.min), max2: (x, y) => zip(x, y, Math.max),
-  mean: meanOf, average: meanOf, std: stdOf, stdev: stdOf, median: (a) => { const v = vals(a).sort((p, q) => p - q); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; },
+  mean: (...a) => meanOf(a), average: (...a) => meanOf(a), std: (...a) => stdOf(a), stdev: (...a) => stdOf(a), median: (...a) => { const v = vals(a).sort((p, q) => p - q); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; },
   sum: (...a) => { const v = vals(a); return v.length ? v.reduce((s, x) => s + x, 0) : 0; }, count: (...a) => vals(a).length,
   min: (...a) => { if (a.length === 2 && Array.isArray(a[0]) && Array.isArray(a[1])) return zip(a[0], a[1], Math.min); const v = vals(a); return v.length ? minOf(v) : null; },
   max: (...a) => { if (a.length === 2 && Array.isArray(a[0]) && Array.isArray(a[1])) return zip(a[0], a[1], Math.max); const v = vals(a); return v.length ? maxOf(v) : null; },
   zscore: (x) => { const m = meanOf(x), s = stdOf(x); return map1(x, (v) => (s ? (v - m) / s : 0)); },
   norm01: (x) => { const v = vals(x), lo = minOf(v), hi = maxOf(v); return map1(x, (q) => (hi > lo ? (q - lo) / (hi - lo) : 0)); },
   movavg: (x, n = 3) => {   // its cost (movavgAdditions) is charged by evalAst before it runs
-    needCol('movavg', x); needOne('movavg', n); const h = Math.floor(n / 2);
+    needCol('movavg', x); const h = movavgHalf(n);
     return x.map((_, i) => meanOf(x.slice(Math.max(0, i - h), i + h + 1)));
   },
   diff: (x) => needCol('diff', x).map((v, i) => (i && ok(v) && ok(x[i - 1]) ? v - x[i - 1] : null)),
   cumsum: (x) => { let s = 0; return needCol('cumsum', x).map((v) => (ok(v) ? (s += v) : null)); },
-  if: (c, a, b) => (Array.isArray(c) ? c.map((v, i) => (v == null ? null : v ? (Array.isArray(a) ? a[i] : a) : (Array.isArray(b) ? b[i] : b))) : c ? a : b),
+  /** Decision P18: a scalar condition must be a present number; a missing, text, absent or non-finite one gives missing, as a missing cell does. */
+  if: (c, a, b) => (Array.isArray(c) ? c.map((v, i) => (v == null ? null : v ? (Array.isArray(a) ? a[i] : a) : (Array.isArray(b) ? b[i] : b))) : ok(c) ? (c ? a : b) : null),
   corr: (a, b) => corrOf(needCol('corr', a), needCol('corr', b)),
 };
 export const FUNCTIONS = Object.keys(FUN);
 
 /**
- * Decision Z18: the additions of movavg(x, n), the sum over the cells of the length of ECMAScript x.slice(max(0, i - h), i + h + 1),
- * in closed form (contract §9.12 "Cost"). Checks the argument kinds first, as movavg does.
+ * Decision Z18: the additions of movavg(x, n), the sum over the cells of the length of the window [max(0, i - h), i + h + 1) with
+ * h = floor(n / 2) >= 0 (decision P15), in closed form (contract §9.12 "Cost"). Checks the arguments first, as movavg does.
  */
 export function movavgAdditions(x, n = 3) {
-  needCol('movavg', x); needOne('movavg', n);
-  const rows = x.length, h = Math.floor(n / 2);
-  if (h >= 0) { const r = Math.min(h, rows - 1); return rows * (2 * r + 1) - r * (r + 1); }
-  const windows = -h - 1, length = rows + 2 * h + 1;   // a negative end counts from the end: rows i < -h - 1, each of length rows + 2h + 1
-  return windows > 0 && length > 0 ? windows * length : 0;
+  needCol('movavg', x);
+  const rows = x.length, h = movavgHalf(n), r = Math.min(h, rows - 1);
+  return rows * (2 * r + 1) - r * (r + 1);
 }
 
 /** Cells a value holds for the budget: a column its length, anything else 1. */
@@ -143,7 +153,8 @@ function settleColumns(ctx, nodes, values, result, at) {
 
 function evalAst(e, resolve, ctx) {
   switch (e.k) {
-    case 'num': case 'str': return e.v;
+    case 'num': return finiteOrNull(e.v);   // 1e400 is missing (decision P17)
+    case 'str': return e.v;
     case 'ref': return resolve(e.v);
     case 'neg': { const a = evalAst(e.a, resolve, ctx); chargeCost(ctx, formulaCells(a), '-'); return settleColumns(ctx, [e.a], [a], map1(a, (v) => -v), '-'); }
     case 'bin': {
@@ -158,7 +169,7 @@ function evalAst(e, resolve, ctx) {
       if (!Object.hasOwn(FUN, e.f)) throw ferr('unkFn', { v: e.f });   // own properties only: never constructor, __proto__...
       const fn = FUN[e.f], args = e.args.map((a) => evalAst(a, resolve, ctx));
       chargeCost(ctx, e.f === 'movavg' ? movavgAdditions(...args) : Math.max(1, args.reduce((s, v) => s + formulaCells(v), 0)), e.f);
-      return settleColumns(ctx, e.args, args, fn(...args), e.f);
+      return settleColumns(ctx, e.args, args, finiteValue(fn(...args)), e.f);
     }
     default: throw ferr('invalid');
   }

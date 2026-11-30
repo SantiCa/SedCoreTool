@@ -3,8 +3,10 @@
 Public functions of slice (a) (decision Z17). The formula language and its evaluation are those of the engine method
 ``core.columns/1`` (contract §9.12; TECHNICAL_DOCUMENTATION §17.3 and §25.2): this module only turns a pandas DataFrame into the
 method's columns and calls ``methods/core_columns.py::evaluate_formulas``, which uses the tokenizer, parser and evaluator of
-``kernels/formula.py``. The language reproduces the program's JavaScript, including rules that card M8.5.8p may still correct; this
-module documents the behaviour as it is and does not promise those rules.
+``kernels/formula.py``. The language is the program's, as corrected by decisions P13-P21 of card M8.5.8p3: only operator tokens
+act as operators, ``mean``, ``std`` and ``median`` pool every argument, a value that is not finite is missing at every step, a missing
+or text condition of ``if`` gives missing, and the digits of ``round`` and the ``n`` of ``movavg`` must be present numbers (``movavg``
+needs n >= 1).
 """
 
 from __future__ import annotations

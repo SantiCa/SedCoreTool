@@ -34,7 +34,7 @@ MAX_OPERATIONS = 1e8                  # one formula's cost budget in cell operat
 MAX_LIVE_COLUMNS = 64                 # intermediate columns alive at once during one formula (decision Z18)
 CHECK_EVERY = 64                      # work items (or movavg steps) between two calls of the caller's ``check``
 
-# Cell kinds of a column. A number may be non-finite (an overflow kept inside computed columns); only a finite number is present.
+# Cell kinds of a column. A number cell holds a finite number (decision P17: a value that is not finite is missing at every step).
 NUM, MISSING, TEXT_EMPTY, TEXT_FULL = 0, 1, 2, 3
 
 _WHITESPACE = frozenset(WHITESPACE)
@@ -375,17 +375,16 @@ def _token_text(token) -> str:
 
 
 class _Parser:
-    """Recursive descent over the tokens with the explicit nesting counter of the contract. In five places the parser compares a
-    token's text whatever its kind (``_text``): there a string or bracketed name ``"-"``, ``"^"``, ``"("``, ``","`` or ``")"`` acts as
-    that operator, as ``sheet.js`` does. A number token's value is a float and never equals an operator's text."""
+    """Recursive descent over the tokens with the explicit nesting counter of the contract. Only an operator token acts as an
+    operator (decision P13, ``_is_op``): a string or bracketed name whose text is ``-``, ``^``, ``(``, ``,`` or ``)`` is an operand."""
 
     def __init__(self, tokens: list):
         self.tokens = tokens
         self.p = 0
         self.depth = 0
 
-    def _text(self):
-        return self.tokens[self.p][1] if self.p < len(self.tokens) else None
+    def _is_op(self, text: str) -> bool:
+        return self.p < len(self.tokens) and self.tokens[self.p][0] == "op" and self.tokens[self.p][1] == text
 
     def _enter(self):
         self.depth += 1
@@ -393,7 +392,7 @@ class _Parser:
             raise FormulaError("tooDeep")
 
     def _close(self):
-        if self._text() != ")":
+        if not self._is_op(")"):
             raise FormulaError("expected", ")")
         self.p += 1
 
@@ -422,7 +421,7 @@ class _Parser:
 
     def unary(self):
         count = 0
-        while self._text() == "-":                            # token text: a string "-" or a name [-] counts
+        while self._is_op("-"):
             self.p += 1
             self._enter()
             count += 1
@@ -434,7 +433,7 @@ class _Parser:
 
     def power(self):
         operands = [self.primary()]
-        while self._text() == "^":                            # token text
+        while self._is_op("^"):
             self.p += 1
             self._enter()
             operands.append(self.primary())
@@ -472,19 +471,19 @@ class _Parser:
             return node
         if kind == "id":
             self.p += 1
-            if self._text() != "(":                           # token text
+            if not self._is_op("("):
                 return ("ref", value)
             self.p += 1
             self._enter()
             name, args = lower_ascii(value), []
-            if self._text() != ")":                           # token text
+            if not self._is_op(")"):
                 args.append(self.comparison())
-                while self._text() == ",":                    # token text
+                while self._is_op(","):
                     self.p += 1
                     if len(args) >= MAX_ARGS:
                         raise FormulaError("tooManyArgs", name)
                     args.append(self.comparison())
-            self._close()                                     # token text
+            self._close()
             self.depth -= 1
             return ("call", name, tuple(args))
         raise FormulaError("unexpected", value)
@@ -529,6 +528,11 @@ def formula_refs(node) -> list:
 
 def _present(value) -> bool:
     return type(value) is float and math.isfinite(value)
+
+
+def _finite(value):
+    """Decision P17: a number that is not finite is missing (None); every other value is unchanged."""
+    return None if type(value) is float and not math.isfinite(value) else value
 
 
 def _truthy(value) -> bool:
@@ -599,7 +603,7 @@ def _zip(a, b, scalar, vector, rows: int):
     """The element-wise rule: two scalars give ``scalar(a, b)`` when both are present (None for a missing result), else missing; with
     a column, cell i is ``vector`` of the present pairs, kept only when finite."""
     if not isinstance(a, Col) and not isinstance(b, Col):
-        return scalar(a, b) if _present(a) and _present(b) else None
+        return _finite(scalar(a, b)) if _present(a) and _present(b) else None
     av, ap = _cells(a, rows)
     bv, bp = _cells(b, rows)
     index = np.flatnonzero(ap & bp)
@@ -609,14 +613,14 @@ def _zip(a, b, scalar, vector, rows: int):
 
 
 def _map1(a, scalar, vector, rows: int):
-    """The one-argument rule: a present scalar gives ``scalar(x)`` (kept even when not finite), any other scalar missing; a column
+    """The one-argument rule: a present scalar gives ``scalar(x)`` (missing when not finite), any other scalar missing; a column
     gives ``vector`` of its present cells, kept only when finite."""
     if isinstance(a, Col):
         index = np.flatnonzero(a.present())
         with np.errstate(all="ignore"):
             result = vector(a.vals[index])
         return _column(rows, index, result, finite_only=True)
-    return scalar(a) if _present(a) else None
+    return _finite(scalar(a)) if _present(a) else None
 
 
 def _divide_scalar(x: float, y: float):
@@ -670,13 +674,20 @@ def _need_scalar(name: str, value):
     return value
 
 
-def _to_number(value) -> float:
-    """ECMAScript ToNumber of a scalar argument: a number, a text by §9.11, missing as 0."""
-    if type(value) is float:
-        return value
-    if type(value) is str:
-        return string_to_number(value)
-    return 0.0
+def _need_number(name: str, value) -> float:
+    """Decision P15: a numeric argument of ``round`` and ``movavg`` is a present number (not a column, text, missing, NaN or
+    infinite); anything else is ``argKind``."""
+    if not _present(_need_scalar(name, value)):
+        raise FormulaError("argKind", name)
+    return value
+
+
+def _movavg_half(value) -> float:
+    """Half-width h = floor(n / 2) of ``movavg``'s window (decision P15): ``n`` absent means 3, otherwise a present number >= 1."""
+    n = 3.0 if value is ABSENT else _need_number("movavg", value)
+    if n < 1:
+        raise FormulaError("argKind", "movavg")
+    return float(math.floor(n / 2.0))
 
 
 def _mean(values: np.ndarray):
@@ -702,12 +713,10 @@ def _round(args, rows, check):
     x, digits = _arg(args, 0), _arg(args, 1)
     if digits is ABSENT:
         digits = 0.0
-    _need_scalar("round", digits)
-    k = _to_number(digits)
-    t = 0.0 if k != k else (k if math.isinf(k) else float(math.trunc(k)))
+    t = math.trunc(_need_number("round", digits))
     if not 0 <= t <= 100:
         raise FormulaError("argKind", "round")
-    places = int(t)
+    places = t
     return _map1(x, lambda v: to_fixed_number(v, places), lambda v: to_fixed_vector(v, places), rows)
 
 
@@ -716,15 +725,15 @@ def _binary_function(scalar, vector):
 
 
 def _mean_function(args, rows, check):
-    return _mean(_values(_arg(args, 0)))
+    return _mean(_values(*args))                              # decision P14: every argument, pooled as ``sum``
 
 
 def _std_function(args, rows, check):
-    return _std(_values(_arg(args, 0)))
+    return _std(_values(*args))
 
 
 def _median(args, rows, check):
-    values = np.sort(_values(_arg(args, 0)), kind="stable")   # -0 and +0 compare equal and keep their order
+    values = np.sort(_values(*args), kind="stable")   # -0 and +0 compare equal and keep their order
     n = values.size
     if not n:
         return None
@@ -777,53 +786,37 @@ def _norm01(args, rows, check):
 
 
 def movavg_additions(args, rows: int) -> float:
-    """The additions of ``movavg``: the sum over the cells of the length of ECMAScript ``x.slice(max(0, i - h), i + h + 1)``, in
-    closed form and in doubles as ``sheet.js::movavgAdditions`` (contract §9.12 "Cost"). Checks the argument kinds first."""
+    """The additions of ``movavg``: the sum over the cells of the length of the window [max(0, i - h), i + h + 1) with
+    h = floor(n / 2) >= 0, in closed form and in doubles as ``sheet.js::movavgAdditions`` (contract §9.12 "Cost"). Checks the
+    arguments first (decision P15)."""
     _need_column("movavg", _arg(args, 0))
-    n = _arg(args, 1)
-    n = 3.0 if n is ABSENT else _to_number(_need_scalar("movavg", n))
-    h = float(np.floor(np.float64(n) / 2.0))
+    h = _movavg_half(_arg(args, 1))
     count = float(rows)
-    if h >= 0:                                                 # also -0
-        r = min(h, count - 1.0)
-        return count * (2.0 * r + 1.0) - r * (r + 1.0)
-    windows, length = -h - 1.0, count + 2.0 * h + 1.0          # a negative end counts from the end: rows i < -h - 1
-    return windows * length if windows > 0 and length > 0 else 0.0
+    r = min(h, count - 1.0)
+    return count * (2.0 * r + 1.0) - r * (r + 1.0)
 
 
 def _movavg(args, rows, check):
-    """Cell i is the mean of the present cells of ECMAScript ``x.slice(max(0, i - h), i + h + 1)``, each window summed from +0 in row
+    """Cell i is the mean of the present cells of the window [max(0, i - h), i + h + 1), each window summed from +0 in row
     order. Windows are summed with one vector addition per offset, so every window adds its cells in ascending row order; a cell that
     is not present adds +0, which changes no sum that starts at +0 (such a sum is never -0)."""
     x = _need_column("movavg", _arg(args, 0))
-    n = _arg(args, 1)
-    n = 3.0 if n is ABSENT else _to_number(_need_scalar("movavg", n))
-    h = float(np.floor(np.float64(n) / 2.0))                   # the cost was charged by ``evaluate`` (``movavg_additions``)
+    h = _movavg_half(_arg(args, 1))                            # the cost was charged by ``evaluate`` (``movavg_additions``)
     present = x.present()
     addends = np.where(present, x.vals, 0.0)
     counts_of = present.astype(np.int64)
     sums, counts = np.zeros(rows), np.zeros(rows, dtype=np.int64)
     with np.errstate(all="ignore"):                            # an overflow is +-Infinity, as in JavaScript
-        if h >= 0:                                             # also -0
-            reach = int(min(h, rows - 1))
-            for step, offset in enumerate(range(-reach, reach + 1)):
-                if step % CHECK_EVERY == 0:
-                    check()
-                lo, hi = max(0, -offset), min(rows, rows - offset)
-                sums[lo:hi] += addends[lo + offset:hi + offset]
-                counts[lo:hi] += counts_of[lo + offset:hi + offset]
-        elif math.isfinite(h) and rows + 2 * h + 1 > 0 and -h - 1 > 0:
-            # A negative end counts from the end of the column: only rows i < -h - 1 have a window, [i - h, rows + i + h + 1).
-            # Their number times their length (``movavg_additions``) can reach rows² / 8 and is charged to the formula's budget.
-            start, length, windows = int(-h), int(rows + 2 * h + 1), int(-h - 1)
-            for j in range(length):
-                if j % CHECK_EVERY == 0:
-                    check()
-                sums[:windows] += addends[start + j:start + j + windows]
-                counts[:windows] += counts_of[start + j:start + j + windows]
+        reach = int(min(h, rows - 1))
+        for step, offset in enumerate(range(-reach, reach + 1)):
+            if step % CHECK_EVERY == 0:
+                check()
+            lo, hi = max(0, -offset), min(rows, rows - offset)
+            sums[lo:hi] += addends[lo + offset:hi + offset]
+            counts[lo:hi] += counts_of[lo + offset:hi + offset]
         index = np.flatnonzero(counts > 0)
         means = sums[index] / counts[index]
-    return _column(rows, index, means, finite_only=False)      # not filtered: an overflow stays for later formulas
+    return _column(rows, index, means, finite_only=True)       # an overflow is missing (decision P17)
 
 
 def _diff(args, rows, check):
@@ -832,7 +825,7 @@ def _diff(args, rows, check):
     index = np.flatnonzero(present[1:] & present[:-1]) + 1
     with np.errstate(all="ignore"):
         values = x.vals[index] - x.vals[index - 1]
-    return _column(rows, index, values, finite_only=False)
+    return _column(rows, index, values, finite_only=True)
 
 
 def _cumsum(args, rows, check):
@@ -840,19 +833,21 @@ def _cumsum(args, rows, check):
     index = np.flatnonzero(x.present())
     with np.errstate(all="ignore"):
         running = np.cumsum(np.concatenate((np.zeros(1), x.vals[index])))[1:]
-    return _column(rows, index, running, finite_only=False)
+    return _column(rows, index, running, finite_only=True)
 
 
 def _if(args, rows, check):
     c, a, b = _arg(args, 0), _arg(args, 1), _arg(args, 2)
     if not isinstance(c, Col):
-        return a if _truthy(c) else b
+        if not _present(c):                                    # decision P18: a missing, text, absent or non-finite condition
+            return None
+        return a if c != 0 else b
     truthy = np.where(c.kind == NUM, (c.vals != 0) & (c.vals == c.vals), c.kind == TEXT_FULL)
     av, ak = _cells_with_kind(a, rows)
     bv, bk = _cells_with_kind(b, rows)
     vals = np.where(truthy, av, bv).astype("<f8")
     kind = np.where(truthy, ak, bk).astype("u1")
-    missing = c.kind == MISSING
+    missing = (c.kind == MISSING) | ((kind == NUM) & ~np.isfinite(vals))   # decision P17: a non-finite cell is missing
     vals[missing] = 0.0
     kind[missing] = MISSING
     return Col(vals, kind)
@@ -955,7 +950,7 @@ def evaluate(node, columns: dict, rows: int, check=lambda: None):
             check()
         tag = current[0]
         if tag == "num" or tag == "str":
-            values.append(current[1])
+            values.append(_finite(current[1]))                 # 1e400 is missing (decision P17)
             intermediate.append(False)
         elif tag == "ref":
             name = current[1]
@@ -1006,7 +1001,7 @@ def evaluate(node, columns: dict, rows: int, check=lambda: None):
                 del intermediate[len(intermediate) - len(args):]
                 spent = movavg_additions(given, rows) if name == "movavg" else max(1, sum(_cell_count(v, rows) for v in given))
                 cost.charge(spent, name)
-                result = FUNCTIONS[name](given, rows, check)
+                result = _finite(FUNCTIONS[name](given, rows, check))
                 cost.settle(released, result, name)
                 values.append(result)
                 intermediate.append(isinstance(result, Col))

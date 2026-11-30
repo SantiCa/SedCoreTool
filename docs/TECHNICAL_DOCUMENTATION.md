@@ -1518,23 +1518,28 @@ and validation. Changing the default and removing the flag requires the maintain
 One formula per column (`sheet.js::evalColumn`), evaluated row by row over the core. Operators `+ − * / ^` and
 comparisons (`< > <= >= == !=`, giving 1/0); names without spaces or in brackets (`[XRF Ba/Ti]`), `depth`, `age`.
 Functions: `log10, ln` and `log` (both the natural logarithm), `exp, sqrt, abs, round(x, d)` (0 to 100 decimals),
-`pow, min, max` (element-wise with two columns), `mean, std` (sample standard deviation, n − 1), `median` (these three
-use only their first argument), `sum` (all arguments; `sum()` of nothing is 0), `count, zscore` ((x − mean) / sample standard
-deviation), `norm01`, `movavg(x, n)` (centred mean of the 2⌊n/2⌋ + 1 rows around each row, fewer at the ends; n = 3 by
-default), `diff, cumsum, if(c, a, b)` (a column condition picks row by row and a missing condition gives a missing
-value; a single condition picks by truthiness), `corr`. A missing value gives a missing result; so does division by 0,
-and so does a text result (`if(c, "a", "b")`): a computed column holds only numbers and missing values, except that an
-overflow in `movavg`, `diff`, `cumsum`, a value passed through `if` or `fillLinear` can leave ±Infinity or NaN cells, which
-later formulas see (the engine contract §9.12 states the exact rule). Function and
+`pow, min, max` (element-wise with two columns), `mean` (also `average`), `std` (also `stdev`; sample standard deviation,
+n − 1) and `median` (each takes every argument and pools their present values, as `sum` does; `sum` and `count` also take
+all arguments, and `sum()` of nothing is 0), `zscore` ((x − mean) / sample standard deviation), `norm01`, `movavg(x, n)`
+(centred mean of the 2⌊n/2⌋ + 1 rows around each row, fewer at the ends, so an even n gives the window of n + 1 rows; n = 3
+by default, otherwise a number of at least 1), `diff, cumsum, if(c, a, b)` (a column condition picks row by row and a
+missing condition gives a missing value; a single condition picks the whole argument `a` when it is a non-zero number and `b`
+when it is 0, and gives a missing value when it is missing, text or not a finite number), `corr`. A missing value gives a
+missing result; so does division by 0, and so does a text result (`if(c, "a", "b")`). A value that is not a finite number (an
+overflow such as `exp(1000)` or a sum beyond 1.8e308, a domain error such as `sqrt(-1)` or `ln(0)`, the literal `1e400`) is
+missing at every step, in a single value as in every cell a function produces, so a computed column holds only numbers and
+missing values. Only operator tokens act as operators: a string or a bracketed name such as `"^"` or `[-]` is an operand
+(`2 "^" 3` is a syntax error; `[-]` is the column named `-`). `round(-0.4)` is −0, written `0`. Function and
 column names are looked up only among the defined functions and the core's columns (never `constructor`,
 `toString`…: `noCol`, with `interp` on or off). A cell of a core's column that is not a finite number (a text or a boolean
 from a project file) is read by formulas as a missing value, also by `fillLinear`. A column given where a number is expected (`round(x, d)` with a column `d`, `movavg(x, n)` with a column
-`n`), a number where a column is expected (`movavg`, `diff`, `cumsum`, `corr`) or `round` decimals outside 0-100 give
+`n`), a number where a column is expected (`movavg`, `diff`, `cumsum`, `corr`), a `d` or `n` that is not a present number
+(text, missing, NaN or infinite), `round` decimals (their integer part) outside 0-100 or a `movavg` n below 1 give
 the error `argKind`; any other failure gives `invalid`. Because formulas are read from project files, they are bounded
 (`sheet.js::FORMULA_LIMITS`): at most 4,096 UTF-8 bytes and 1,024 tokens, nesting (parentheses, calls, unary minus,
 `^`) at most 64 deep, at most 64 arguments per call and at most 256 computed columns per core. Each formula also has a
 budget of 10⁸ cell operations: an operator costs the rows of its column (1 for two single values), a function the cells of
-its arguments and `movavg` its additions (the sum of its window lengths, ends and negative n included); and at most 64
+its arguments and `movavg` its additions (the sum of its window lengths, ends included); and at most 64
 computed intermediate columns may wait at once for the operator or function that uses them. Each excess (error
 `tooCostly`) is an error of that column only; the engine contract §9.12 "Cost" gives the exact counting. On opening a project, saved
 computed columns are kept only when the name is non-empty text of at most 256 UTF-8 bytes and not `__proto__`, the
@@ -1556,15 +1561,15 @@ being computed, and while its row ages are when a formula names `age`; while its
 nothing and the Data tab shows that error. While the request is pending or after it failed, each sent
 formula's column is shown empty (unless a core column has its name) with its last error text, and the Data tab shows the pending state
 or the error with Retry; the Data tab's CSV, the plot CSV and the Multiproxy CSV wait for it. The result's columns replace the
-columns by name in order, as in JavaScript, except that a value that is not finite is written missing (JavaScript keeps ±Infinity and NaN
-cells, which display and export as empty); each error's key and argument are written with the same text as in JavaScript (a character
-outside the BMP in `badChar` is shown whole, where JavaScript shows its first UTF-16 unit). A core without rows is not sent: its columns are
+columns by name in order, as in JavaScript; each error's key and argument are written with the same text as in JavaScript (a
+character outside the BMP in `badChar` is shown whole in both). A core without rows is not sent: its columns are
 empty and its formulas' errors are shown as without the engine. Nothing is computed in JavaScript instead of a pending or failed request.
 
 ### 17.4 Free sheet
 `sheet.js::evalCells`: cells A1… with a number, text or a formula starting with `=`; references, ranges `A1:B5`, the
-same functions and `COL("column", "core")`, which returns an own column of a core (by default the active one; `depth` and `age` are
-its axes; any other name, `constructor` and `toString` included, that is not a column gives `noCol`); a cell
+same functions (with the rules of §17.3: `MEAN`, `STD` and `MEDIAN` take every argument, as a spreadsheet's `AVERAGE`,
+`STDEV` and `MEDIAN` do) and `COL("column", "core")`, which returns an own column of a core (by default the active one; `depth`
+and `age` are its axes; any other name, `constructor` and `toString` included, that is not a column gives `noCol`); a cell
 receiving a column shows its mean. Circular references give an error.
 
 ### 17.5 Plots
@@ -2759,7 +2764,8 @@ the readers and kernels of the engine methods `core.age_model/1`, `core.bacon/1`
 ([contract §9.8, §9.10-§9.12](roadmap-engine-contract.md)), so they give the program's results: bit-identical for reading texts, for
 `depths_at` and for the exact formula operations, `ages_at` within 1e-9 age units, the other formula functions within decision Z11
 (`tests/test_records.py`, `tests/test_formulas.py`, on the reference fixtures of those methods). The text readers and the formula
-language follow the program's rules as they are now, including those that card M8.5.8p may correct.
+language follow the program's rules (the formula language as corrected by decisions P13-P21 of card M8.5.8p3: `mean`, `std` and
+`median` pool every argument, a value that is not finite is missing, a missing or text condition of `if` gives missing).
 
 | Name | Behaviour |
 |---|---|

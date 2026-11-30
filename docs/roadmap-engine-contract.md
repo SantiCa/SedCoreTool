@@ -872,7 +872,8 @@ double. TECHNICAL_DOCUMENTATION §5 lists the header names in short; the regular
 ### 9.12 Method `core.columns/1`
 
 **State: specified on 28 November 2026 (card M8.5.8g); implemented in the engine (card M8.5.8h); requested by the interface with the engine
-experiment on (card M8.5.8n, `app/js/enginecolumns.js`).** It evaluates
+experiment on (card M8.5.8n, `app/js/enginecolumns.js`); the language corrected by decisions P13-P21 (card M8.5.8p3, 30 November 2026
+in both implementations; this section states the corrected rules).** It evaluates
 the computed columns of one core (Data tab, TECHNICAL_DOCUMENTATION §17.3) in order, as `app.js::applyComputedColumns` does today with
 `sheet.js` (`parseFormula`, `evalColumn`, `formulaRefs`, `fillLinear`, `checkComputedCount`) as fixed by card M8.5.8f (decisions Z9-Z12).
 Reference fixtures made by that JavaScript: `tests/fixtures/core_columns/` (generator `tools/make_core_columns_fixtures.mjs`; its README
@@ -884,7 +885,7 @@ the code is surprising the rule says what the code does.
 | Name, scope, priority | `core.columns/1`; scope `core` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
 | `settings` | `utf8json` `{"version": 1, "formulas": [{"name", "formula", "interp"}], "columns": [{"name"}]}`, every object closed. `formulas`: 1 to 256 entries in evaluation order (the computed columns that apply to the core, minus those the page refuses itself, below); `name` text of 1-256 UTF-8 bytes other than `__proto__` (what `sheet.js::cleanSheetColumns` keeps; several entries may share a name); `formula` text of at most 4,096 UTF-8 bytes, possibly empty; `interp` a boolean. `columns`: one entry per positional data column `c0…`, in that order; `name` text of at most 4,096 UTF-8 bytes, possibly empty (a core column with an empty name is reached by `[]`); names unique. Column names and formulas are user text and appear only here, never as table column names (Z12). |
 | `data` (table, §4 "Tables") | Columns `x`, `c0` … `c<m−1>` (m = the number of `settings.columns`), then `depth` when a formula names it, then `age` when a formula names it, in this order and no other; units are not read (the page sends `""`). `x` is the axis of `fillLinear`: the core's depths, or its ages for a core without depths (age-only; some may be missing, and they need not increase). `c<j>` is the core column named `settings.columns[j].name`. `depth` holds the core's depths (all missing for an age-only core) and `age` the rows' ages (all missing when the core has none). At least 1 row (§4). |
-| Output table `columns` | One column `f<k>` (unit `""`) per entry k of `settings.formulas`, one row per `data` row. A formula with an error gives a column with every slot missing. A slot whose value is not a finite number (missing, text, ±Infinity, NaN) is missing. |
+| Output table `columns` | One column `f<k>` (unit `""`) per entry k of `settings.formulas`, one row per `data` row. A formula with an error gives a column with every slot missing. A slot whose value is not a number (missing, text) is missing; no cell is ever ±Infinity or NaN (decision P17). |
 | Error columns (decision of 28 November 2026) | Three more columns of the packed `result` buffer (§9.3), F = the number of `settings.formulas`: `error_key` `u8[F]`, the code of formula k's error key (0: no error); `error_arg_offsets` `u32le[F + 1]`, non-decreasing from 0; `error_arg_bytes` `u8[B]` with B = `error_arg_offsets[F]` (B may be 0, an empty column), the arguments' UTF-8 texts one after another. Formula k's argument is `error_arg_bytes[error_arg_offsets[k] : error_arg_offsets[k + 1]]`, complete (no cut); it is `null` for a key without argument (its slice is empty) and may be the empty text for a key with one (`noCol` of `[]`). Keys with an argument: `badChar`, `expected`, `unexpected`, `extra`, `unkFn`, `noCol`, `argKind`, `tooManyArgs`, `tooCostly`. The numeric bounds that some messages show (`{n}`, and `{m}` for `tooCostly`) are fixed per key (`sheet.js::FORMULA_LIMITS`) and are not sent. |
 | `error_key` codes | 1 `noBracket`, 2 `noQuote`, 3 `badChar`, 4 `expected`, 5 `incomplete`, 6 `unexpected`, 7 `extra`, 8 `unkFn`, 9 `invalid`, 10 `colOnly`, 11 `noCol`, 12 `argKind`, 13 `tooManyTokens`, 14 `tooDeep`, 15 `tooManyArgs`, 16 `tooCostly` |
 | `summary` | `{"rows": <data rows>, "errors": <the number of failed formulas>}`, far below the 8 KiB of §9.3 whatever the errors. `tooLong` and `tooManyCols` are decided by the page and have no code. |
@@ -918,9 +919,9 @@ and A is `data.age` (all missing when not sent; they are then not named). For ea
    for this formula only, by `fillLinear(x, P[r])`. This includes earlier computed columns, and a column of P named `depth` or `age`,
    which then replaces D or A. `depth` and `age` themselves are never filled.
 3. *Evaluation* of the formula (below) in that environment.
-4. *Publication.* On success P[`name`] becomes the result (its cells as computed, a ±Infinity or NaN kept), visible to every later formula
-   by that name (a repeated name replaces the earlier column, a computed column replaces a data column of the same name) and `f<k>` is
-   the result with every non-finite cell missing. On an error P does not change: a later formula finds the data column of that name, or
+4. *Publication.* On success P[`name`] becomes the result (its cells as computed: numbers or missing, decision P17), visible to every
+   later formula by that name (a repeated name replaces the earlier column, a computed column replaces a data column of the same name)
+   and `f<k>` is the result. On an error P does not change: a later formula finds the data column of that name, or
    gets `noCol`; a name used before the formula that defines it runs is `noCol` unless a data column has it.
 
 **`fillLinear(x, v)`** (no gap limit is used). `out` = a copy of v; `prev` = none; for i = 0 … n−1: skip i when v[i] or x[i] is missing;
@@ -928,7 +929,7 @@ when `prev` exists and i − `prev` > 1, for every k with `prev` < k < i whose x
 `out[k]` = v[`prev`] + ((v[i] − v[`prev`]) × (x[k] − x[`prev`])) / (x[i] − x[`prev`]), evaluated in exactly this order; then `prev` = i.
 So there is no extrapolation, gaps of any width are filled, nothing is filled between two equal x, a row whose x is missing is neither an
 anchor nor filled, a present cell never changes, and x is used in row order even when it does not increase (age-only cores are not
-sorted). Missing means missing: a ±Infinity or NaN cell of a computed column is an anchor (JavaScript tests `== null`).
+sorted). Missing means missing: a cell of a computed column is a number or missing (decision P17), so no other value is an anchor.
 
 **Lexical rules.** The formula's UTF-8 length must not exceed 4,096 bytes (`tooLong`; refused by the page). One `=` after optional
 leading whitespace is removed. *Whitespace* is the set of §9.11 (U+0009-U+000D, U+0020, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029,
@@ -966,11 +967,11 @@ primary     = number | string | name
             | "-" power ;                                                            only reached after "^"
 ```
 
-So `-2^2` = −4, `2^-2^2` = 2^(−(2^2)), `2^3^2` = 512, `1 < 2 < 3` = (1 < 2) < 3. In five places the parser looks only at a token's
-text, whatever its kind: the `-` of `unary`, the `^` of `power`, the `(` after an identifier, the `,` and `)` of a call (including the
-test for an empty argument list), and the `)` closing a parenthesis. There a string or bracketed name whose text is exactly that
-character acts as the operator: `2 "^" 3` = 8, `[-]5` = −5, `sum(1 "," 2)` = 3, `(1 ")"` = 1, `sum"(" 1)` = 1 (a column named `-` can
-only be reached after `^`). Everywhere else (the binary operators and the `(` and `-` of `primary`) only an operator token counts.
+So `-2^2` = −4, `2^-2^2` = 2^(−(2^2)), `2^3^2` = 512, `1 < 2 < 3` = (1 < 2) < 3. *Only an operator token acts as an operator*
+(decision P13, card M8.5.8p3): the `-` of `unary`, the `^` of `power`, the `(` after an identifier, the `,` and `)` of a call (including
+the test for an empty argument list) and the `)` closing a parenthesis are tokens of kind operator. A string or a bracketed name whose
+text is one of those characters is an operand: `2 "^" 3` is `extra` (argument `^`), `[-]5` is `extra` (argument `5`), `sum(1 "," 2)`
+and `(1 ")"` are `expected` (argument `)`), `sum"(" 1)` is `extra` (argument `(`), and `[-]` alone is the column named `-`.
 *Nesting:* a counter goes up on entering a parenthesis, a call's argument list, the operand of either unary minus and the right side of
 `^`; above 64 the formula fails with `tooDeep`. *Arguments:* a call with a 65th argument fails with `tooManyArgs` (argument: the function
 name, lower-cased) when the 64th comma is read, also for an unknown function (the name is checked when evaluated). Parse errors:
@@ -979,10 +980,11 @@ other than `(` or `-`; argument: that operator), `extra` (argument: the next tok
 its value: `2`, `0.3`, `1e+21`, `1e-7`, `123456789012345680000`, `Infinity`; for a string or name its text without quotes or brackets).
 
 **Values.** A scalar is a double, a text, missing, or *absent* (an argument not given, or the result of `if` with a missing branch); a
-column has one cell per row, each a double, missing, a text or absent. *Present* means a finite double; a text, an absent value and a
-non-finite double read as missing wherever a number is read. A double can be non-finite only as a literal (`1e400`), after an overflow
-or a domain error (`exp(1000)`, `0^-1`, `sqrt(-1)` as scalars, or the unfiltered column results noted below). Number literals are never
-negative (`-` is an operator).
+column has one cell per row, each a double, missing, a text or absent. *Present* means a finite double. *A value that is not a finite
+number is missing at every step* (decision P17): a literal that overflows (`1e400`), the result of an operator or function that
+overflows or has no value (`exp(1000)`, `0^-1`, `sqrt(-1)`, `ln(0)`, `sum(1e308, 1e308)`), a scalar, and every cell that a function
+produces (`movavg`, `diff`, `cumsum`, `if`) are missing, so a value is a finite double, a text, missing or absent and a column cell
+is never ±Infinity or NaN. Number literals are never negative (`-` is an operator).
 
 **Evaluation order and names.** Depth first, left to right: a binary operator evaluates its left then its right operand, a call its
 arguments from left to right and then the function; the first error ends the formula. A function name is lower-cased and looked up
@@ -993,36 +995,36 @@ just column names here; cell references belong to the free sheet (TECHNICAL §17
 column formula its first argument is evaluated (no argument: `invalid`), then its second if given (later arguments are neither
 evaluated nor checked), and then the formula fails with `colOnly`.
 
-**Element-wise rule** (operators, `pow`, `min2`, `max2`, two-column `min`/`max`). Two scalars: f(a, b) when both are present (the result
-is kept even when not finite), else missing. Otherwise the result is a column; cell i takes cell i of a column operand or the scalar
+**Element-wise rule** (operators, `pow`, `min2`, `max2`, two-column `min`/`max`). Two scalars: f(a, b) when both are present and the
+result is finite, else missing. Otherwise the result is a column; cell i takes cell i of a column operand or the scalar
 itself; it is f(aᵢ, bᵢ) when both are present and that value is finite, else missing. `+ − × ÷` are IEEE-754 double operations; a divisor
 of +0 or −0 gives missing; `^` and `pow` are ECMAScript `Math.pow` (a negative base with a non-integer exponent is NaN, 0 to a negative
 power +Infinity, −0 to a negative odd integer −Infinity, −0 to a positive odd integer −0); comparisons give 1 or 0, with `==` and `!=`
 comparing numbers (−0 equals 0); two texts are never compared (`"a" == "a"` is missing). Unary minus negates (0 ↔ −0) by the
-one-argument rule. *One-argument rule:* a scalar gives f(x) when x is present (kept even when not finite), else missing; a column gives
+one-argument rule. *One-argument rule:* a scalar gives f(x) when x is present and f(x) is finite, else missing; a column gives
 f(xᵢ) per present cell, kept only when finite.
 
 | Function | Rule |
 |---|---|
 | `log10`, `ln`, `log`, `exp`, `sqrt`, `abs` | One-argument rule with ECMAScript `Math.log10`, `Math.log` (both `ln` and `log` are the natural logarithm), `Math.exp`, `Math.sqrt` (`sqrt(-0)` = −0), `Math.abs`. Further arguments are evaluated and ignored; a missing argument gives missing. |
-| `round(x, d)` | d must be a scalar (a column: `argKind`); d absent means 0; t = the integer part (toward zero) of ToNumber(d) (a text read as a number by §9.11, missing as 0, NaN as 0); t outside 0-100 (±Infinity included) gives `argKind`. Then the one-argument rule with v ↦ ECMAScript `Number(v.toFixed(t))`: v itself when \|v\| ≥ 1e21; otherwise the integer N ≥ 0 for which N / 10^t − \|v\| is closest to zero on the exact binary value of v, a tie taking the larger N (away from zero), written with t decimals, preceded by `-` when v < 0, read back to the nearest double. So `round(2.5)` = 3, `round(-2.5)` = −3, `round(0.125, 2)` = 0.13, `round(1.005, 2)` = 1 (1.005 is below 1.005 in binary), `round(-0.4)` = −0 and `round(-0)` = +0 (−0 is not < 0). Checked against V8 on 4,000 rounded values of the fixtures by an exact integer implementation of this rule. |
+| `round(x, d)` | d absent means 0, otherwise it must be a present number (decision P15): a column, a text, a missing value, NaN or ±Infinity gives `argKind`; t = the integer part of d (toward zero); t outside 0-100 gives `argKind`. Then the one-argument rule with v ↦ ECMAScript `Number(v.toFixed(t))`: v itself when \|v\| ≥ 1e21; otherwise the integer N ≥ 0 for which N / 10^t − \|v\| is closest to zero on the exact binary value of v, a tie taking the larger N (away from zero), written with t decimals, preceded by `-` when v < 0, read back to the nearest double. So `round(2.5)` = 3, `round(-2.5)` = −3, `round(0.125, 2)` = 0.13, `round(1.005, 2)` = 1 (1.005 is below 1.005 in binary), `round(-0.4)` = −0 and `round(-0)` = +0 (−0 is not < 0). Checked against V8 on 4,000 rounded values of the fixtures by an exact integer implementation of this rule. |
 | `pow(x, y)`, `min2(x, y)`, `max2(x, y)` | Element-wise with `Math.pow`, `Math.min`, `Math.max` (`Math.min(0, −0)` and `Math.min(−0, 0)` are −0; `Math.max` of them is 0). |
-| `mean(a)`, `average(a)` | First argument only (others evaluated and ignored): its present values (a scalar is one value), summed from +0 left to right in row order, divided by their count; none: missing. A scalar. |
-| `std(a)`, `stdev(a)` | First argument only: values as `mean`; fewer than 2: missing; else √(Σ (v − m)² / (count − 1)) with m their mean and the sum from +0 in row order. |
-| `median(a)` | First argument only (TECHNICAL §17.3 says all arguments; the code uses the first): present values sorted ascending by a stable sort on the difference (−0 and 0 keep their order); odd count: the middle one; even: (lower middle + upper middle) / 2; none: missing. |
+| `mean(…)`, `average(…)` | Every argument, pooled as `sum` does (decision P14): the present values of every argument in order (each column in row order, a scalar is one value), summed from +0 left to right, divided by their count; none (also no argument): missing; a non-finite mean is missing. A scalar. |
+| `std(…)`, `stdev(…)` | Every argument pooled as `mean`; fewer than 2 values: missing; else √(Σ (v − m)² / (count − 1)) with m their mean and the sum from +0 in row order. |
+| `median(…)` | Every argument pooled as `mean`: the present values sorted ascending by a stable sort on the difference (−0 and 0 keep their order); odd count: the middle one; even: (lower middle + upper middle) / 2 (missing when that is not finite); none: missing. |
 | `sum(…)`, `count(…)` | Every argument, in order, each column in row order: the present values summed from +0 left to right (none: 0), or counted. |
 | `min(…)`, `max(…)` | Exactly two arguments that are both columns: element-wise as `min2`/`max2`. Otherwise every present value of every argument folded with `Math.min` from +Infinity (`Math.max` from −Infinity); none: missing. |
 | `zscore(x)` | m = `mean(x)`, s = `std(x)` of the whole argument; one-argument rule with v ↦ (v − m) / s when s is a non-zero number, else +0 (s missing, 0 or NaN). |
 | `norm01(x)` | lo and hi folded over the present values of x as `min`/`max`; one-argument rule with q ↦ (q − lo) / (hi − lo) when hi > lo, else +0. |
-| `movavg(x, n)` | x must be a column and n a scalar (`argKind`, x checked first); n absent means 3; h = ⌊ToNumber(n) / 2⌋ (a text by §9.11, missing as 0). After these checks its additions are charged to the formula's budget (*Cost* below). Cell i is the mean (as `mean`) of the present cells of ECMAScript `x.slice(max(0, i − h), i + h + 1)`: ends shorter, a NaN bound is 0, and a negative end counts from the end of the column (so `movavg(x, -3)` gives row 0 the mean of rows 2 … rows−2 and missing elsewhere); no present cell: missing. Cells are not filtered: an overflow stays ±Infinity for later formulas (missing in the output). A one-row window turns −0 into +0. |
-| `diff(x)` | x a column (`argKind`); cell 0 missing; cell i = xᵢ − xᵢ₋₁ when both are present, else missing; not filtered. |
-| `cumsum(x)` | x a column (`argKind`); a running sum from +0 over the present cells in row order; cell i = the sum after adding xᵢ when xᵢ is present, else missing; not filtered (once ±Infinity, it stays). |
-| `if(c, a, b)` | All three evaluated. c a column: cell i is missing when cᵢ is missing or absent, else cell i (or the scalar) of a when cᵢ is true and of b otherwise. c a scalar: the whole a or b. True and false are ECMAScript ToBoolean: a number is false only for ±0 and NaN (±Infinity is true), a text only when empty; missing and absent are false. A text or absent cell of the result is missing. |
+| `movavg(x, n)` | x must be a column (`argKind`, checked first); n absent means 3, otherwise n must be a present number of at least 1 (decision P15): a column, a text, a missing value, NaN, ±Infinity or a number below 1 gives `argKind`; h = ⌊n / 2⌋ ≥ 0, so an even n gives the window of n + 1 rows, the same as n + 1 (decision P16). After these checks its additions are charged to the formula's budget (*Cost* below). Cell i is the mean (as `mean`) of the present cells of the rows max(0, i − h) … min(rows − 1, i + h) (the ends are shorter); no present cell: missing; a non-finite mean (an overflow) is missing (decision P17). A one-row window turns −0 into +0. |
+| `diff(x)` | x a column (`argKind`); cell 0 missing; cell i = xᵢ − xᵢ₋₁ when both are present and the difference is finite, else missing. |
+| `cumsum(x)` | x a column (`argKind`); a running sum from +0 over the present cells in row order; cell i = the sum after adding xᵢ when xᵢ is present and the sum is finite, else missing (once the sum overflows, every later cell is missing; the sum itself continues in doubles). |
+| `if(c, a, b)` | All three evaluated. c a column: cell i is missing when cᵢ is missing or absent, else cell i (or the scalar) of a when cᵢ is true and of b otherwise; true and false are ECMAScript ToBoolean of the cell (a number is false only for ±0, a text only when empty). c a scalar (decision P18): it must be a present number, otherwise (missing, text, absent, not finite) the result is missing; a non-zero c gives the whole a and ±0 the whole b. A text or absent cell of the result is missing, and a non-finite cell is missing (decision P17). |
 | `corr(a, b)` | Both columns (`argKind`, a checked first); the pairs with both cells present in row order; fewer than 3: missing; ma and mb their means (as `mean`); one pass from +0: sab += (x − ma)(y − mb), saa += (x − ma)², sbb += (y − mb)²; when saa and sbb are both non-zero (NaN counts as zero) sab / √(saa · sbb), else missing. A scalar. |
 
 *Result of a formula* (`evalColumn`): a scalar fills every row when it is present, and every row is missing otherwise (text, missing,
-absent, not finite); a column keeps its cells, a text or absent cell becoming missing (non-finite cells are kept for later formulas, step
-4). A missing value gives a missing result everywhere except in `sum`/`count` (skipped) and `if` (the rules above).
+absent, not finite); a column keeps its cells, a text or absent cell becoming missing. A missing value gives a missing result everywhere
+except in `sum`/`count`/`mean`/`std`/`median`/`min`/`max` (skipped) and `if` (the rules above).
 
 **Errors** (the key is `fx.<key>` in `i18n.js`; "arg" is the argument the error columns carry):
 
@@ -1038,7 +1040,7 @@ absent, not finite); a column keeps its cells, a text or absent cell becoming mi
 | `invalid` | `col()` without arguments (the only case known in a column formula; any other unkeyed error would also give it) | `null` |
 | `colOnly` | `col(…)` in a column formula | `null` |
 | `noCol` | a column name absent from the environment | the name |
-| `argKind` | a column where a number is expected or the reverse (`round`, `movavg`, `diff`, `cumsum`, `corr`), `round` digits outside 0-100 | the function name |
+| `argKind` | a column where a number is expected or the reverse (`round`, `movavg`, `diff`, `cumsum`, `corr`); a `round` digits or `movavg` n that is not a present number; `round` digits outside 0-100; `movavg` n below 1 | the function name |
 | `tooManyTokens` | more than 1,024 tokens | `null` |
 | `tooDeep` | nesting above 64 | `null` |
 | `tooManyArgs` | more than 64 arguments in one call | the function name, lower-cased |
@@ -1059,10 +1061,8 @@ after its operands or arguments have been evaluated and before it runs:
   a text, missing, absent), at least 1 (`sum()` costs 1). It is charged before the function checks its arguments, so beyond the budget
   `round([a], [a])` is `tooCostly`, not `argKind`;
 - `movavg(x, n)`: after its argument checks (the order of the function row above), its additions A, the sum over the cells i of the
-  length of ECMAScript `x.slice(max(0, i − h), i + h + 1)`, computed in closed form in doubles: for h ≥ 0 (−0 included), with
-  r = min(h, R − 1), A = R × (2r + 1) − r × (r + 1); for h < 0, with w = −h − 1 (the windows: rows i < w) and ℓ = R + 2h + 1 (the
-  length of each), A = w × ℓ when w > 0 and ℓ > 0, else 0. So h NaN or −Infinity adds 0, h ≥ R − 1 (+Infinity included) adds R², and a
-  negative n adds at most about R² / 8;
+  length of the window max(0, i − h) … min(R − 1, i + h), computed in closed form in doubles: with h = ⌊n / 2⌋ ≥ 0 (decision P15: n is
+  a present number of at least 1) and r = min(h, R − 1), A = R × (2r + 1) − r × (r + 1). So h ≥ R − 1 adds R²;
 - names, literals and `col(…)` cost nothing.
 
 The charge is added to the total spent (a double; every total up to the bound is an exact integer); when the total exceeds 10⁸ the
@@ -1079,13 +1079,13 @@ objects by a name taken from the formula (Z10).
 **Rules that differ from Python's defaults** (for card M8.5.8h). The character classes are those above, not `re`'s Unicode `\s`, `\d`,
 `\w`; `extra`'s number argument is `Number::toString` (`1e-7`, `1e+21`, `123456789012345680000`, not `repr`'s `1e-07`,
 `1.2345678901234568e+20`); `round` rounds ties away from zero on the exact binary value (not `round()`'s ties to even) with the `-0`
-rule above; `Math.pow` returns NaN or ±Infinity where `**` and `math.pow` return a complex number or raise; `Math.min`/`Math.max` prefer
-−0 and 0 as stated (Python's `min`/`max` return the first argument); sums and means are left folds from +0 in row order (not `sum` of
-NumPy, `math.fsum` or `statistics`); `median` needs a stable sort (NumPy's default sort is not); `movavg` uses ECMAScript `slice` bounds;
-texts become numbers only for `round`'s digits and `movavg`'s n, by §9.11; an absent argument differs from a missing one only as those
-two (the default applies); scalar results of the element-wise and one-argument rules are not filtered (`if(exp(1000), 1, 2)` = 1,
-`if(sqrt(-1), 1, 2)` = 2); a zero product saa · sbb in `corr` is a division by zero, which Python raises; non-finite cells stay inside
-computed columns until the output.
+rule above (`round(-0.4)` is −0, kept: decision P19); `Math.pow` returns NaN or ±Infinity where `**` and `math.pow` return a complex
+number or raise, and the element-wise rules then make it missing (decision P17); `Math.min`/`Math.max` prefer −0 and 0 as stated
+(Python's `min`/`max` return the first argument); sums and means are left folds from +0 in row order (not `sum` of NumPy, `math.fsum` or
+`statistics`); `median` needs a stable sort (NumPy's default sort is not); `log` is the natural logarithm and `sum()` of nothing is 0
+(decision P20); texts are never read as numbers (`round`'s digits and `movavg`'s n need a number, decision P15); an absent argument
+differs from a missing one: the default applies to the absent one and `argKind` to the missing one; a zero product saa · sbb in `corr`
+is a division by zero, which Python raises.
 
 **Differences between the page today and this contract** (recorded by card M8.5.8g, for the interface card):
 
@@ -1098,8 +1098,7 @@ computed columns until the output.
    whose `proxies` already hold the previous run's computed columns and edited cells: a name used before its formula, or after its
    formula failed, then finds the previous run's column instead of `noCol`, and each edit's original value (`o`) is overwritten by the
    edited one. This contract follows a fresh merge (`afterMerge`).
-3. A computed column keeps ±Infinity or NaN cells made by an overflow in `c.proxies` (TECHNICAL §17.3 says a computed column holds only
-   numbers and missing values); the output writes them missing. Inside one request later formulas see them as JavaScript does.
+3. *(Removed by card M8.5.8p3, decision P17: a value that is not a finite number is missing at every step in both implementations.)*
 4. *(Fixed by card M8.5.8n.)* A core column holding NaN, ±Infinity or a non-number is sent missing, whereas JavaScript's `fillLinear`
    took it as an anchor. The interface itself writes only finite numbers or missing values (an edited cell must be a finite number), but
    a project file can hold a text or a boolean in an imported, manual or record column or in a cell edit (JSON has no NaN or Infinity); the
@@ -1107,10 +1106,8 @@ computed columns until the output.
 5. *(Decided by card M8.5.8n.)* A core without rows cannot be sent (§4: a table has at least one row). The page sends nothing for it and
    shows what it shows without the engine: every applying formula's column empty, and the formulas' errors (syntax, `noCol`, `argKind`…)
    from `sheet.js` on zero rows; no numeric value is computed.
-6. `badChar` on a character outside the BMP: `sheet.js` reports its first UTF-16 code unit (a lone surrogate, which UTF-8 cannot carry);
-   the method reports the whole character, which the page shows whole with the engine on (card M8.5.8n). Without the engine the text
-   still shows the lone unit (`sheet.js` is unchanged; a quirk for card M8.5.8p). A lone surrogate in a formula or a name reaches the method as U+FFFD (§9.11, `TextEncoder`).
-   No fixture contains either.
+6. *(Fixed by card M8.5.8p3, decision P21: `sheet.js::tokenize` reports the whole character in `badChar`, as the method does.)* A lone
+   surrogate in a formula or a name reaches the method as U+FFFD (§9.11, `TextEncoder`); no fixture contains one.
 
 **Errors travel as result columns** (decided by the maintainer on 28 November 2026, option (b); card M8.5.8h). Z12 first sent each
 error as `{index, key, arg}` in the summary with the argument cut to 128 bytes, but 256 errors cannot fit the 8 KiB of §9.3 (about 50

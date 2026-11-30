@@ -54,11 +54,10 @@ must reproduce them within decision Z11 (each output column names its tolerance)
   difference is shown to the maintainer with its inputs, never accepted. The random cases contain no fragile column.
 - **Cases.** Operators on scalars and columns (zero divisors, `-0`, overflow, precedence and associativity); powers with negative
   and zero bases; `round` ties (28 hand-picked values at several digits, 400 seeded values at 0-7, 12 and 17 digits, digits given as text,
-  missing or absent); every function with scalars, columns, missing values and missing or extra arguments; `movavg` windows
-  (also negative, text and absent `n`); `corr` with fewer than 3 pairs; overflow kept inside computed columns; `if` truthiness;
+  missing or absent, which are `argKind`: decision P15); every function with scalars, columns, missing values and missing or extra arguments; `movavg` windows
+  (n absent, 1 and above; a negative, text, missing or infinite `n` is `argKind`); `corr` with fewer than 3 pairs; overflow made missing inside computed columns (decision P17); `if` with a present-number condition (decision P18);
   chains of formulas (replacing a data column, a failed formula, a name used before it is defined); `interp` on and off across
-  gaps; an age-only core; a data column named `depth` and one named `age`; names, identifiers and the text tokens that act as
-  operators; every error key with its argument (cut to 128 bytes); every bound of `FORMULA_LIMITS` at and beyond its limit (the cost budget of
+  gaps; an age-only core; a data column named `depth` and one named `age`; names, identifiers and the strings and names that look like operators but are operands (decision P13); every error key with its argument (cut to 128 bytes); every bound of `FORMULA_LIMITS` at and beyond its limit (the cost budget of
   decision Z18 on a core of 10,000 rows, `bounds-cost`, with binary columns);
   page-side refusals (`tooLong`, `tooManyCols`) and the `core` filter; 40 seeded random cores with 50 random well-formed
   formulas each (2,000 formulas); one core of 100,000 rows.
