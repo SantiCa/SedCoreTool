@@ -24,9 +24,9 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
   engine off and on). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method to Python").
 - **GitHub:** `7843a47` (M8.5.8p3): `tests` and *Desktop builds* green on Windows, macOS and Linux. Runs show "cancelled" when a newer
   push arrives while the macOS runners are still queued (about 10 min); that is not a failure.
-- **Next:** **M8.5.9**, the milestone gate of slice (a): `tests` and *Desktop builds* green on Windows, macOS and Linux on one commit (this
-  status commit), no push until both finish. Then the release-gate reminder, and slice (d) from M8.5.10 (Y1).
-- **Checks due:** the M8.5.9 gate on GitHub.
+- **Milestone gate M8.5.9 met (30 Nov 2026)** on `be9c3db`: `tests` and *Desktop builds* green on Windows, macOS and Linux.
+- **Next:** slice (d) from M8.5.10 (Y1). Its cards were written before the rule of 28 Nov 2026 (exact ports): a design review (A4) first.
+- **Checks due:** none.
 - **Found, not done:** **Q17** (spurious BUSY notices), **Q19** (intermittent macOS "window: labels"), council audit of 28 Nov 2026
   **Q24-Q29** (Q24 has "Also" items from M8.5.8l and n).
 - **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 only if a save
@@ -1624,7 +1624,8 @@ after. The order is the order of this list; cards written later go before the ga
     new model (fails before) in JavaScript and through a fake engine, and an engine failure rejects that core; `npm test`, typecheck,
     standalone build, `tests/e2e/desktop.mjs` engine off and on.
   - *Done when:* development gate; the changed results listed for the CHANGELOG ("For users": P22, P23); `app.js` lines before and after.
-- [ ] **M8.5.9 - Milestone gate of slice (a).** Before it come cards M8.5.8a-M8.5.8o (written by design card A2, 27 Nov 2026; decisions
+- [x] **M8.5.9 - Milestone gate of slice (a).** **Met 30 Nov 2026** on `be9c3db`: `tests` (`46479256209`) and *Desktop builds*
+  (`46479256156`, with the desktop end-to-end test engine off and on and the package check) green on Windows, macOS and Linux. Before it come cards M8.5.8a-M8.5.8o (written by design card A2, 27 Nov 2026; decisions
   Z1-Z17) and M8.5.8p1-p4 (design A3, decisions P1-P23). The record reader is not part of slice (a) (Z16).
   - *Goal:* the milestone gate on one commit, with the desktop end-to-end steps of every slice (a) path (`core.ages/1`, `core.depths/1`,
     `core.age_model/1`, `core.bacon/1`, `core.columns/1`, the many-core step of M8.5.8a), engine on and off.
