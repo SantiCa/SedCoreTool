@@ -25,7 +25,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **GitHub:** `7843a47` (M8.5.8p3): `tests` and *Desktop builds* green on Windows, macOS and Linux. Runs show "cancelled" when a newer
   push arrives while the macOS runners are still queued (about 10 min); that is not a failure.
 - **Milestone gate M8.5.9 met (30 Nov 2026)** on `be9c3db`: `tests` and *Desktop builds* green on Windows, macOS and Linux.
-- **Next:** slice (d) from M8.5.10 (Y1). Its cards were written before the rule of 28 Nov 2026 (exact ports): a design review (A4) first.
+- **Next:** design card A4 of slice (d) written (decisions **W1-W26**, cards M8.5.9a-M8.5.15); waiting for the maintainer's answers.
 - **Checks due:** none.
 - **Found, not done:** **Q17** (spurious BUSY notices), **Q19** (intermittent macOS "window: labels"), council audit of 28 Nov 2026
   **Q24-Q29** (Q24 has "Also" items from M8.5.8l and n).
@@ -517,6 +517,8 @@ method works on regions of the tile store, never on a whole decoded raster.
 
 Collected by design card A1 (22 Nov 2026) so that they are answered once (AGENTS §6). Each card below names the decisions it waits for.
 **Answered 22 Nov 2026: the maintainer approved Y1-Y11 as recommended, and the engineering limits of contract §9.7.**
+Design card A4 (30 Nov 2026, waiting for the maintainer) proposes that Y3, Y4 (in part), Y5 and Y11 be superseded under the rule of
+28 Nov 2026: see [W1](#decisions-for-slice-d-a4).
 
 - **Y1 - Order of the slices.** A slice starts only after the previous slice's milestone gate ([How work is accepted](#how-work-is-accepted)).
   (a) Slice (a) first, then (d); (b) (d) first; (c) the first path of both, up to their timing cards, before either gate (an exception to
@@ -824,6 +826,225 @@ Interface (`sheet.js::tokenize`, `computedcolumns.js`, `datatab.js`, `multiproxy
   asynchronous; a failure rejects that core visibly and merges nothing with another model); otherwise the core's current model, as today.
   Only imports that bring a new age text and mix age-only with depth rows change; existing projects keep what they hold.
   *Recommended: (b).*
+
+#### Decisions for slice (d) (A4)
+
+Collected by design card A4 (30 Nov 2026) after the rule of 28 Nov 2026 (AGENTS §4 "Migrating a method to Python": the JavaScript is a
+reference, not the specification), so that they are answered once (AGENTS §6). Read in the code at `bd08d51`, not run unless stated:
+`geo.js` (`buildSamples`, `resample`, `featureSeries`, `coreAges`, `coreConverter`, `intervalsOnAxis`, `createIntervalLookup`, `colStats`,
+`fitSampleTransform`, `transformSample`, `labelSamples`, `ruleMatches`, the five classifiers, `predictLabel`, `crossValidateSteps`,
+`mapSummary`), `multiproxy.js` (`normalizeGeo`, `geoComputeSamples`, `trainClassifier`, `predictRun`, `syncCurrent`, `geoTestCore`,
+`renderGeoMap`, `valueLayer`), `interp.js`, `plot.js` (`fitCurve`, `polyfit`, `plotStats`, `pearson`), `engineages.js::request`. **(R)**
+marks a decision whose recommended option changes results users see on plausible data (CHANGELOG "For users"); *rare* marks one that
+changes them only for unusual or malformed files. The prefix is W because D is taken by ARCHITECTURE's decisions. The implementation cards
+below (M8.5.9a-M8.5.15) name the decisions they wait for. **Waiting for the maintainer.**
+
+General:
+
+- **W1 - Earlier decisions under the new rule.** Y1 and Y2 are done. Y3 (the first method of slice d is an *exact port* of `buildSamples`)
+  becomes: the first method is still `multiproxy.samples/1`, with the JavaScript's rules except the differences W11-W15 decide. Y4 stays as
+  the declared tolerances of kind (1) for every value whose rule is kept (exact grids, core indices, missing pattern, resampled raw values,
+  converted depths and ages, 0/1 columns; 2 units in the last place for `log10`; |Δ| ≤ 1e-12 · max(1, |reference|) for means, standard
+  deviations, z-scores and model variables; sums in row order), and "labels exact, a differing label shown to the maintainer" stays for the
+  deterministic paths (samples, rules, kNN and naive Bayes); stochastic classifiers are checked by W18's references instead. Y5 is changed by
+  W16 (three values, no `/2`, Python only). Y6, Y8, Y10 are kept; Y7 is kept with the names of W9; Y9 is kept and extended by W7. Y11 is
+  superseded by W18. (a) As stated; (b) keep Y3, Y4 and Y11 as exact ports (then W18 (a)). *Recommended: (a).*
+- **W2 - Where each difference goes; method names.** (a) A *bug* of the JavaScript (a hang, leakage, a silent second implementation: W13,
+  W14, W23) is fixed in JavaScript as well, in its own card, with tests that fail before the fix; a *quirk* or an *improvement* (W11, W12,
+  W16, W18, W20-W22, W25, W26) is made only in Python and the JavaScript keeps its behaviour until the engine is the default. Each method's
+  contract carries a table "Differences from the JavaScript" (kind 1, 2 or 3, the rule, the fixtures that show it): it is the list for the
+  maintainer and for the CHANGELOG at the switch (AGENTS §4). With the engine off, a setting or result that exists only in Python (W16's
+  `interval_mean` and `auto`, Y6's metrics) is shown as unavailable with a note, never computed another way (AGENTS §3.6). Method names stay
+  `/1`, as P1 decided for slice (a): no result of these methods is saved and the engine ships with the page. (b) Every quirk fixed in both
+  implementations, as card M8.5.8p did (more JavaScript work on code that M8.6 removes); (c) everything in Python only, bugs included (the
+  JavaScript keeps a hang and an optimistic core test until M8.6). *Recommended: (a).*
+- **W3 - The paths of slice (d), their order and what belongs elsewhere.** (a) In this order: (1) samples, `multiproxy.samples/1` (cards
+  M8.5.9a-M8.5.13); (2) interval averaging (Y5, W16; M8.5.13a); (3) labels, `multiproxy.labels/1` (M8.5.13b); (4) the classifier kernels
+  (M8.5.13c), the batch lane (M8.5.14), training with cross-validation and the core test (batch) and prediction (interactive) (M8.5.14a-b);
+  (5) the map grid, `multiproxy.map_grid/1` (M8.5.14c); (6) plot fits and statistics, `plot.fits/1` (M8.5.14d); one timing card for (3)-(6)
+  (M8.5.14e) before their interface cards (M8.5.14f-i); the public functions (M8.5.14j); the gate (M8.5.15). Elsewhere: the ichnotaxa model
+  (`learn.js::TaxonModel`, which calls `geo.js::fitModel` for `rf` and `nb`) and nested model selection go to slice (c), which reuses (4)'s
+  kernels; age-model ensembles to M6.5; permutation importance and regression with intervals to M6.4; the record, catalogue and interval
+  readers stay the JavaScript import boundary (as Z16; M8.6's inventory). (b) Each path through its interface before the next starts (Z2
+  (c)); (c) the classifiers before the samples interface. *Recommended: (a)*: the pattern of slice (a); the samples interface comes early
+  because every later path reads samples, and the JavaScript classifiers keep working on the engine's samples meanwhile (W15).
+- **W4 - How the methods share samples.** Every method after samples needs them. (a) Each multiproxy method receives the same project inputs
+  (family `core<k>`, table `intervals`, `settings`) and builds the samples itself with one kernel (`kernels/samples.py`); the worker may keep
+  the last samples it built, keyed by the inputs key and the sample settings, within the session budget and dropped first when memory is
+  needed (invisible on the wire); the page receives samples only to draw and export them; (b) the page sends the samples it received back as
+  inputs (several MiB uploaded per request, limited by §4); (c) a protocol change: results kept resident in the engine and named as inputs
+  of later methods. *Recommended: (a)*: no protocol change; the core tables are already resident (M8.4.10) and an edit of one core sends one
+  table again.
+- **W5 - Dependencies (AGENTS §3.9).** The desktop runtime holds NumPy 2.2, pandas, Pillow and pyvips (`desktop/runtime-lock.json`); no
+  SciPy, no scikit-learn. (a) NumPy only in the runtime; scikit-learn and SciPy added to the `dev` extra of `pyproject.toml` as independent
+  references in tests only (capability: reference results for the classifiers and linear algebra; cost: a longer CI install, not measured;
+  nothing changes for the desktop or offline use); (b) SciPy in the runtime (Qhull Delaunay, `RBFInterpolator`, `cKDTree`, `least_squares`):
+  roughly 35-45 MB of wheels per platform (an estimate, not measured), locked by hash on three platforms, a packaging card on the most
+  capable tier; (c) scikit-learn with SciPy, joblib and threadpoolctl in the runtime (compiled random forest and k-means, cross-validation
+  tools): roughly 50-60 MB more per platform (not measured), scikit-learn's random stream and algorithm details (exact CART thresholds,
+  greedy k-means++), and fitted models that can cross the engine boundary only through their public attributes (never pickle). The smallest
+  alternative to (b) and (c) is (a): NumPy implementations of the documented algorithms, a few hundred lines each. *Recommended: (a)*; (c)
+  is the prepared alternative if the training target of W7 fails with NumPy (card M8.5.14e then stops for the maintainer).
+- **W6 - Bounds of hostile input and size of outputs.** (a) Settings: at most 64 variables (`features`), 64 ratios, 128 category columns,
+  each name at most 256 UTF-8 bytes; user text only in `settings`, never as table column names (Z12); a step that is a finite number > 0 and
+  at most 1,000,000 samples per request, counted before anything is allocated (W13); at most 256 rules of at most 16 conditions; classifier
+  parameters within what the program accepts on load (`mlsettings.js`: up to ten times the form's maximum) and a cost bound per method fixed
+  in its contract before measuring (as Z18), so that the worst accepted job sends progress at least every 60 s (§9.4) and stays within the
+  session byte budget; the map grid at most 400 × 400 cells and 128 points; fits at most 128 series, degree 1-6. Outputs: every table
+  within §4 (256 columns, 8 MiB, 1,048,576 rows), checked before computing when the size is known, so that the coordinator never answers
+  `INTERNAL` for it (as `core.columns/1`); a larger result is refused (`LIMIT_EXCEEDED`) and the page shows it; `summary` holds counts only
+  (confusion matrices and metrics are tables). (b) The same bounds in the engine only. *Recommended: (a).*
+- **W7 - Timing targets, fixed before measuring** (primary reference host, warm, from the request to the decoded result; the matched formula
+  still reported). (a) `multiproxy.samples/1` on the demo (15 cores, step 0.5 ka, 9 variables and the demo's layers) and on a generated
+  project of 20 cores × 1,000 rows × 10 variables: p95 ≤ 300 ms (Y9) for the first request, a changed step, one core changed and nothing
+  changed; `multiproxy.labels/1`, the demo with its example rule: p95 ≤ 300 ms; `multiproxy.predict/1`, the demo with a resident random
+  forest of 100 trees: p95 ≤ 300 ms; `multiproxy.map_grid/1`, 128 points: a 90-cell grid p95 ≤ 150 ms and a 400-cell grid p95 ≤ 500 ms for
+  every method; `plot.fits/1`, 10 series × 5,000 points with a polynomial of degree 6: p95 ≤ 150 ms; `multiproxy.train/1` (batch), the
+  demo's classifier (random forest, 100 trees, 9 variables, leaving one core out): median ≤ max(1.5 × the JavaScript median, the JavaScript
+  median + 2 s), progress at least once a second, cancellation acknowledged within 250 ms, and the samples target still met while it runs
+  (Y10). A failed target stops that path's interface card until the maintainer decides (Z14). (b) Other numbers. *Recommended: (a).*
+- **W8 - Saved fields.** (a) One optional field `geo.settings.resample` (W16): an absent field is `interpolate`; new projects get the default that W16 and card
+  M8.5.13a settle. On
+  load, in both modes and for malformed files only, with the existing reset toast (`load.mlReset`): a `step` that is not a finite number
+  > 0 becomes 1; a `maxGap` that is not a finite number ≥ 0 becomes `null` (automatic); `axis`, `scaling`, `missing` and `resample` outside
+  their values become their defaults. Older files open unchanged; nothing else in `geo` changes. (b) No new field (then W16 (a)).
+  *Recommended: (a).*
+- **W9 - Public functions of slice (d)** (Y7; additions, not in `sedcoretool.__all__`). (a) `sedcoretool.multiproxy`: `SampleSettings`
+  (frozen), `build_samples(cores: Mapping[str, DataFrame], settings, *, intervals=None, layers=None) -> DataFrame` (one row per sample:
+  `core`, `x`, `depth`, `age`, then `raw`, `t`, `zc`, `f` per variable and the 0/1 category columns), `label_samples(samples, *, intervals,
+  rules, layer, use_rules=True) -> DataFrame`, `Classifier` (frozen: method, params, seed), `fit(classifier, X, y) -> Model` (the frozen
+  arrays of W19), `predict(model, X, *, min_prob=0.0) -> DataFrame`, `cross_validate(...) -> CrossValidation` (Y6's metrics included);
+  `sedcoretool.maps.interpolate_grid(points, bbox, nx, ny, *, method="idw", **options) -> tuple[ndarray, dict]`;
+  `sedcoretool.fits.fit_curve(x, y, kind, *, degree=2, window=5)` and `series_statistics(y, x=None)`. Each calls the kernels and methods; no
+  second copy of a formula. (b) Only `build_samples` and `interpolate_grid`; (c) other names. *Recommended: (a).*
+- **W10 - What stays in JavaScript.** (a) Drawing and presentation: record and band columns, maps (SVG, display projections, zoom, frames,
+  colour ramps, contour lines, the land mask, scale bar, backgrounds), the plot SVG and the equation text; the per-core map summary
+  (`mapSummary`: window means and the dominant class of the engine's samples and predictions, a display aggregation that M8.6's inventory
+  decides, as Z3); interval editing (`tidyIntervals`, `orphanIntervals`, `segmentsFor`, accepting predictions as intervals: they write saved
+  intervals, not results); the import readers (W3); display conversions of intervals (`intervalsOnAxis` in `datatab.js`, `segmentsOnAxis`;
+  as Z3). `geo.js`, `interp.js` and `plot.js` stay as the engine-off path until M8.6. (b) As (a), with the map summary also in Python.
+  *Recommended: (a).*
+
+Samples (`geo.js::buildSamples` and its helpers; contract §9.9):
+
+- **W11 - Grid points by multiplication (*rare*).** `buildSamples` builds the grid by repeated `g += step` from `ceil(min/step)·step`,
+  tests `g ≤ max + 1e-9` on the unrounded sum, and stores `+g.toFixed(10)`. The accumulated rounding is removed by the 10 decimals for every
+  point but the end test, which can add or drop the last point next to the maximum after many steps. (a) Keep; (b) point i is
+  `(k0 + i) · step` with `k0 = ceil(min/step)`, kept while `(k0 + i) · step ≤ max + 1e-9`, then rounded to 10 decimals by `toFixed`'s rule
+  (half away from zero on the exact binary value). *Recommended: (b).*
+- **W12 - Values that are not finite (*rare*).** `resample` treats only `null` as missing, so NaN and ±Infinity are present values (sorted
+  with an inconsistent comparator), while `core.js::seriesSampler` (the core-column CSV) drops them; a ratio `v / d` can overflow to
+  ±Infinity, and `log10(+Infinity)` is +Infinity, which turns the mean and every z-score of that variable into NaN. (a) Keep; (b) a value
+  that is not a finite number is missing at every step (input cells, ratios, logarithms), as P17 decided for formulas. *Recommended: (b).*
+- **W13 - Step, grid size and settings read from a project file (bug, both).** `normalizeGeo` does not check `settings.step`: a file with a
+  step of 0 or a negative step makes the grid loop of `buildSamples` endless (the page hangs when Multiproxy computes samples); a tiny step
+  (the form accepts 1e-6) asks for millions of sample objects; a `maxGap` written as text disables the gap rule and a negative one empties
+  every interpolated value. (a) W8's load rules in both modes; W6's bound of 1,000,000 samples in both: the JavaScript builds no samples and
+  shows a message (`geo.tooManySamples`), the engine refuses with `LIMIT_EXCEEDED` naming `settings.step`; (b) only the engine. *Recommended:
+  (a).*
+- **W14 - Ages used by Multiproxy with the engine on (bug, engine mode).** `geo.js::coreAges` returns `core.age` or, when it is `null`,
+  parses `core.ageText` with `parseAgeModel` and interpolates in JavaScript. With the engine experiment on, `core.age` holds only imported
+  ages, `null` for a core without them, while `core.ages/1` is pending (`engineages.js::request`), so `buildSamples`, `geoFigureVars` and `buildGeoLog` (and `coreAges`'
+  callers in `figures.js` and `app.js`) compute ages in JavaScript at that moment: a silent second implementation (AGENTS §3.6), not covered
+  by a test. (a) With the engine on, Multiproxy waits while any core's ages, record depths or computed columns are pending
+  (`coreEnginePending`, as the classification CSV already does) and shows the pending state; the samples request carries the merged `age`
+  column, never `ageText`; the callers in `figures.js` and `app.js` follow the same rule; (b) remove the parse from `coreAges` in both modes
+  (the merged `core.age` already holds the model's ages when there is one). *Recommended: (a).*
+- **W15 - What the samples method returns.** JavaScript samples hold `raw`, `t`, `zc` and `f` for every variable plus the 0/1 columns; at 9
+  bytes a cell, a table of 4 + 4F + C columns reaches the 8 MiB of §4 at about 21,000 samples for 10 variables. (a) Output `samples`: `core`,
+  `x`, `depth`, `age`, `raw<j>`, `t<j>` only for the variables with a logarithm (otherwise t is raw), `cat<m>`; output `stats`: one row per
+  core and one global row with `mu<j>` and `sd<j>` (what `colStats` gives); the page rebuilds `zc` and `f` with the same operations
+  ((t − μ)/σ, 0 for a missing value; global, core or none), which gives the same doubles in both languages (one subtraction and one division
+  of identical operands); a result beyond §4 is refused visibly and card M8.5.12 measures where real projects stand (as Y8); (b) all four
+  copies (refused much earlier); (c) one output table per core (a contract change: output families). *Recommended: (a)*, and (c) if card
+  M8.5.12 shows plausible projects beyond the limit.
+
+Interval averaging (council card S5, Y5):
+
+- **W16 - Interval averaging, revisited (R** for projects that choose it and for new projects**).** Y5 (c) approved a setting and a method
+  `multiproxy.samples/2`. (a) As Y5 (c); (b) a setting `geo.settings.resample` with three values: `interpolate` (today; the value of an
+  absent field); `interval_mean` (the mean of the samples with g − step/2 ≤ x < g + step/2; a window without a sample takes the interpolated
+  value with the gap rule, so a record sparser than the step is not emptied); `auto` (per core and variable, `interval_mean` when the step
+  exceeds that series' median spacing, otherwise `interpolate`), the default of new projects. The method keeps `/1` (W2); Python only; with
+  the engine off the select is disabled with a note, and a project holding `auto` or `interval_mean` shows a notice that its samples are
+  interpolated. Before `auto` becomes the default for new projects, card M8.5.13a shows the maintainer the demo's comparison (classifier
+  accuracy and balanced accuracy leaving one core out, and one record drawn both ways); (c) as (b) without `auto`. *Recommended: (b).*
+
+Labels (`labelSamples`, `ruleMatches`):
+
+- **W17 - Labels and rules.** Read as documented (TECHNICAL §18.3): a described interval first, then the first enabled rule of the layer;
+  `z>`/`z<` compare `zc` unless the raw value is missing, `>`/`<` the raw value. Two quirks: a condition naming a variable that is not among
+  the chosen ones makes its rule never match, silently; a `z` condition on a 0/1 category column compares 0 or 1, not a z-score. (a)
+  `multiproxy.labels/1` (interactive; W4's inputs and the rules in `settings`) returns, per layer, the interval label and the first matching
+  rule (category indices), so the page composes "with or without rules" as `labelsFor` does; rules exact; the summary counts, per rule, the
+  conditions that name an absent variable and the page shows it (no result changes); the 0/1 comparison kept and documented; (b) labels
+  inside the samples result (one request, but every rule edit recomputes and sends all samples again). *Recommended: (a).*
+
+Classifiers (`geo.js` `rfFit`, `knnFit`, `nbFit`, `kmeansFit`, `mlpFitSteps`, `predictLabel`):
+
+- **W18 - The five classifiers (supersedes Y11) (R).** A bit-exact port is possible only by repeating JavaScript's operation order (no
+  vectorisation, so the random forest and k-means would be slow in Python; not measured) and is impossible for the neural network (`exp`,
+  `log`, `tanh` and `cos` are not guaranteed to be correctly rounded in either language, and training amplifies a last-bit difference). (a) Exact ports with
+  mulberry32 (Y11 (a)); (b) NumPy implementations of the documented algorithms (TECHNICAL §18.4-§18.5: the same parameters and defaults,
+  quantile thresholds, balanced weights, the vote 1/(d + 0.05), the smoothing rule, k-means++ with restarts, Adam with the same early
+  stopping), vectorised, on NumPy's PCG64 seeded by the classifier's `seed` (generator and its version in the provenance, §9.3), checked
+  against independent references in tests (W5 (a)): kNN and naive Bayes probabilities equal scikit-learn's, configured alike, within 1e-12
+  relative; the random forest (with `bins` at least the number of distinct values) and k-means compared with scikit-learn by accuracy and
+  inertia within bands written in the card before running; the network by a finite-difference gradient check, determinism for a seed and an
+  accuracy band on the demo. The stochastic methods' results change once (another random stream); the demo's accuracy and balanced accuracy
+  leaving one core out, JavaScript against Python, are shown to the maintainer. (c) scikit-learn in the runtime (W5 (c)). *Recommended: (b).*
+- **W19 - Where a trained model lives.** Today a model lives in the page's memory, is retrained at opening (TECHNICAL §18.4) and predicts
+  every sample, new cores included, with the transform frozen at training. (a) `multiproxy.train/1` returns the model as documented tables
+  (random forest: nodes and leaf probabilities; kNN: the training matrix and labels; naive Bayes: means, variances, priors; k-means: centres;
+  network: one weight table per layer; and the frozen transform and column names); the page keeps them in memory (never saved: retrained
+  at opening, as today), uploads them once as resident tables and names them in each `multiproxy.predict/1` (interactive); the format is in
+  the contract and is validated as hostile input; a model beyond the §4 and §9.7 limits is refused visibly and card M8.5.14e measures its
+  size; (b) models held in the batch worker's memory (new engine state, lost when that worker stops after 30 s idle; predictions wait for
+  it); (c) no stored model: every prediction retrains (seconds after each edit). *Recommended: (a).*
+- **W20 - Order of classes and ties (*rare*).** The order of classes differs per method (first appearance in the training labels for the
+  forest and naive Bayes; neighbour order for kNN's output; sorted for the network), and `predictLabel` keeps the first of equal
+  probabilities in that order; `mapSummary`'s dominant class likewise. (a) Keep per method; (b) classes in the target layer's category order
+  (`layer.cats`; groups G1…Gk for k-means), a tie going to the first in that order, in every method and in the map summary. *Recommended:
+  (b).*
+- **W21 - Small quirks of the JavaScript classifiers (*rare*).** Naive Bayes' largest variance uses `std(...) || 1`, so a constant column
+  counts as variance 1 in the smoothing term; kNN distances by `Math.hypot` and the network's means as Σ x/n (kind 1 noise); `mtry` is √d
+  rounded (documented); k-means picks duplicate centres when every point lies on a centre. (a) Keep all; (b) naive Bayes: a constant
+  column's variance is 0 in that maximum (the formula of §18.4); the others kept. *Recommended: (b).*
+
+Cross-validation and evaluation (`crossValidateSteps`, `trainClassifier`, `geoTestCore`):
+
+- **W22 - Scaling inside the folds (R, small).** With global scaling, the folds rescale numeric columns with the *sample* standard
+  deviation (n − 1), while the final model's transform (`fitSampleTransform` → `colStats`) uses the population one. (a) Keep; (b) the
+  population standard deviation in both, as TECHNICAL §18.2 states. *Recommended: (b)*: a fold's model then follows the final model's
+  procedure; metrics change in the last digits on most data.
+- **W23 - The core test leaks (bug, both) (R).** `geoTestCore` trains on the samples' `f`, scaled with the mean and standard deviation of all
+  samples (the tested core and reserved cores included), without the per-fold refit that training and cross-validation use; and with a
+  classifier not yet trained, `syncCurrent` takes `labelsFor`, which does not hide reserved cores, so their labels can train the test. (a)
+  In both: the test fits the transform on its training rows (`fitSampleTransform`, `transformSample`) and hides reserved cores' labels; the
+  engine's `multiproxy.core_test/1` does the same; (b) only the engine. *Recommended: (a).*
+- **W24 - What an evaluation reports.** Folds with fewer than two training classes or nothing to score are skipped silently (and still
+  counted in `folds`). (a) The result reports the folds used and the folds skipped with their reason, and Y6's metrics (n_eff per core and
+  summed, event recall, boundary error median and 90th percentile); the existing metrics are otherwise unchanged; (b) as today, plus Y6.
+  *Recommended: (a).*
+
+Maps and plots:
+
+- **W25 - The map grid (`interp.js::interpolate`) (*rare*).** (a) `multiproxy.map_grid/1` ports the documented methods (TECHNICAL §19.5) to
+  NumPy: the Lambert equal-area projection in km, the 10 m merge, inverse distance, nearest neighbour, moving average, linear triangulation
+  (Bowyer–Watson), radial basis functions and the thin-plate spline, ordinary kriging with the same grid-search variogram fit and n_h/h²
+  weights, the convex hull. Differences: linear systems by `numpy.linalg.solve` with a declared singular rule (reciprocal condition number
+  below 1e-12 → inverse distance with today's warning) instead of the relative pivot of `interp.js::solve`; tolerances, declared before
+  comparing: exact for nearest neighbour, moving average and the cell mask, 1e-12 relative for inverse distance and triangulation, 1e-8 of
+  the value range for radial functions and kriging; a property test that triangulation estimates every cell inside the hull (a hole is a bug
+  of the port or of the JavaScript, reported). (b) SciPy (`Delaunay`, `RBFInterpolator`; W5 (b)); (c) keep it in JavaScript. *Recommended:
+  (a).*
+- **W26 - Plot fits and statistics (`plot.js`) (R).** `polyfit` solves the normal equations with raw powers x^(i+j) (up to x^12 for degree
+  6) and an absolute pivot threshold of 1e-14: with ages in years or depths in millimetres the matrix is badly conditioned and the
+  coefficients lose most of their digits (expected from the formula; not measured here). (a) `plot.fits/1` (project scope, family
+  `series<k>`) computes the same fits and statistics, polynomials by least squares on centred and scaled x (NumPy `Polynomial.fit`; kind 3,
+  checked against hand-computed fits and `numpy.polyfit`); exponential, power, logarithmic, moving average, R² and the statistics as
+  TECHNICAL §17.5 documents; the plot is drawn without the fit while it is pending; the equation text stays in JavaScript; (b) fix the
+  conditioning in JavaScript and leave fits to M6.2/M6.4; (c) keep. *Recommended: (a).*
 
 #### M8.5 cards
 
@@ -1632,72 +1853,350 @@ after. The order is the order of this list; cards written later go before the ga
   - *Model:* fast, effort low (reading CI results).
   - *Done when:* `tests` and *Desktop builds* are green on Windows, macOS and Linux on one commit, or each failure is recorded with its
     message and a decision of the maintainer.
-- [ ] **M8.5.10 - Contract and reference fixtures of `multiproxy.samples/1`** (slice d; waits for Y1, Y3, Y4).
-  - *Goal:* the contract describes an exact port of `geo.js::buildSamples`, and fixtures made by it fix the expected samples.
-  - *Read first:* contract §9; TECHNICAL_DOCUMENTATION §18.1-§18.2; `app/js/geo.js` (`buildSamples`, `resample`, `featureSeries`,
-    `coreAges`, `coreConverter`, `intervalsOnAxis`, `createIntervalLookup`, `colStats`, `mean`, `std`); `core.js` (`seriesGap`,
-    `interpAge`); `multiproxy.js::geoComputeSamples` (what it passes).
-  - *Change:* contract §9.9 (new); `tools/make_multiproxy_samples_fixtures.mjs`; `tests/fixtures/multiproxy_samples/`.
-  - *Do not touch:* `geo.js`, `multiproxy.js`.
-  - *Model:* fast, effort medium.
-  - *Steps:* (1) Contract: scope `project`, priority `interactive`; `settings` (`axis` depth or age, `step` > 0, `features` and `logs` as
-    column names, `ratios` `[{a, b}]`, `scaling` global, core or none, `missing` drop or mean, `max_gap` a number or null for the automatic
-    rule, `layers` as category counts); family `core<k>` (one table per core, in the order `buildSamples` receives them: `depth` and `age`
-    as left by `refreshCoreData`, and one column per variable that the features and ratios name; an absent column is an absent variable);
-    optional table `intervals` (`core`, `layer`, `cat`, `axis` 0 depth or 1 age, `from`, `to`; non-automatic intervals in source order).
-    Output table `samples`: `core` (k), `x`, `depth`, `age`, then `raw<j>`, `t<j>`, `zc<j>`, `f<j>` per feature and `cat<m>` per layer
-    category; dimensions `samples`, `features`, `categories`. Rules to state exactly: grid from `ceil(min/step)·step`, `g += step` while
-    `g ≤ max + 1e-9`, each value `+g.toFixed(10)` (the exact binary value rounded to 10 decimals, ties away from zero); interpolation in the
-    operation order of `resample` and `interpAge`; the automatic gap of `seriesGap`; a ratio missing when its divisor is 0 or missing;
-    `log10` only for v > 0; means and population SDs summed in row order, an SD of 0 replaced by 1; z of a missing value 0; `scaling: none`
-    gives a missing value the mean; interval ends converted with clamping and dropped when missing or of zero width; what a missing end does
-    in `createIntervalLookup`, as the fixtures show. Tolerances: Y4. (2) Fixtures on `examples/geochem_demo/` (15 generated cores) with the
-    defaults and each option varied, and hand cases: a gap wider than `max_gap` with an exact observation at its edge, a core with one valid
-    position, a step whose grid ties at the 11th decimal (1/2048), an age-only core, a variable absent from one core, a zero divisor,
-    intervals partly and wholly outside the data, `missing: mean` with a core that lacks a variable.
-  - *Tests:* the generator gives the same bytes twice; a Node test re-checks the fixtures against `geo.js`.
-  - *Done when:* contract entry and fixtures committed; development gate.
-- [ ] **M8.5.11 - Method `multiproxy.samples/1`** (after M8.5.10 and, by Y1, the previous slice's gate).
-  - *Goal:* the engine computes `multiproxy.samples/1` equal to the fixtures within Y4, through `method.run` with a family of per-core tables.
-  - *Read first:* contract §9.9; ARCHITECTURE §5.1 steps 3-5; `methods/validation.py::table`; `kernels/ages.py`; `methods/core_ages.py`.
-  - *Change:* `kernels/resample.py` (linear resampling and depth-age conversion in the JavaScript operation order, automatic gap);
-    `methods/multiproxy_samples.py`; registry, specs, `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §18.2 (implementation
-    line) and §1.4; ARCHITECTURE §2.
-  - *Do not touch:* `geo.js`; `kernels/ages.py` behaviour.
-  - *Model:* fast, effort medium.
-  - *Tests:* every fixture (exact where Y4 says exact, its tolerances elsewhere); refusals naming the field; transport with 15 and 128
-    cores, cancel and superseding. `pytest`, `ruff`, `npm test`.
+- Cards M8.5.9a-M8.5.15 of slice (d) were rewritten by design card A4 (30 Nov 2026) under the rule of 28 Nov 2026; the earlier text of
+  M8.5.10-M8.5.15 (exact ports, decisions Y3, Y4, Y11) is in the history of this file at `bd08d51`. Every card waits for the decisions it
+  names ([A4](#decisions-for-slice-d-a4)) and, by Y1, for the gate of slice (a) (met). Contract sections: §9.9 samples, §9.13 labels, §9.14
+  classifier models, training, core test and prediction, §9.15 map grid, §9.16 plot fits.
+- [ ] **M8.5.9a - JavaScript bugs before slice (d)** (waits for W2, W8, W13, W23).
+  - *Goal:* a project file can no longer hang Multiproxy through its sample settings, the grid has a bound in JavaScript, and the core test
+    no longer scales with the tested and reserved cores or trains on reserved cores' labels; the engine methods of the later cards follow
+    the same rules.
+  - *Read first:* W8, W13, W23; `multiproxy.js` (`defaultGeo`, `normalizeGeo`, `geoComputeSamples`, `geoTestCore`, `syncCurrent`,
+    `labelsFor`, `holdoutIds`, the lines of `trainClassifier` that fit the transform, the `geoStep` and `geoMaxGap` handlers); `geo.js`
+    (`buildSamples`, `fitSampleTransform`, `transformSample`); `mlsettings.js` and the `load.mlReset` toast; TECHNICAL_DOCUMENTATION §18.2,
+    §18.9, §18.10.
+  - *Change:* `geo.js` (a pure `sampleSettingsOnLoad(settings) -> {value, reset}`; the grid count and its refusal in `buildSamples`);
+    `multiproxy.js` (the load rules in `normalizeGeo`, the message, the core test); `i18n.js` (`geo.tooManySamples`, Spanish and English);
+    `tests/app/geo-settings.test.mjs` (new); TECHNICAL_DOCUMENTATION §18.2, §18.9.
+  - *Do not touch:* the results of valid settings; the classifiers, labels and cross-validation; saved fields other than normalising W8's
+    malformed values; `app.js` beyond wiring.
+  - *Model:* most capable, effort medium (load rules of saved settings; an evaluation that leaks).
+  - *Steps:* (1) `sampleSettingsOnLoad`: `step`, `maxGap`, `axis`, `scaling`, `missing` by W8 (`resample` comes with M8.5.13a);
+    `normalizeGeo` applies it and adds each reset to the existing toast. (2) `buildSamples` counts the grid points of every core before
+    building any and, above 1,000,000, returns no samples and a reason that `geoComputeSamples` shows. (3) `geoTestCore`: each fit uses a
+    transform fitted on its training rows (as `trainClassifier`) and the labels of reserved cores are hidden whatever the training state.
+    (4) Documents.
+  - *Tests:* Node: `step` 0, −1, NaN and `"a"` from a file become 1 with a reset entry, `maxGap` `"x"` and −1 become `null` (fail before:
+    the values pass through); 1,000,000 grid points accepted, 1,000,001 refused with the reason; a core test whose only other labelled core
+    is reserved uses the blocks scheme and none of the reserved labels (fails before); changing a value of the tested core leaves the
+    training inputs of the "others" scheme unchanged (fails before). `npm test`, `npm run typecheck`, `python tools/build_standalone.py`,
+    `tests/e2e/smoke.mjs`.
+  - *Done when:* development gate; *As built* lists the changed results for the CHANGELOG ("For users": W23; W13 for malformed files) and
+    the lines of `app.js` before and after.
+- [ ] **M8.5.10 - Contract and reference fixtures of `multiproxy.samples/1`** (waits for W1, W2, W4, W6, W11-W15).
+  - *Goal:* contract §9.9 specifies the method completely, with its table "Differences from the JavaScript"; fixtures made by `geo.js` fix
+    the expected samples wherever the rules are kept, and cases written by hand fix the decided differences.
+  - *Read first:* W1-W15; contract §4 "Tables", §7, §9 (§9.12 as the model of a complete contract); TECHNICAL_DOCUMENTATION §18.1-§18.2;
+    `geo.js` (`buildSamples`, `resample`, `featureSeries`, `coreAges`, `coreConverter`, `intervalsOnAxis`, `createIntervalLookup`,
+    `colStats`, `layerFeatureNames`); `core.js` (`seriesGap`, `interpAge`, `minOf`, `maxOf`); `multiproxy.js::geoComputeSamples` (what it
+    passes); `tools/make_core_columns_fixtures.mjs` and its README (generator pattern, `--check`, `pageRequest`, binary fixtures).
+  - *Change:* contract §9.9; `tools/make_multiproxy_samples_fixtures.mjs` (its `pageRequest` is the request the page will send, moved into
+    `app/js/enginesamples.js` by M8.5.13 as `columnsRequest` was); `tests/fixtures/multiproxy_samples/` with a README; a Node test that
+    re-checks the kept-rule fixtures against `geo.js`.
+  - *Do not touch:* `geo.js`, `multiproxy.js` (corrected by M8.5.9a).
+  - *Model:* most capable, effort medium (the specification that four later methods build on; many interacting rules).
+  - *Steps:* (1) Contract: scope `project`, priority `interactive`; `settings` (`version` 1, `axis` depth or age, `step`, `max_gap` or
+    `null`, `scaling` global, core or none, `missing` drop or mean, the variables, ratios as pairs of variable positions, which variables
+    take a logarithm, the number of categories per layer; names only here); family `core<k>` (columns `depth` and `age` as the merged core
+    table holds them, W14, then one positional column per variable that the variables and ratios need; an absent column is an absent
+    variable); optional table `intervals` (`core`, `layer`, `cat`, `axis` 0 depth or 1 age, `from`, `to`; non-automatic intervals in source
+    order); outputs `samples` and `stats` (W15), dimensions `samples`, `variables`, `categories`; rules: the grid (W11), interpolation in the
+    operation order of `resample` and `interpAge`, the automatic gap of `seriesGap`, a ratio missing when its divisor is 0 or missing, `log10`
+    only for v > 0, means and population standard deviations summed in row order with 0 replaced by 1, interval ends converted with clamping
+    and dropped when missing or of zero width, what a missing end does in `createIntervalLookup`, non-finite values (W12); bounds and
+    refusals (W6, W13); tolerances (W1); the differences table (W11, W12). (2) Fixtures on `examples/geochem_demo/` (15 cores) with the
+    defaults and each option varied, and cases written by hand: a gap wider than `max_gap` with an exact observation at its edge, a core
+    with one valid position, a step whose grid ties at the 11th decimal (1/2048), an age-only core, a variable absent from one core, a zero
+    divisor, intervals partly and wholly outside the data, `missing: mean` with a core that lacks a variable, the last grid point next to the
+    maximum after many steps (W11), an overflowing ratio (W12), a grid at the bound and one point beyond (W13); large cases as binary
+    `f64le`/`u8` files.
+  - *Tests:* the generator gives the same bytes twice (`--check`); the Node test re-checks every kept-rule fixture against `geo.js`; the W11
+    and W12 cases have expected values written by hand.
+  - *Done when:* contract and fixtures committed; development gate.
+- [ ] **M8.5.11 - Method `multiproxy.samples/1`** (after M8.5.10).
+  - *Goal:* the engine computes `multiproxy.samples/1` equal to the fixtures within §9.9, through `method.run` with a family of per-core
+    tables; its kernel is the one every later multiproxy method uses (W4).
+  - *Read first:* contract §9.9; ARCHITECTURE §5.1 steps 3-5; `methods/validation.py::table`; `methods/core_columns.py` (refusals, the
+    size check before computing); `kernels/ages.py`; `engine/specs.py`, `engine/registry.py`; `desktop/engine-ipc.js` (`METHODS`).
+  - *Change:* `src/sedcoretool/kernels/samples.py` (grid, resampling with the automatic gap, ratios, logarithms, statistics, category
+    columns; vectorised, keeping only the operation orders §9.9 declares exact); `methods/multiproxy_samples.py`; registry, specs,
+    `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §18.2 (implementation line) and §1.4; ARCHITECTURE §2.
+  - *Do not touch:* `geo.js`; the behaviour of `kernels/ages.py`; other methods.
+  - *Model:* most capable, effort medium (the first production method of project scope with a family; hostile input).
+  - *Steps:* (1) The kernel with W11 and W12. (2) Parsing, bounds and the output-size check before computing (W6). (3) The worker's memo of
+    the last samples (W4), bounded and dropped first. (4) Registration.
+  - *Tests:* every fixture within §9.9; each refusal names its field; the grid bound at its limit and beyond; an output beyond §4 refused
+    before computing (`LIMIT_EXCEEDED`, never `INTERNAL`); the memo used for equal inputs and not for changed ones; transport with 15 and 128
+    cores, cancel and superseding. `pytest`, `ruff`, `npm test` (the mirror).
   - *Done when:* development gate.
-- [ ] **M8.5.12 - Matched timing and table capacity of the first path of slice (d)** (after M8.5.11; waits for Y8, Y9).
-  - *Goal:* the end-to-end time of `multiproxy.samples/1` against Y9's target and the tables' memory against Y8, measured before any
-    interface card.
-  - *Read first:* as M8.5.6; contract §3 (budgets; the M8.4.10 paragraph).
-  - *Change:* `tools/measure_engine_analysis.mjs` (phase `samples`, and a seeded generator of a large project: 50 cores × 1,000 rows × 30
-    variables); `docs/validation/M8.5.12-samples-windows.json`; *As built*.
+- [ ] **M8.5.12 - Timing and capacity of `multiproxy.samples/1`** (after M8.5.11; waits for Y8, W7, W15).
+  - *Goal:* the end-to-end time of `multiproxy.samples/1` against W7, the resident tables against Y8 and the output size against W15,
+    measured before any interface card (lesson of M8.3).
+  - *Read first:* the *As built* of M8.5.8i and M8.5.8i2; contract §3 (budgets; the M8.4.10 paragraph), §7, §9.7, §9.9;
+    `tools/measure_engine_analysis.mjs` (phases `columns` and `chain`).
+  - *Change:* `tools/measure_engine_analysis.mjs` (phase `samples`; a seeded generator of projects); `docs/validation/M8.5.12-samples-windows.json`;
+    the card's *As built*.
   - *Do not touch:* the program's behaviour.
-  - *Model:* fast, effort medium.
-  - *Steps:* the demo (15 cores) and the generated project; first request, step changed (no table sent again), one core's value changed
-    (one table sent again), nothing changed; tables' engine charge and budget-full events; process-tree memory with the §7 sampler.
-  - *Done when:* recorded; a failed target or a project that does not fit stops M8.5.13 until the maintainer decides.
-- [ ] **M8.5.13 - Samples from the engine in Multiproxy** (engine experiment; blocked until M8.5.12 is accepted; its steps are written then).
+  - *Model:* fast, effort medium (a scripted measurement).
+  - *Steps:* cases: the demo; the generated project of 20 cores × 1,000 rows × 10 variables; a capacity case of 50 cores × 1,000 rows × 30
+    variables (its tables' charge, whether its output fits §4, and the size at which it stops). Scenarios first, step changed (no table sent
+    again), one core changed (one table sent again), nothing changed; one warm-up and six alternating runs; stages reported separately;
+    the JavaScript `buildSamples` times reported (not gating); parity checked on every sample; process-tree memory with the §7 sampler.
+  - *Done when:* recorded with its host (development gate; macOS and Linux not measured); a failed target, or a plausible project that does
+    not fit, stops M8.5.13 until the maintainer decides (W15 (c) or Y8 (b)).
+- [ ] **M8.5.13 - Samples from the engine in Multiproxy** (after M8.5.12 is accepted; waits for W2, W14, W15).
   - *Also (found in M8.5.8p4, added 30 Nov 2026):* `multiproxy.js::addImported` never updates the Age tab's text box when the imported core is
     the open one (it changes `core.ageModel.text` only); refresh the box and its status, with a test that fails before the fix.
-  - *Goal:* with the engine experiment on, `geoComputeSamples` requests `multiproxy.samples/1` (interactive, the project as target) and
-    publishes by the rule of §9.4; its callers (training, maps, figures, event shading) handle the pending state; a pure adapter rebuilds
-    today's sample objects (`core`, `x`, `depth`, `age`, `raw`, `t`, `zc`, `f`); a failure is visible; with the flag off nothing changes.
-  - *Read first:* `app/js/multiproxy.js` (`geoComputeSamples` and its callers); `app/js/engineanalysis.js`; contract §9.4.
-  - *Model:* most capable, effort medium.
-  - *Done when:* written with the steps; at least a desktop end-to-end comparison of the samples with the flag on and off on the demo, within Y4.
-- [ ] **M8.5.14 - Batch lane** (contract §9.4 stage 2; decision Y10; written with the first batch method of slice d).
-  - *Goal:* batch jobs run on a second worker at lower priority and interactive jobs never wait for them; process-tree memory measured
-    against §7.
+  - *Also (W14):* `coreAges`' callers in `figures.js` and `app.js` follow the engine rule (no JavaScript ages while the core's engine ages
+    are pending; the pending state shown), with a test that fails before.
+  - *Goal:* with the engine experiment on, `geoComputeSamples` requests `multiproxy.samples/1` (interactive, the project as target), waits
+    while any core's engine results are pending (W14), publishes by the rule of §9.4, and a pure adapter rebuilds today's sample objects
+    (`core`, `x`, `depth`, `age`, `raw`, `t`, `zc`, `f`) from `samples` and `stats` (W15), so that the JavaScript labels, classifiers and maps
+    keep working on the engine's samples; every caller shows the pending and error states; nothing is computed in JavaScript meanwhile;
+    with the flag off nothing changes.
+  - *Read first:* `multiproxy.js` (`geoComputeSamples` and its callers: `renderGeo`, `buildGeoLog`, `geoTrain`, `geoTestCore`,
+    `renderGeoMap`, `figureEventShading`, the classification CSV); `enginecolumns.js` and `engineages.js` (the pattern);
+    `enginedepths.js::coreEnginePending`; `tablesnapshot.js`; `residentstore.js`; contract §9.4, §9.9.
+  - *Change:* new pure module `app/js/enginesamples.js` (`samplesRequest`, `rebuildSamples`, `createEngineSamples`); `multiproxy.js`;
+    `figures.js`, `app.js` (the "Also" items); `i18n.js`; `ORDER` in `tools/build_standalone.py`; `tsconfig.strict.json`; ARCHITECTURE §3.2;
+    TECHNICAL_DOCUMENTATION §1.4 and §18.2; the generator imports `samplesRequest`; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `geo.js`; the JavaScript classifiers, labels and maps; saved fields.
+  - *Model:* most capable, effort medium (asynchronous publication into the data that training, maps and exports read).
+  - *Steps:* (1) The module: request, resident core tables sent again only when they change, revision and superseding, pending, ready,
+    error, one automatic restart, no JavaScript fallback. (2) The adapter. (3) Waiting for the cores' engine results; the callers' pending
+    and error states. (4) The "Also" items. (5) Documents.
+  - *Tests:* Node: the adapter gives `zc` and `f` bit-identical to `buildSamples` on every non-binary kept-rule fixture; pending, ready,
+    error, superseded, unchanged inputs not sent again; samples wait while a core's ages are pending (fails before: `coreAges` computes
+    them); desktop: the demo with the engine on equals the engine off within §9.9, and a random forest trained on the engine's samples gives
+    the labels of the one trained on JavaScript samples (a differing label is shown to the maintainer with its sample, never accepted by the
+    card, Y4). `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; the lines of `app.js` before and after.
+- [ ] **M8.5.13a - Interval averaging** (waits for W8, W16).
+  - *Goal:* the samples method and the Multiproxy settings offer `interpolate`, `interval_mean` and `auto` (W16) with the engine on; the
+    optional saved field `geo.settings.resample` is read and written; with the engine off the choice is unavailable and a project that holds
+    it says that its samples are interpolated; the maintainer has seen the demo's comparison before `auto` becomes the default for new
+    projects.
+  - *Read first:* W8, W16, Y5; contract §9.9; `kernels/samples.py`; `core.js::seriesSampler` (`mean(lo, hi)`) and `seriesGap` (median
+    spacing); `multiproxy.js` (`defaultGeo`, `normalizeGeo`, the settings form); `enginesamples.js`; TECHNICAL_DOCUMENTATION §18.2.
+  - *Change:* `kernels/samples.py`; `methods/multiproxy_samples.py` (`settings.resample`); contract §9.9 (rules and the differences table:
+    kind 3, a new method checked against hand-computed windows); hand-written fixtures; `multiproxy.js` (the select, the notice, the load rule
+    and the default of new projects); `enginesamples.js`; `i18n.js`; TECHNICAL_DOCUMENTATION §18.2; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* the results of `interpolate`; `geo.js::buildSamples` (Python only, W2); other saved fields.
+  - *Model:* most capable, effort medium (a new saved field; it changes the results of new projects).
+  - *Steps:* (1) Kernel: window means with the empty-window rule; `auto` per core and variable by the series' median spacing. (2) Contract
+    and fixtures. (3) Interface and saved field (absent = `interpolate`; malformed → default). (4) The demo's comparison (accuracy and
+    balanced accuracy leaving one core out with the JavaScript random forest on the engine's samples, `interpolate` against `auto`, and one
+    record drawn both ways) recorded in *As built* and shown to the maintainer; new projects get `auto` only after his answer, otherwise
+    they keep `interpolate` and the card records that.
+  - *Tests:* windows by hand (two samples in a window, none, a sample exactly at g − step/2 included and at g + step/2 excluded); `auto`
+    choosing per series; an absent field reads as `interpolate` and an old project's samples are unchanged; a malformed value reset; engine
+    off: the notice shown and the samples interpolated; `pytest`, `ruff`, `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs`
+    engine off and on.
+  - *Done when:* development gate; the comparison and the maintainer's answer recorded; CHANGELOG "For users" (W16).
+- [ ] **M8.5.13b - Contract, fixtures and method `multiproxy.labels/1`** (waits for W4, W6, W17).
+  - *Goal:* contract §9.13 specifies the labels of every layer (interval label and first matching rule), fixtures made by `geo.js::labelSamples`
+    fix them, and the engine computes them exactly.
+  - *Read first:* W17; contract §9.9; TECHNICAL_DOCUMENTATION §18.3; `geo.js` (`labelSamples`, `ruleMatches`, `intervalsOnAxis`,
+    `createIntervalLookup`); `multiproxy.js` (`labelsFor`, `geoRT.ruleLabels`); `kernels/samples.py`; the M8.5.10 generator.
+  - *Change:* contract §9.13; `tools/make_multiproxy_labels_fixtures.mjs`; `tests/fixtures/multiproxy_labels/`; `kernels/labels.py`;
+    `methods/multiproxy_labels.py`; registry, specs, `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §18.3 (implementation
+    line) and §1.4.
+  - *Do not touch:* `geo.js`, `multiproxy.js`.
+  - *Model:* fast, effort medium (bounded rules checked by exact fixtures).
+  - *Steps:* (1) Contract: W4's inputs; the rules in `settings` (layer, category, enabled, conditions as variable position, operator and a
+    finite value); outputs per layer `iv<l>` and `rule<l>` (category index or missing); summary: per rule the conditions naming an absent
+    variable. (2) Fixtures on the demo (its example rule) and hand cases: overlapping intervals of two categories (source order wins), an
+    interval in the other axis, a rule on a 0/1 column, a `z` rule on a missing raw value, a disabled rule, a rule naming an absent variable.
+    (3) The kernel and method.
+  - *Tests:* every fixture exact; bounds at and beyond W6's limits; transport with cancel and superseding. `node
+    tools/make_multiproxy_labels_fixtures.mjs --check`, `pytest`, `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [ ] **M8.5.13c - Classifier kernels** (waits for W5, W18, W19, W20, W21).
+  - *Goal:* NumPy implementations of the random forest, kNN, naive Bayes, k-means and the network (TECHNICAL §18.4-§18.5) with PCG64,
+    their models as documented arrays that round-trip through tables and are validated as hostile input (contract §9.14 "Model tables"),
+    checked against scikit-learn in tests; no engine method yet.
+  - *Read first:* W5, W18-W21; TECHNICAL_DOCUMENTATION §18.4-§18.6; `geo.js` (`rfFit`, `rfProba`, `knnFit`, `knnProba`, `nbFit`, `nbProba`,
+    `kmeansFit`, `kmeansProba`, `mlpFitSteps`, `mlpProba`, `predictLabel`, `METHODS`); `mlsettings.js` (parameter ranges); `pyproject.toml`;
+    `.github/workflows/` (how `tests` installs the package); DEVELOPMENT §3.
+  - *Change:* `src/sedcoretool/kernels/classifiers.py` (or a `kernels/learn/` package, one module per method if a file grows beyond a
+    reviewable size); `pyproject.toml` (`dev` extra: scikit-learn and SciPy, versions stated); the CI install only if it does not already use
+    `.[dev]`; contract §9.14 (model tables, generator and its version, cost bounds); tests; TECHNICAL_DOCUMENTATION §18.4 (implementation
+    line) and §1.4; ARCHITECTURE §2.
+  - *Do not touch:* `geo.js`, `learn.js`; `desktop/runtime-lock.json` (W5 (a): nothing new in the runtime).
+  - *Model:* most capable, effort high (new implementations whose results change; a documented model format read back from the page).
+  - *Steps:* (1) Write the reference bands (random forest and k-means against scikit-learn, the network's accuracy on the demo) in the test
+    file before the first run; the *As built* says so. (2) Each method with W20's class order and W21. (3) Model tables, round trip,
+    validation (shapes, finite values, child indices inside the tree and without cycles, probabilities in [0, 1]). (4) Cost bounds (W6).
+  - *Tests:* kNN and naive Bayes probabilities equal scikit-learn's (configured alike) within 1e-12 relative; a random forest of one tree
+    without bootstrap on a hand-made set equals a tree computed by hand; random forest and k-means within their bands; the network's
+    finite-difference gradient within 1e-6 relative, the same model twice for a seed, accuracy band; ties and class order by hand (W20); a
+    constant column in naive Bayes (W21); hostile model tables refused; a job beyond the cost bound refused before fitting. `pytest`, `ruff`.
+  - *Done when:* development gate.
+- [ ] **M8.5.14 - Batch lane** (contract §9.4 stage 2; waits for Y10).
+  - *Goal:* batch methods run on a second long-lived worker, started on demand and stopped after 30 s idle, at a lower operating-system
+    priority with native thread pools capped at 1; interactive jobs never wait for them; batch methods send progress events and are stopped
+    after 60 s without one (the part of §9.4 that card M8.5.2 left for the first batch method); process-tree memory measured against §7.
+  - *Read first:* contract §9.4, §8.4 (the progress and stall of `pyramid.build`), §7 (memory, responsiveness and cancellation);
+    `engine/server.py` (`WaitingJobs`, `start_next`, `poll`, `job.cancel`), `engine/worker.py`, `engine/method_worker.py`, `engine/specs.py`;
+    `desktop/engine.js` (the 20 min batch backstop of M8.5.3); `tools/measure_engine_lifecycle.mjs`.
+  - *Change:* `server.py`, `worker.py`, `method_worker.py` (a progress function given to batch methods); `specs.py`; a test-only probe batch
+    method; `desktop/engine.js` (the backstop revisited); contract §9.4; ARCHITECTURE; tests; `docs/validation/M8.5.14-batch-windows.json`.
+  - *Do not touch:* interactive methods and their deadlines; `section.analyze`.
   - *Model:* most capable, effort high (process lifecycle on three systems).
-  - *Done when:* written with the card.
-- [ ] **M8.5.15 - Milestone gate of slice (d).** Before it come the remaining cards of slice (d), written after M8.5.12: labels and rules
-  (`labelSamples`, `ruleMatches`); each classifier (Y11); cross-validation and evaluation with S5's changes (Y5, Y6); training as a batch
-  method (M8.5.14); map interpolation and projections (`interp.js`, `geo.js::makeProjection`); plot fits and statistics (`plot.js`); the
-  public functions of Y7.
-  - *Goal, model and done when:* as M8.5.9, for slice (d).
+  - *Steps:* (1) The second worker and its lifecycle. (2) Priority and thread caps (standard library: Windows creation flags, `nice` +10).
+    (3) Progress events (at most 10 per second) and the 60 s stall. (4) Memory measured with a demo-sized probe job.
+  - *Tests:* an interactive probe starts and finishes while a batch probe runs; the batch worker starts on demand and stops after 30 s idle;
+    progress at most 10 per second; a stalled batch probe is stopped and reported; cancellation acknowledged within 250 ms; killing the batch
+    worker mid-job gives a visible error and leaves interactive work untouched. `pytest tests/test_engine*.py`, `ruff`, `npm test`,
+    `tests/e2e/desktop.mjs` engine on.
+  - *Done when:* development gate; memory recorded (Windows; macOS and Linux at the milestone gate).
+- [ ] **M8.5.14a - Contract of training, the core test and prediction** (waits for W2, W4, W6, W18-W24, Y6).
+  - *Goal:* contract §9.14 specifies `multiproxy.train/1` (batch: fit and cross-validation of one classifier on one target layer),
+    `multiproxy.core_test/1` (batch) and `multiproxy.predict/1` (interactive), with their differences table and reference cases.
+  - *Read first:* W18-W24, Y6; contract §9.4, §9.9, §9.13, §9.14 (model tables); TECHNICAL_DOCUMENTATION §18.4-§18.10; `multiproxy.js`
+    (`clfCols`, `trainClassifier`, `predictRun`, `modelIdx`, `clfX`, `geoTestCore`, `holdoutIds`); `geo.js` (`crossValidateSteps`,
+    `fitSampleTransform`, `transformSample`).
+  - *Change:* contract §9.14; `tests/fixtures/multiproxy_train/` (cases written by hand, and kNN and naive Bayes cases generated from `geo.js`,
+    which has no random stream) with a README and its generator.
+  - *Do not touch:* `geo.js`, `multiproxy.js`.
+  - *Model:* most capable, effort high (several interacting methods; evaluation without leakage; reserved cores).
+  - *Steps:* (1) Inputs: W4's, plus the classifier in `settings` (method, parameters, seed, target layer, the columns by position, rules on
+    or off, minimum probability, reserved cores by position) and, for prediction, the model tables. (2) Outputs: model tables (W19),
+    predictions of every current sample (category index and probability), cross-validation tables (confusion matrix, per class, per fold with
+    used or skipped and its reason, W24), Y6's metrics, summary counts; progress stages. (3) Rules: scheme (leave one core out with two or
+    more labelled cores, otherwise five blocks with the gap), scaling refitted in each fold with the population standard deviation (W22),
+    only interval labels scored, reserved cores never trained on, k-means without cross-validation, the core test as W23. (4) Cost bounds,
+    refusals, the differences table. (5) Hand cases: three cores, kNN with k = 1, leave one core out, every metric computed by hand; a fold
+    skipped; Y6 on hand-built sequences (a run of one class, an alternating indicator, a boundary shifted by one sample).
+  - *Tests:* the generator's `--check`; the hand cases checked against `geo.js` where its rules are kept.
+  - *Done when:* contract and fixtures committed; development gate.
+- [ ] **M8.5.14b - Methods `multiproxy.train/1`, `multiproxy.core_test/1` and `multiproxy.predict/1`** (after M8.5.13c, M8.5.14, M8.5.14a).
+  - *Goal:* the engine trains, evaluates and predicts as §9.14 says, on the batch lane for training and the core test.
+  - *Read first:* contract §9.4, §9.14; `kernels/classifiers.py`, `kernels/samples.py`, `kernels/labels.py`; `method_worker.py` (progress).
+  - *Change:* `kernels/evaluation.py` (folds, scaling per fold, metrics, Y6); `methods/multiproxy_train.py`, `multiproxy_core_test.py`,
+    `multiproxy_predict.py`; registry, specs, `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §18.7-§18.9 (implementation
+    lines) and §1.4.
+  - *Do not touch:* `geo.js`; the kernels' results (bugs found go to the card's report).
+  - *Model:* most capable, effort high (evaluation without leakage; batch lifecycle; hostile model tables).
+  - *Steps:* (1) Evaluation kernel. (2) The three methods. (3) The demo's comparison: accuracy and balanced accuracy leaving one core out for
+    each method, JavaScript against Python, in *As built*, shown to the maintainer (W18).
+  - *Tests:* every hand case exact; kNN and naive Bayes fixtures with exact labels and probabilities within 1e-12 relative; a property test
+    that the values of a fold's test core never change its training transform or model; reserved cores never trained on; skipped folds
+    reported; progress, cancellation and the stall; predictions with a hostile model table refused; cost bounds. `pytest`, `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [ ] **M8.5.14c - Contract, fixtures and method `multiproxy.map_grid/1`** (waits for W6, W25).
+  - *Goal:* contract §9.15 specifies the gridding of map values (W25), fixtures made by `interp.js::interpolate` fix it within the declared
+    tolerances, and the engine computes it.
+  - *Read first:* W25; TECHNICAL_DOCUMENTATION §19.5; `interp.js` (`interpolate`, `solve`, `delaunay`, `variogram`, `fitVariogram`,
+    `convexHull`, `inPoly`); `geo.js::makeProjection`; `multiproxy.js::valueLayer`.
+  - *Change:* contract §9.15; `tools/make_map_grid_fixtures.mjs`; `tests/fixtures/map_grid/`; `kernels/gridding.py`;
+    `methods/multiproxy_map_grid.py`; registry, specs, `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §19.5
+    (implementation line) and §1.4.
+  - *Do not touch:* `interp.js`; the land mask, contours and colours (W10).
+  - *Model:* most capable, effort medium (linear algebra with declared tolerances; hostile input).
+  - *Steps:* (1) Contract: table `points` (`lon`, `lat`, `value`), `settings` (bbox, nx, ny, method and its options), output table `grid`
+    (nx × ny cells, missing outside), summary (`merged`, `fallback`, the variogram's model, nugget, sill, range and bins). (2) Fixtures: every
+    method with the hull on and off, co-located cores, a singular system (fallback), fewer than 3 points, a manual variogram. (3) Kernel and
+    method.
+  - *Tests:* every fixture within W25's tolerances; the hull property test for triangulation; bounds; transport. `node
+    tools/make_map_grid_fixtures.mjs --check`, `pytest`, `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [ ] **M8.5.14d - Contract, fixtures and method `plot.fits/1`** (waits for W6, W26).
+  - *Goal:* contract §9.16 specifies the fits and statistics of plot series; fixtures made by `plot.js` fix the kept rules and hand and
+    NumPy references fix the polynomial (W26); the engine computes them.
+  - *Read first:* W26; TECHNICAL_DOCUMENTATION §17.5; `plot.js` (`xyPairs`, `plotStats`, `pearson`, `polyfit`, `fitCurve`, `buildXYPlot`,
+    `buildStratPlot`).
+  - *Change:* contract §9.16; `tools/make_plot_fits_fixtures.mjs`; `tests/fixtures/plot_fits/`; `kernels/fits.py`; `methods/plot_fits.py`;
+    registry, specs, `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §17.5 (implementation line) and §1.4.
+  - *Do not touch:* `plot.js`; the equation text.
+  - *Model:* fast, effort medium (bounded formulas checked by fixtures and references).
+  - *Steps:* (1) Contract: family `series<k>` (`x`, `y`), `settings` (per series: kind, degree, window), outputs: a table of statistics and
+    coefficients per series and a table of moving-average points. (2) Fixtures: statistics, Pearson's r, linear, exponential, power,
+    logarithmic, moving average from `plot.js`; polynomials of degree 2-6 against hand-computed values and `numpy.polyfit`, including ages
+    in years with degree 6 (the JavaScript's error recorded in the differences table). (3) Kernel and method.
+  - *Tests:* every fixture (kept rules within 1e-12 relative; polynomials within 1e-9 of the references); bounds; transport. `pytest`,
+    `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [ ] **M8.5.14e - Timing of labels, prediction, training, the map grid and fits** (after M8.5.13b-M8.5.14d; waits for W7, Y8, W19).
+  - *Goal:* every new path of slice (d) measured against W7, and the resident model tables against Y8 and W19, before their interface cards.
+  - *Read first:* the *As built* of M8.5.12; contract §7, §9.4, §9.7; `tools/measure_engine_analysis.mjs`.
+  - *Change:* `tools/measure_engine_analysis.mjs` (phases `labels`, `predict`, `train`, `mapgrid`, `fits`);
+    `docs/validation/M8.5.14e-slice-d-windows.json`; *As built*.
+  - *Do not touch:* the program's behaviour.
+  - *Model:* fast, effort medium (a scripted measurement).
+  - *Steps:* W7's cases and scenarios; training with interactive samples requests running beside it (Y10); the size of a random forest's
+    model tables on the demo and on M8.5.12's generated project; JavaScript times reported; parity on every sample where §9.13-§9.16 declare it.
+  - *Done when:* recorded; a failed target stops that path's interface card until the maintainer decides (for training: W5 (c)).
+- [ ] **M8.5.14f - Labels from the engine in Multiproxy** (after M8.5.14e accepts `multiproxy.labels/1`).
+  - *Goal:* with the engine experiment on, `labelsFor` and `geoRT.ruleLabels` come from `multiproxy.labels/1`, published by §9.4, the rule
+    notices of W17 shown; with the flag off nothing changes.
+  - *Read first:* `multiproxy.js` (`labelsFor`, `geoComputeSamples`, the rule editor, `coreBands`); `enginesamples.js`; contract §9.13.
+  - *Change:* `enginesamples.js` (or a module `enginelabels.js` sharing its request); `multiproxy.js`; `i18n.js`; ARCHITECTURE §3.2 and
+    TECHNICAL_DOCUMENTATION §1.4 if a module is added; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `geo.js`; saved rules and intervals.
+  - *Model:* most capable, effort medium (asynchronous publication of training labels).
+  - *Tests:* Node: pending, ready, error, superseded by a rule edit; desktop: the demo's labels equal engine on and off. `npm test`,
+    typecheck, standalone build, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; the lines of `app.js` before and after.
+- [ ] **M8.5.14g - Training, cross-validation, the core test and predictions from the engine** (after M8.5.14e accepts them).
+  - *Goal:* with the engine experiment on, training runs `multiproxy.train/1` per classifier and target on the batch lane with the existing
+    progress bar and Cancel, the core test runs `multiproxy.core_test/1`, the model tables stay resident in the page's memory and
+    `predictRun` uses `multiproxy.predict/1` whenever the samples change; the cross-validation report shows W24's and Y6's fields; with the
+    flag off nothing changes (Y6's fields shown as unavailable).
+  - *Read first:* `multiproxy.js` (`geoTrain`, `trainClassifier`, `predictRun`, `syncCurrent`, `geoTestCore`, `renderGeoModel`,
+    `renderClassifiers`, the final test); `enginesamples.js`; contract §9.4, §9.14.
+  - *Change:* new pure module `app/js/engineclassifiers.js`; `multiproxy.js`; `i18n.js`; `ORDER`, `tsconfig.strict.json`, ARCHITECTURE §3.2,
+    TECHNICAL_DOCUMENTATION §1.4 and §18.7-§18.10; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `geo.js`; saved classifiers (`geo.classifiers`), the final-test log (`S.finalTests`) and its fields.
+  - *Model:* most capable, effort medium (batch jobs, cancellation and models held by the page).
+  - *Tests:* Node: progress and Cancel (the previous models kept), a superseded training, predictions after a core is added, a refused
+    model; desktop: train the demo engine on and off, the cross-validation report shown, the accuracies of both modes recorded (W18; not
+    required equal). `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; CHANGELOG "For users" (W18, W20-W22, W24); the lines of `app.js` before and after.
+- [ ] **M8.5.14h - Map grids from the engine** (after M8.5.14e accepts `multiproxy.map_grid/1`).
+  - *Goal:* with the engine experiment on, `valueLayer` takes its grid from `multiproxy.map_grid/1` (the points of `mapSummary`, W10); the map
+    is drawn without the interpolated layer while it is pending; the land mask, contours and colours stay in JavaScript; with the flag off
+    nothing changes.
+  - *Read first:* `multiproxy.js` (`renderGeoMap`, `valueLayer`, `interpUI`); the across-project map in `app.js` that calls `valueLayer`;
+    contract §9.15.
+  - *Change:* new pure module `app/js/enginemaps.js`; `multiproxy.js`; `app.js` wiring; `i18n.js`; `ORDER`, `tsconfig.strict.json`,
+    ARCHITECTURE §3.2, TECHNICAL_DOCUMENTATION §1.4 and §19.5; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `interp.js`; map style, backgrounds and saved map settings.
+  - *Model:* fast, effort medium (display of a result that is not saved).
+  - *Tests:* Node: pending, ready, error, a zoom superseding the previous grid; desktop: the demo's value map engine on equals off within W25.
+    `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; the lines of `app.js` before and after.
+- [ ] **M8.5.14i - Plot fits and statistics from the engine** (after M8.5.14e accepts `plot.fits/1`).
+  - *Goal:* with the engine experiment on, the fits and statistics of the Data tab's plots and of the figures come from `plot.fits/1`; a plot
+    is drawn without its fit while it is pending; the equation text is written in JavaScript from the coefficients; with the flag off nothing
+    changes.
+  - *Read first:* `plot.js` (`buildXYPlot`, `buildStratPlot`, `drawFit`); its callers in `datatab.js` and `figures.js`; contract §9.16.
+  - *Change:* new pure module `app/js/enginefits.js`; `plot.js` (fits passed in instead of computed, when given); callers; `i18n.js`;
+    `ORDER`, `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL_DOCUMENTATION §1.4 and §17.5; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* plot drawing and saved plot settings.
+  - *Model:* fast, effort medium (display of a result that is not saved).
+  - *Tests:* Node: a plot with a pending, ready and failed fit; desktop: a polynomial and an exponential fit, engine on and off, within §9.16
+    (the polynomial on ages in years differs as the differences table says). `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs`
+    engine off and on.
+  - *Done when:* development gate; CHANGELOG "For users" (W26).
+- [ ] **M8.5.14j - Public functions of slice (d)** (waits for W9).
+  - *Goal:* the functions of W9 exist, are documented and tested, and call the kernels and methods (no second copy of a formula); nothing
+    existing changes.
+  - *Read first:* ARCHITECTURE §3.1 (public API layer); `records.py` and `formulas.py` (card M8.5.8o, the pattern); the kernels of slice (d);
+    contract §9.9, §9.13-§9.16; TECHNICAL_DOCUMENTATION §25.
+  - *Change:* new `src/sedcoretool/multiproxy.py`, `maps.py`, `fits.py`; tests; TECHNICAL_DOCUMENTATION §25 and §1.4; README (Python section).
+  - *Do not touch:* existing public functions; `sedcoretool.__all__`; the command line.
+  - *Model:* most capable, effort medium (a public interface is permanent).
+  - *Tests:* each function equals its method on the fixtures; argument errors (`ValueError`, `TypeError`) with their messages; the
+    architecture test; every existing test unchanged. `pytest`, `ruff`.
+  - *Done when:* development gate.
+- [ ] **M8.5.15 - Milestone gate of slice (d).** Before it come cards M8.5.9a-M8.5.14j (design card A4, decisions W1-W26).
+  - *Goal:* the milestone gate on one commit, with the desktop end-to-end steps of every slice (d) path (`multiproxy.samples/1` with each
+    `resample` value, `multiproxy.labels/1`, training, the core test and prediction on the batch lane, `multiproxy.map_grid/1`,
+    `plot.fits/1`), engine on and off.
+  - *Model:* fast, effort low (reading CI results).
+  - *Done when:* `tests` and *Desktop builds* are green on Windows, macOS and Linux on one commit, or each failure is recorded with its
+    message and a decision of the maintainer. This is not the release gate (contract §7 on clean machines).
 
 ## Council cards (audit of 19 November 2026)
 
