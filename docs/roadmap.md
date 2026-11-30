@@ -13,29 +13,24 @@ file and leave one line here.
 
 ## Status and handoff
 
-Updated 28 November 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
+Updated 30 November 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
 not appended). Earlier status records, check logs and audit texts: [roadmap-history.md § Status log](roadmap-history.md#status-log-until-21-november-2026).
 
 - **Branch:** `work/2026-11-13` (pushed); `master` (V0.154, `1db156a`) is contained in it.
-- **Versions:** V0.154 (27 Nov 2026) integrated into `master` as `1db156a` (files of `9babe23`); no tag or Release (owner's decision).
-  V0.153 (`ba98eb1`) has tag and GitHub Release; the V0.152 Release and tag were deleted at the owner's request; V0.84 and V0.48 remain.
-- **Last verified code commit:** `9babe23` (V0.154): full `check_all --e2e` on Windows (pytest 1040, npm test 702, desktop engine
-  off/on, smoke, large-16bit, tiled).
-- **GitHub:** `9babe23`: `tests` (`46007739429`) and *Desktop builds* (`46007739419`) green on Windows, macOS and Linux.
-- **Checks due:** none.
-- **Milestone gates:** M8.4 part C (M8.4.19) and part B (M8.4.11) met; M8.4 is complete.
-- **V0.154 offline file broken:** `SedCoreTool_V0.154.html` as built on `master` stops at start (two imports on one `app.js` line since
-  Q11); fixed on the branch in `2170fec` (with a test). No V0.154 Release exists; the fix reaches `master` with the next version.
-- **Found, not done:** **Q19** (intermittent macOS "window: labels"; most capable, medium), **Q17** (spurious BUSY notices; most capable, medium), and council audit of 28 Nov 2026 (**Q24–Q29**: hostile-input hardening, tiled sync/backup/restore races, kernel/client concurrency edge cases, ZIP64 cap, LGPL/packaging/standalone/CI, tests/i18n/docs).
-- **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
-- **Design card A2 done (27 Nov 2026):** cards **M8.5.8a-M8.5.8o** of the rest of slice (a) written before M8.5.9, with decisions
-  **Z1-Z17** ([block](#decisions-for-the-rest-of-slice-a-a2)). Z1-Z17 approved as recommended (27 Nov 2026). **M8.5.8a-g** done; **M8.5.8a-l**, **h2** and **i2** done (Z14 met after M8.5.8i2); **M8.5.8m** done. *Desktop builds* regression since `150817f` (tiled-sections e2e: reopen cache refused `BUSY` because the page's two
-  pipelined chunks of M8.5.8i2 took both of the program's binary slots) fixed: binary requests of the page and the tile store wait for a
-  slot (`desktop/engine.js` `waitForSlot`); GitHub green on `9e5b704`. **M8.5.8n** and **M8.5.8o** done; next **M8.5.8p** (design block, most capable, high); quirks of slice (a) → card
-  **M8.5.8p** (maintainer, 28 Nov 2026). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method"). V0.155 waits for more cards (maintainer, 27 Nov 2026).
-- **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
-- **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
-  long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 and Z1-Z17 is approved.
+- **Versions:** V0.154 (27 Nov 2026) on `master` as `1db156a`, no tag or Release. V0.153 (`ba98eb1`) has tag and Release; V0.84 and V0.48
+  remain. V0.155 waits for more cards (maintainer, 27 Nov 2026); it also carries the fix of the broken V0.154 offline file (`2170fec`).
+- **Slice (a) of M8.5 complete on the branch:** M8.5.8a-o, h2, i2 and p1-p4 done (cards and *As built* below); decisions Z1-Z18 and
+  P1-P23 approved. Every card checked on Windows (`npm test` 876, pytest 1,752/9 skipped at the last cards, typecheck, ruff, desktop e2e
+  engine off and on). Rule of 28 Nov 2026: Python may improve on the JavaScript (AGENTS §4 "Migrating a method to Python").
+- **GitHub:** `7843a47` (M8.5.8p3): `tests` and *Desktop builds* green on Windows, macOS and Linux. Runs show "cancelled" when a newer
+  push arrives while the macOS runners are still queued (about 10 min); that is not a failure.
+- **Next:** **M8.5.9**, the milestone gate of slice (a): `tests` and *Desktop builds* green on Windows, macOS and Linux on one commit (this
+  status commit), no push until both finish. Then the release-gate reminder, and slice (d) from M8.5.10 (Y1).
+- **Checks due:** the M8.5.9 gate on GitHub.
+- **Found, not done:** **Q17** (spurious BUSY notices), **Q19** (intermittent macOS "window: labels"), council audit of 28 Nov 2026
+  **Q24-Q29** (Q24 has "Also" items from M8.5.8l and n).
+- **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 only if a save
+  benchmark shows a slow save.
 - **Open pull requests (Dependabot, against `master`, not merged):** #26 Electron 45.2.2 → 45.3.4, #24 `softprops/action-gh-release` 2 → 3.
   They wait for the maintainer (AGENTS §5.1).
 - **Standing reminders:** remind the maintainer to run the release-gate tests (the [release checklist](#release-checklist)) when an M8
