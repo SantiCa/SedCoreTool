@@ -170,10 +170,10 @@ const generatedBacon = () => 'depth min max median mean\n' + Array.from({ length
  */
 async function baconBoxState(name) {
   const I = window.ichantool, core = I.S.cores.find((c) => c.id === I.S.curCore);
-  const [{ baconAgeText }, { t }] = await Promise.all([import('app://corantool/app/js/agemodel.js'), import('app://corantool/app/js/i18n.js')]);
+  const [{ baconAgeText }, { t }, { AGE_YEARS }] = await Promise.all([import('app://corantool/app/js/agemodel.js'), import('app://corantool/app/js/i18n.js'), import('app://corantool/app/js/core.js')]);
   await I.settleCoreAges([core]);
   const units = I.S.sections[0]?.units || core.units || 'cm', a = document.getElementById('ageUnits').value, center = I.S.age.center || 'median';
-  const want = baconAgeText(I.S.age.bacon, { center, depthUnit: units, ageDiv: { a: 1, ka: 1000, Ma: 1e6 }[a] || 1000 },
+  const want = baconAgeText(I.S.age.bacon, { center, depthUnit: units, ageDiv: AGE_YEARS[a] || 1000 },
     { head: t('age.baconHead', { f: name, c: t('age.c.' + center), u: units, a }), cols: t('age.cols') });
   return { box: document.getElementById('ageText').value, kept: core.ageModel.text, want: want?.text ?? null, center, state: core.ageModelAnalysis?.state ?? null };
 }
@@ -564,6 +564,16 @@ try {
     assert.equal(state.kept, state.want, `M8.5.8m: the core keeps that text (${label})`);
     assert.equal(state.state, engineOn ? 'ready' : null, `M8.5.8m: the model of the Bacon text came from the engine with it on (${label})`);
   }
+  // Card M8.5.8p2 (decision P11): a new age unit converts the stored Bacon table again (yr BP: years), and going back to ka restores the text.
+  const setUnit = (unit) => p.evaluate((u) => { const select = document.getElementById('ageUnits'); select.value = u; select.dispatchEvent(new Event('change')); }, unit);
+  await setUnit('yr BP');
+  await p.waitForFunction((before) => document.getElementById('ageText').value !== before, { timeout: 30000 }, mean.box);
+  const inYears = await p.evaluate(baconBoxState, 'Bacon');
+  assert.equal(inYears.box, inYears.want, 'M8.5.8p2: the box text in yr BP is byte-identical to the JavaScript text');
+  assert.equal(inYears.box.split('\n')[2], `0, ${(120 + 3.3333).toFixed(4)}, 70, 180`, 'M8.5.8p2: yr BP ages are years (first row, mean)');
+  await setUnit('ka');
+  await p.waitForFunction((before) => document.getElementById('ageText').value === before, { timeout: 30000 }, mean.box);
+  assert.equal((await p.evaluate(baconBoxState, 'Bacon')).kept, mean.box, 'M8.5.8p2: back in ka, the same text as before');
   const savedAgeText = mean.box, agesBefore = await p.evaluate(coreAgesAgainstJavaScript);
   console.log('M8.5.8m: core ages with the Bacon model:', JSON.stringify({ ...agesBefore, text: agesBefore.text.length }));
   assert.deepEqual(agesBefore.mismatches, [], 'M8.5.8m: the row ages from the Bacon model equal the JavaScript ones within 1e-9');
@@ -585,6 +595,26 @@ try {
   await run.page.waitForFunction(() => window.ichantool.S.sections.length === 6, { timeout: 60000 });
   assert.equal(await run.page.evaluate(signature), edited, 'saved edit survived the renderer failure');
   await finishDesktopDiagnosticCheck(run.page, profile);
+  // Card M8.5.8p2 (decision P12): a project saved when «yr BP» Bacon ages were divided by 1000 is repaired on load when the text is the
+  // unedited old conversion (Spanish or English header); an edited text and a core in ka are left as they are. Engine on: `core.bacon/1`.
+  const repair = await run.page.evaluate(async (table) => {
+    const I = window.ichantool, [{ baconAgeText }, { tIn }] = await Promise.all([import('app://corantool/app/js/agemodel.js'), import('app://corantool/app/js/i18n.js')]);
+    const tr = (lang) => (key, values) => (lang ? tIn(lang, key, values) : I.t(key, values));
+    const text = (lang, ageDiv, a) => baconAgeText(table, { center: 'median', depthUnit: 'cm', ageDiv }, { head: tr(lang)('age.baconHead', { f: 'old_ages.txt', c: tr(lang)('age.c.median'), u: 'cm', a }), cols: tr(lang)('age.cols') }).text;
+    const old = text('es', 1000, 'yr BP'), edited = old.slice(0, -1) + (old.endsWith('9') ? '8' : '9'), inKa = text('es', 1000, 'ka');
+    const core = (id, units, t) => ({ id, name: id, units: 'cm', age: { text: t, units, bacon: table, center: 'median' } });
+    const cores = [core('P12-es', 'yr BP', old), core('P12-en', 'yr BP', text('en', 1000, 'yr BP')), core('P12-edited', 'yr BP', edited), core('P12-ka', 'ka', inKa)];
+    await I.loadProject({ version: 5, id: 'p12-e2e', name: 'P12 repair', cores, curCore: 'P12-es' });
+    const byId = (id) => I.S.cores.find((c) => c.id === id);
+    for (let i = 0; i < 300 && (byId('P12-es').ageModel.text === old || byId('P12-en').ageModel.text === cores[1].age.text); i++) await new Promise((r) => setTimeout(r, 100));
+    return { want: text(null, 1, 'yr BP'), es: byId('P12-es').ageModel.text, en: byId('P12-en').ageModel.text, box: document.getElementById('ageText').value,
+      editedKept: byId('P12-edited').ageModel.text === edited, kaKept: byId('P12-ka').ageModel.text === inKa };
+  }, generatedBacon());
+  assert.equal(repair.es, repair.want, 'M8.5.8p2: the unedited ÷1000 conversion with a Spanish header is converted again in years');
+  assert.equal(repair.en, repair.want, 'M8.5.8p2: the same with an English header');
+  assert.equal(repair.box, repair.want, 'M8.5.8p2: the open core shows the repaired text');
+  assert.deepEqual([repair.editedKept, repair.kaKept], [true, true], 'M8.5.8p2: an edited text and a core in ka are left as they are');
+  await run.page.waitForFunction(() => document.getElementById('saveState').dataset.state === 'saved', { timeout: 30000 });
   assert.deepEqual(errors, [], 'renderer errors');
   await close(run); run = null;
   console.log('Desktop E2E ok: app://, CSP, bundled ORT, trainer IPC, detection and pending save across restart');

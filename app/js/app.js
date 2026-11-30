@@ -18,7 +18,7 @@ import { INTERP_DEFAULT } from './interp.js';
 import { cleanSheetColumns } from './sheet.js';
 import { TaxonModel, evaluateModels, finalTestMetrics, independentExternalExamples, descriptorSig, vec, FEATURES } from './learn.js';
 import { splitPieces, mergeKeeper, sameTaxonGroups, swapHistoryPixels, trimEditHistory, upgradeProject, validSavedRegion, hasBrokenMaskRefs } from './edit.js';
-import { t, lang, setLang, applyI18n, fxText } from './i18n.js';
+import { t, tIn, languages, lang, setLang, applyI18n, fxText } from './i18n.js';
 import { initializeDiagnostics, diagnosticEvent, diagnosticOperation, renderDiagnosticStatus } from './diagnostics.js';
 import { zipFiles, unzipBlob } from './zip.js';
 import { decodeTiffBlocks } from './tiff.js';
@@ -35,7 +35,7 @@ import { nestedIndicator, singleFlight } from './singleflight.js';
 import { joinCoreTables } from './coremerge.js';
 import { mergeCoreData } from './coredata.js';
 import { applyCellEdits, applyComputedColumns } from './computedcolumns.js';
-import { baconBoxText, describeAgeModel, savedAgeFields } from './agemodel.js';
+import { baconBoxText, baconDepthUnit, describeAgeModel, repairYrBpBacon, savedAgeFields } from './agemodel.js';
 import { createTiledProject } from './tiledproject.js';
 import { FORMAT_VERSION_WINDOW, opensReadOnly, projectFormatVersion, serTiledSection } from './tiledrecord.js';
 import { createTiledSplitController } from './tiledsplitui.js';
@@ -2701,21 +2701,21 @@ function showAge(parsed) {
   $('ageStatus').classList.toggle('warn', warn); if (c && engineAges) refreshCoreData(c);
   scheduleAnalysis(); scheduleLog(); if (geoRT) geoRT.dirty = true; /** @type {HTMLOptionElement} */ ($('logAxis').querySelector('[value=age]')).disabled = !m;
 }
-$('ageText').addEventListener('input', setAge); $('ageUnits').addEventListener('change', setAge);
 /** V0.28: a Bacon table (*_ages.txt) as box text in core units (agemodel.js; `core.bacon/1` with the engine experiment on, card M8.5.8m); undefined when the engine refused it (shown). */
-const baconText = (raw, name) => baconBoxText(raw, { name, depthUnit: S.sections[0]?.units || curCore()?.units || 'cm', ageUnit: /** @type {HTMLSelectElement} */ ($('ageUnits')).value, center: S.age.center || 'median' }, t, engineAgeModel && ((r, o) => engineAgeModel.bacon(curCore(), r, o)))
-  .catch((e) => { if (e?.name !== 'AbortError') toast(t('age.baconRefused', { e: e?.code ? e.message : 'INTERNAL' }), 8000); return undefined; });
+const baconText = (raw, name) => baconBoxText(raw, { name, depthUnit: baconDepthUnit(curCore()), ageUnit: /** @type {HTMLSelectElement} */ ($('ageUnits')).value, center: S.age.center || 'median' }, t, engineAgeModel && ((r, o) => engineAgeModel.bacon(curCore(), r, o))).catch((e) => { if (e?.name !== 'AbortError') toast(t('age.baconRefused', { e: e?.code ? e.message : 'INTERNAL' }), 8000); return undefined; });
 $('ageFile').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return; const txt = decodeText(await f.arrayBuffer()); e.target.value = '';
-  const bac = await baconText(txt, f.name); if (bac === undefined) return;   // refused by the engine: nothing is written; other files are read as "depth, age[, min, max]"
-  if (bac) { S.age.bacon = txt; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; toast(t('age.baconOk', { n: bac.count })); } else { S.age.bacon = null; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = txt; }
-  setAge(); renderAgeCenter();
+  const inp = /** @type {HTMLInputElement} */ (e.target), f = inp.files?.[0]; if (!f) return; const txt = decodeText(await f.arrayBuffer()); inp.value = ''; const bac = await baconText(txt, f.name); if (bac === undefined) return;   // refused by the engine: nothing is written; other files are read as "depth, age[, min, max]"
+  if (bac) { S.age.bacon = txt; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; toast(t('age.baconOk', { n: bac.count })); } else { S.age.bacon = null; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = txt; } setAge(); renderAgeCenter();
 });
 function renderAgeCenter() { $('ageCenterRow').hidden = !S.age.bacon; /** @type {HTMLSelectElement} */ ($('ageCenter')).value = S.age.center || 'median'; }   // V0.28: median or mean of a Bacon model (re-converted from the stored table)
-$('ageCenter').addEventListener('change', async (e) => {
-  S.age.center = /** @type {HTMLSelectElement} */ (e.target).value; const bac = S.age.bacon && await baconText(S.age.bacon, 'Bacon'); if (!bac) return;
-  /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; setAge();
-});
+async function reconvertAge(e) { const sel = /** @type {HTMLSelectElement} */ (e.target); if (sel.id === 'ageCenter') S.age.center = sel.value; const bac = S.age.bacon && await baconText(S.age.bacon, 'Bacon'); if (bac === undefined) { /** @type {HTMLSelectElement} */ ($('ageUnits')).value = S.age.units; return; } if (bac) /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; setAge(); }   // V0.28 a new centre, decision P11 a new age unit: a stored Bacon table is converted again (refused: the unit select goes back); a plain text is only relabelled
+$('ageText').addEventListener('input', setAge); $('ageCenter').addEventListener('change', reconvertAge); $('ageUnits').addEventListener('change', reconvertAge);
+async function repairYrBp(generation) {   // decision P12 (agemodel.js): a loaded core whose text is an unedited ÷1000 «yr BP» conversion of its stored Bacon table is converted again in years, saved at the next save
+  const { fixed, refused } = await repairYrBpBacon(S.cores, { translate: t, translations: languages().map((l) => (k, v) => tIn(l, k, v)), convertFor: (c) => engineAgeModel && ((r, o) => engineAgeModel.bacon(c, r, o)) });
+  if (generation !== projectGeneration) return; const done = fixed.filter((q) => q.core.ageModel.text === q.from);   // not over an edit made meanwhile
+  for (const { core, text } of done) { core.ageModel.text = text; if (core === curCore()) { /** @type {HTMLTextAreaElement} */ ($('ageText')).value = text; setAge(); } else { core.ageModel.model = readCoreAgeModel(core); refreshCoreData(core); } }
+  if (done.length) { markDirty(); toast(t('age.yrBpRepaired', { c: done.map((q) => q.core.name).join(', ') }), 15000); } if (refused.length) toast(t('age.yrBpRefused', { c: refused.map((q) => q.core.name).join(', '), e: refused[0].error?.code ? refused[0].error.message : 'INTERNAL' }), 10000);
+}
 
 /* toolbar */
 document.querySelectorAll('.tool').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
@@ -3117,7 +3117,7 @@ async function loadProject(p) {
   const cur = S.cores.find((c) => c.id === p.curCore) || S.cores[0];
   activateCore(cur.id, true);
   syncSettingsForm(); learnNow(); updateProjHeader(); refreshOtherExamples(); setTimeout(updateTip, 0);
-  refreshAllCores();
+  refreshAllCores(); void repairYrBp(projectGeneration);
   if (S.geo.trained) setTimeout(() => { geoTrain(true).catch(() => { /* retrained on demand */ }); }, 0); else scheduleGeo(0);
   try { localStorage.setItem('ichantool.last', S.id); } catch { /* storage blocked */ }
   dirty = false; setSaveState(storageOK && !projectPreview ? 'saved' : 'off');

@@ -137,8 +137,10 @@ export function compactStacks(labels, stacks, step = 1) {
 }
 
 export const UNIT_TO_CM = { mm: 0.1, cm: 1, m: 100 };
-/** Years per age unit of the program (`a`, `ka`, `Ma`). */
-export const AGE_YEARS = { a: 1, ka: 1000, Ma: 1e6 };
+/** Years per age unit of the program: the one table of every age conversion (decision P10: `yr BP` is years, as `a`). */
+export const AGE_YEARS = { a: 1, 'yr BP': 1, ka: 1000, Ma: 1e6 };
+/** Card Q3: the units offered for a record's axis column. */
+export const RECORD_UNITS = { depth: ['mm', 'cm', 'm'], age: ['a', 'ka', 'Ma'] };
 
 /**
  * Card Q3: the unit a record's axis column is probably in, from its header ("Depth (mbsf)" → m, "depth_cm" → cm, "Age (ka BP)" → ka);
@@ -166,6 +168,26 @@ export function guessRecordUnit(header, axis) {
 export function unitFactor(from, to, axis) {
   const table = /** @type {Record<string, number>} */ (axis === 'depth' ? UNIT_TO_CM : AGE_YEARS);
   return table[from] && table[to] ? table[from] / table[to] : 1;
+}
+
+/**
+ * Decision P10: the offered record unit that is `unit` or counts the same (a core in `yr BP` proposes `a`); null when none does.
+ * @param {string} unit @param {'depth' | 'age'} axis @returns {string | null}
+ */
+export function recordUnitOption(unit, axis) {
+  const table = /** @type {Record<string, number>} */ (axis === 'depth' ? UNIT_TO_CM : AGE_YEARS), options = RECORD_UNITS[axis];
+  return options.find((u) => u === unit) ?? options.find((u) => table[unit] && table[u] === table[unit]) ?? null;
+}
+
+/**
+ * The unit and factor of an age axis drawn in `chosen` (a column's display unit; empty: the core's own) for ages stored in `ageUnits`.
+ * Either unit unknown: the core's unit, factor 1 (decision P10: `yr BP` converts like `a`).
+ * @param {string | undefined} chosen @param {string} ageUnits @returns {{unit: string, factor: number}}
+ */
+export function ageAxisDisplay(chosen, ageUnits) {
+  const table = /** @type {Record<string, number>} */ (AGE_YEARS);
+  const unit = chosen && table[chosen] && table[ageUnits] ? chosen : ageUnits;
+  return { unit, factor: unitFactor(ageUnits, unit, 'age') };
 }
 
 /**

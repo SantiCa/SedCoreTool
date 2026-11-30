@@ -1529,7 +1529,16 @@ after. The order is the order of this list; cards written later go before the ga
     typecheck, `python tools/build_standalone.py`, `pytest`, `ruff`.
   - *Done when:* development gate; *As built* lists each changed fixture (old → new) and the changed results for the director's
     CHANGELOG ("For users": P2, P5, P6, P7; rare: P3, P8); `app.js` lines before and after.
-- [ ] **M8.5.8p2 - The age unit «yr BP» counted in years** (waits for P1, P10-P12).
+- [x] **M8.5.8p2 - The age unit «yr BP» counted in years** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed the load repair and its wiring):* `core.js::AGE_YEARS` with
+    `'yr BP': 1` as the one table of age units (`RECORD_UNITS`, `recordUnitOption`, `ageAxisDisplay`; `columns.js::AGE_TO_KA` removed);
+    `agemodel.js::baconBoxText` divides «yr BP» by 1 (engine `age_divisor` 1); `reconvertAge` re-converts a stored Bacon table on a unit
+    or centre change (P11); `repairYrBpBacon` (P12): a loaded «yr BP» core whose text is exactly the old ÷1000 conversion of its stored
+    table (data lines and both comment lines, in any interface language) is converted again in years, applied only if the project and
+    the text are unchanged meanwhile, named in a message (`age.yrBpRepaired`) and saved with the project; edited texts untouched;
+    idempotent. `i18n.js` `tIn`/`languages`. Tests: `tests/app/age-unit-yrbp.test.mjs` (8, failing before), `desktop.mjs` P11 and P12
+    steps (engine off and on, with `verifyInterruptedSaves`). Contract §9.11, TECHNICAL §5, §16, §1.4. Checks (Windows): `npm test`
+    853/853, typecheck, `build_standalone.py`, pytest 1,745/9 skipped, ruff, fixtures `--check`. `app.js` 4,572 lines.
   - *Goal:* `yr BP` is years in every conversion of the program; an age-unit change converts a stored Bacon table again; projects saved
     with the ÷1000 conversion are repaired on load as P12 decides.
   - *Read first:* decisions P10-P12; `core.js` (`AGE_YEARS`, `unitFactor`, `baconToAgeText`); `agemodel.js` (`baconBoxText`,

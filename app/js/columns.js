@@ -8,7 +8,7 @@ import { removeById } from './dataedit.js';
 import { disposeDataTable, renderData } from './datatab.js';
 import { FIG_PANELS, arrowMarksSVG, axisErr, coreRatio, editSVGLabels, figTraces, panelDataURL, renderFigPanel, renderFigure, scheduleFigure } from './figures.js';
 
-import { UNIT_TO_CM, interpAge, topAt, guessRecordUnit, unitFactor, rangeOverlaps, minOf, maxOf } from './core.js';
+import { UNIT_TO_CM, interpAge, topAt, guessRecordUnit, unitFactor, rangeOverlaps, minOf, maxOf, ageAxisDisplay, recordUnitOption, RECORD_UNITS } from './core.js';
 import { coreAgeRelation } from './coredata.js';
 import { validSavedRegion } from './edit.js';
 import { LOG_STYLE, ND_STYLE, mergedStyle, taxaOptions, validHexColor, buildLogSVG, compositeRows, guessAxisColumn, invertModel, orderCols, rowsRange, toAxis, windowCSV } from './log.js';
@@ -297,11 +297,10 @@ export function renderLog() {
 }
 
 /* Column presentation; explicit view arguments keep figure profiles separate from analysis views. */
-const AGE_TO_KA = { a: 0.001, ka: 1, Ma: 1000 };
 export function logStyleOf(D, lv = S.logView, ageUnits = S.age.units) {
   const st = mergedStyle(lv?.style);
   let unit, f = 1;
-  if (D.axis === 'age') { unit = st.yUnitAge && AGE_TO_KA[st.yUnitAge] && AGE_TO_KA[ageUnits] ? st.yUnitAge : ageUnits; f = AGE_TO_KA[ageUnits] / (AGE_TO_KA[unit] || AGE_TO_KA[ageUnits] || 1) || 1; }
+  if (D.axis === 'age') ({ unit, factor: f } = ageAxisDisplay(st.yUnitAge, ageUnits));   // decision P10: core.js::AGE_YEARS, `yr BP` included
   else { unit = st.yUnit && UNIT_TO_CM[st.yUnit] ? st.yUnit : D.base; f = UNIT_TO_CM[D.base] / UNIT_TO_CM[unit]; }
   return { style: { ...st, yFactor: f }, label: `${t(D.axis === 'age' ? 'r.age' : 'r.depth')} (${unit})` };
 }
@@ -648,7 +647,7 @@ function openRecordImport(tab, fileName) {
   // card Q3: the unit of the axis column, proposed from its header (or the core's own unit), converted when the record is added
   const fillUnits = () => {
     const axis = /** @type {any} */ ($('recAxis')).value, header = tab.headers[+(/** @type {any} */ ($('recX')).value)] || '';
-    const units = axis === 'age' ? ['a', 'ka', 'Ma'] : ['mm', 'cm', 'm'], guess = guessRecordUnit(header, axis) || recordAxisUnit(axis);
+    const kind = axis === 'age' ? 'age' : 'depth', units = RECORD_UNITS[kind], guess = guessRecordUnit(header, axis) || recordUnitOption(recordAxisUnit(axis), kind);   // P10: `a` for a core in yr BP
     $('recUnit').innerHTML = units.map((u) => `<option value="${esc(u)}" ${u === guess ? 'selected' : ''}>${u}</option>`).join('');
   };
   $('recAxis').onchange = fillUnits;

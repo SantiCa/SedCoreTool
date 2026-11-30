@@ -953,10 +953,14 @@ export function setLang(l) {
 /** Text of a formula error thrown by sheet.js (carries key + args) or a plain Error. */
 export const fxText = (e) => (e && e.key ? t('fx.' + e.key, e.args) : (e && e.message) || String(e));
 
-export function t(key, vars) {
+export function t(key, vars) { return tIn(current, key, vars); }
+/** The languages of the interface. */
+export const languages = () => Object.keys(D);
+/** `t` in the language `l` (card M8.5.8p2: texts the program wrote in either language are recognised). */
+export function tIn(l, key, vars) {
   // V23: simple plurals — a key 'x.one' is used when vars.n === 1
-  const k1 = vars && +vars.n === 1 && (D[current][key + '.one'] ?? D.en[key + '.one']) ? key + '.one' : key;
-  let s = D[current][k1] ?? D.en[k1] ?? key;
+  const own = D[l] || D.en, k1 = vars && +vars.n === 1 && (own[key + '.one'] ?? D.en[key + '.one']) ? key + '.one' : key;
+  let s = own[k1] ?? D.en[k1] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
   return s;
 }
@@ -2282,4 +2286,14 @@ Object.assign(D.en, {
   'age.enginePending': 'Reading the age model with the scientific engine… (the last model read is used meanwhile)',
   'age.engineError': '⚠ The scientific engine could not read this text ({e}); the last model read is kept and no other calculation is used.',
   'age.baconRefused': 'The scientific engine refused the Bacon table ({e}); nothing was changed.',
+});
+
+// Card M8.5.8p2 (decision P12): projects saved when a Bacon table in «yr BP» was divided by 1000
+Object.assign(D.es, {
+  'age.yrBpRepaired': 'Modelo de edad corregido en {c}: su tabla de Bacon se había convertido a «yr BP» dividiendo las edades entre 1000 (un error ya corregido) y se ha vuelto a convertir en años. El cambio se guarda con el proyecto.',
+  'age.yrBpRefused': 'No se pudo comprobar la tabla de Bacon de {c} ({e}); no se ha cambiado nada.',
+});
+Object.assign(D.en, {
+  'age.yrBpRepaired': 'Age model corrected in {c}: its Bacon table had been converted to «yr BP» with the ages divided by 1000 (a bug now fixed) and it was converted again in years. The change is saved with the project.',
+  'age.yrBpRefused': 'The Bacon table of {c} could not be checked ({e}); nothing was changed.',
 });
