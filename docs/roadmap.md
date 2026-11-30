@@ -691,7 +691,7 @@ bugs added to the card, so that they are answered once (AGENTS §4 "Migrating a 
 the code at `c3d8a8d` (`core.js`, `agemodel.js`, `columns.js`, `sheet.js`, `computedcolumns.js`, `multiproxy.js`, the Python methods and
 kernels) and the examples were run in Node. **(R)** marks a decision whose recommended option changes the results of plausible real data
 (those go to the CHANGELOG "For users"); *rare* marks one that changes them only for unusual files. Implementation cards M8.5.8p1-p4 name
-the decisions they wait for. **Waiting for the maintainer.**
+the decisions they wait for. **Answered 30 Nov 2026: the maintainer approved P1-P23 as recommended.**
 
 Across the cards:
 
