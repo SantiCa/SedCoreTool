@@ -293,7 +293,7 @@ test('M8.5.8a: superseded, failed, cleared and released jobs give their place ba
 // Card M8.5.8j "Also" (contract §9.12, differences, item 2): engine ages are published from a fresh merge, so cell edits and computed
 // columns run once on the merged sources and never on a table that already holds the previous run's results.
 import fs from 'node:fs';
-import { applyCellEdits, applyComputedColumns } from '../../app/js/computedcolumns.js';
+import { applyCellEdits, applyComputedColumns, formulaErrorOf } from '../../app/js/computedcolumns.js';
 
 /** The page's refresh (app.js::refreshCoreData) with the engine on: merge, edits, formulas, engine ages. */
 function pageWiring(client, columns) {
@@ -322,12 +322,12 @@ test('M8.5.8j: after engine ages arrive, a name used before its formula still fi
   const { refresh, engineAges, published } = pageWiring(client, columns);
   const core = makeCore({ depth: [0, 10], age: [0, 100] });
   refresh(core);
-  assert.equal(columns[0].error, 'noCol');
+  assert.equal(formulaErrorOf(core, columns[0]), 'noCol');
   await engineAges.all([core]);
   assert.equal(published.length, 1);
   assert.equal(core.ageAnalysis.state, 'ready');
   assert.deepEqual(core.age, [0, 999, 100, 150]);
-  assert.equal(columns[0].error, 'noCol', 'x is still an error after the publish');
+  assert.equal(formulaErrorOf(core, columns[0]), 'noCol', 'x is still an error after the publish');
   assert.equal(core.proxies.x, undefined, 'the previous run\'s y is not visible to x');
   assert.deepEqual(core.proxies.y, [10, 20, 30, 40]);
   assert.equal(stats().runCalls, 1, 'the refresh after the publish hits the cache: one engine run, no loop');

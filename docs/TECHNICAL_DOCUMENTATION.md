@@ -165,7 +165,7 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `tiledit.js` | Editing the masks of tiled sections (card M8.4.16): the edit window (`EditWindow`: whole level-0 mask tiles as flat arrays, written back tile by tile; `windowRange`, `WINDOW_TILES`) and object statistics kept per tile and summed per object (`tileStats`, `TiledObjectStats` with its budget `STATS_BUDGET_BYTES`, card M8.4.37, `affectedTiles`, `tilesUnder`, `TiledStatsRunner`: published per object only when current, tiles prioritised for an operation, card M8.4.28) | Yes |
 | `coremerge.js` | Joining the tables of one core from several projects in the units of the first one, with disagreeing values counted (card Q3; moved out of `app.js`) | Yes |
 | `coredata.js` | Merging a core's image intervals, external records, imported data and manual columns onto the union of depths or ages (card M8.5.7; moved out of `app.js`) | Yes |
-| `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns, the error-text function and, with the engine experiment on, `enginecolumns.js` passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`); `freeCellColumn`, the column a free-sheet `COL()` reads (card M8.5.8n) | Yes |
+| `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns, the error-text function and, with the engine experiment on, `enginecolumns.js` passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`); each core's formula errors at run time (`formulaErrorOf`, `formulaErrorCores` for the column form; card M8.5.8p4); `freeCellColumn`, the column a free-sheet `COL()` reads (card M8.5.8n) | Yes |
 | `enginecolumns.js` | With the engine experiment on, the computed columns of a core from `core.columns/1`: `columnsRequest` (the formulas and columns the page sends, also used by the fixtures' generator), `decodeColumnErrors` (the packed error columns), per-core state `core.columnsAnalysis` (`pending`, `ready`, `error`), kept by inputs, superseded by revision, through the `corejobs.js` gate, waiting for the core's pending age model, record depths and (when named) ages and sending nothing while those depths or ages failed, without JavaScript fallback (card M8.5.8n) | Yes |
 | `agemodel.js` | Status line of a parsed age model (`describeAgeModel`, with the engine's pending or error part when the experiment is on) and a Bacon table as the age-box text with its comment header (`baconAgeText`; `baconRowsText` from the numbers of `core.bacon/1` with the same template; `baconBoxText` builds the options and translated labels and converts by either path) (card M8.5.8k; moved out of `app.js`); the saved age fields normalised on load (`savedAgeFields`, decision Z8, card M8.5.8m); the repair of texts saved with the old ÷1000 «yr BP» conversion (`uneditedOldConversion`, `repairYrBpBacon`, decision P12, card M8.5.8p2) | Yes |
 | `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
@@ -199,7 +199,7 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `learn.js` | Ichnotaxa classifier (k-NN with novelty rejection; Random Forest and Bayes wrappers), evaluation, final-test metrics | ✓ |
 | `mlsettings.js` | Load-time validation of classifier settings: `sanitizeIchnoMl`, `sanitizeGeoClassifier`, `GEO_PARAMS` | ✓ |
 | `log.js` | Core column: table parsing, axes, ticks, SVG and CSV of a window, distribution figure | ✓ |
-| `geo.js` | Multiproxy: samples, interval layers, labels, Random Forest, k-NN, Bayes, neural network, k-means, cross-validation, maps | ✓ |
+| `geo.js` | Multiproxy: imported tables merged into a core (`planCoreImport`, by the age model of an imported age text; card M8.5.8p4), samples, interval layers, labels, Random Forest, k-NN, Bayes, neural network, k-means, cross-validation, maps | ✓ |
 | `interp.js` | Gridding of scattered values for maps (inverse distance, triangulation, splines, kriging…) and map projections | ✓ |
 | `locmap.js` | Core location map: coordinate reference systems, frame, grid, scale | ✓ |
 | `plot.js` | Plots of the Data tab (stratigraphic log, XY, fits) | ✓ |
@@ -1391,7 +1391,7 @@ the value at the centre suits a record sampled about as finely as the intervals 
 ## 16. External records
 
 When two imported tables for the same core contain ages but no depths, matching age rows retain both sets of variables. If their age axes differ, their rows are combined in age order, with missing values for variables absent from each source.
-When an age-only table is combined with a depth-based table, the core's age model (or the paired ages and depths in the tables) converts the age-only rows to depth. The relation must be strictly increasing and cover every age to be converted; otherwise the import for that core is refused and its existing data are kept. Values are not extrapolated.
+When an age-only table is combined with a depth-based table, the core's age model (or the paired ages and depths in the tables) converts the age-only rows to depth. When the import brings an age text for the core, the model of that text is used, not the core's previous one; without the engine experiment it is parsed in JavaScript, with it the import waits for `core.age_model/1` of that text, and if the engine refuses or fails the import of that core is refused with the engine's error and nothing is written for it (its text, imported data and model stay as they were). The relation must be strictly increasing and cover every age to be converted; otherwise the import for that core is refused and its existing data are kept. Values are not extrapolated. An import interrupted while it waits (the project closed or the core deleted) writes nothing. Implementation: `geo.js::planCoreImport, importAgeModel, engineImportAgeModel, mergeCoreImport, mergeMixedImports`, written into the core by `multiproxy.js::addImported`.
 
 Implementation: `log.js::parseTable, decodeText, guessAxisColumn`, `exportio.js::recordSeries` and `app.js` (records
 dialog). External records are any measured down-core series added to a core (XRF, colour, susceptibility…).
@@ -1544,7 +1544,10 @@ computed intermediate columns may wait at once for the operator or function that
 `tooCostly`) is an error of that column only; the engine contract §9.12 "Cost" gives the exact counting. On opening a project, saved
 computed columns are kept only when the name is non-empty text of at most 256 UTF-8 bytes and not `__proto__`, the
 formula is text, the core is text or absent and `interp` is true, false or absent (`sheet.js::cleanSheetColumns`); the
-others are dropped and a message says how many; the stored error is never read, it is recalculated. By default
+others are dropped and a message says how many. A formula's errors belong to each core: each core keeps, while the program runs, the
+error text of every column that fails in it (`core.formulaErrors`), and the column's form lists the cores where it fails with their
+errors (the first five, then how many more). These errors are never saved; an `error` field of a column in a project saved by an
+earlier version is ignored on opening. By default
 (`interp`), each column used is interpolated linearly to the depth of each row between its neighbouring values, without
 extrapolating (`sheet.js::fillLinear`), because each record is measured at its own depths. Computed columns can apply
 to all cores or to one, are recalculated automatically and are available as variables in Multiproxy.
@@ -1559,10 +1562,10 @@ the 256th of a core (`tooManyCols`) or longer than 4,096 bytes (`tooLong`) are r
 formulas name are sent with every value that is not a finite number missing. A core waits while its age model or record depths are
 being computed, and while its row ages are when a formula names `age`; while its record depths (or its named ages) failed it sends
 nothing and the Data tab shows that error. While the request is pending or after it failed, each sent
-formula's column is shown empty (unless a core column has its name) with its last error text, and the Data tab shows the pending state
+formula's column is shown empty (unless a core column has its name) and the core keeps that column's last error text, and the Data tab shows the pending state
 or the error with Retry; the Data tab's CSV, the plot CSV and the Multiproxy CSV wait for it. The result's columns replace the
 columns by name in order, as in JavaScript; each error's key and argument are written with the same text as in JavaScript (a
-character outside the BMP in `badChar` is shown whole in both). A core without rows is not sent: its columns are
+character outside the BMP in `badChar` is shown whole in both), so each core shows the same errors with the engine on and off. A core without rows is not sent: its columns are
 empty and its formulas' errors are shown as without the engine. Nothing is computed in JavaScript instead of a pending or failed request.
 
 ### 17.4 Free sheet

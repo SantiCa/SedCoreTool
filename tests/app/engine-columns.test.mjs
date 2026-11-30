@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { createEngineColumns, columnsRequest, decodeColumnErrors, columnFormulaError, COLUMN_ERROR_KEYS } from '../../app/js/enginecolumns.js';
-import { applyCellEdits, applyComputedColumns, freeCellColumn } from '../../app/js/computedcolumns.js';
+import { applyCellEdits, applyComputedColumns, formulaErrorOf, freeCellColumn } from '../../app/js/computedcolumns.js';
 import { coreEngineNotice, coreEnginePending } from '../../app/js/enginedepths.js';
 import { createEngineAges } from '../../app/js/engineages.js';
 import { createCoreJobGate } from '../../app/js/corejobs.js';
@@ -127,7 +127,7 @@ test('M8.5.8n: pending shows each sent column empty (no JavaScript values); read
   assert.ok(coreEnginePending([core]));
   assert.deepEqual(coreEngineNotice([core]), { state: 'pending' });
   for (const name of ['twice', 'filled', 'gappy', 'logs', 'broken', 'smooth']) assert.deepEqual(core.proxies[name], [null, null, null, null, null], `${name} is empty while pending`);
-  assert.ok(columns.every((col) => col.error === undefined), 'errors are left as they were while pending');
+  assert.ok(columns.every((col) => formulaErrorOf(core, col) === null), 'errors are left as they were while pending (none yet)');
 
   await until(() => release, 'core.columns/1 sent');
   assert.equal(calls[0].method, 'core.columns/1');
@@ -144,8 +144,8 @@ test('M8.5.8n: pending shows each sent column empty (no JavaScript values); read
   assert.equal(calls.length, 1, 'unchanged inputs are not sent again');
   const offColumns = SHEET(), off = merge(makeCore(), offColumns);
   assertSameColumns(core, off, 'engine on vs off');
-  assert.deepEqual(columns.map((col) => col.error), offColumns.map((col) => col.error), 'the same error texts');
-  assert.match(columns[4].error, /nosuch/);
+  assert.deepEqual(columns.map((col) => formulaErrorOf(core, col)), offColumns.map((col) => formulaErrorOf(off, col)), 'the same error texts');
+  assert.match(formulaErrorOf(core, columns[4]), /nosuch/);
   assert.equal(core.proxies.broken, undefined, 'a failed formula has no column');
   assert.equal(coreEngineNotice([core]), null);
 });
@@ -162,7 +162,7 @@ test('M8.5.8n: a failure is visible, changes no column, and Retry runs the reque
   merge(core, columns, engine);
   assert.equal(calls.length, 1, 'a failed request is not sent again by itself');
   assert.deepEqual(core.proxies.twice, [null, null, null, null, null], 'no value is computed in JavaScript instead');
-  assert.ok(columns.every((col) => col.error === undefined));
+  assert.ok(columns.every((col) => formulaErrorOf(core, col) === null));
   fail = false;
   await engine.retryFailed([core]);
   assert.equal(calls.length, 2);
@@ -270,13 +270,13 @@ test('M8.5.8n: a core without rows sends nothing and shows what the JavaScript p
   const empty = () => ({ id: 'e', depth: null, age: null, proxies: {}, src: {} });
   const columns = [{ name: 'k', formula: '1 + 1' }, { name: 'bad', formula: '[nope]' }, { name: 'syntax', formula: '(1' }];
   const on = empty(); applyComputedColumns(on, columns, fxText, engine);
-  const onErrors = columns.map((c) => c.error);
+  const onErrors = columns.map((c) => formulaErrorOf(on, c));
   const off = empty(); applyComputedColumns(off, columns, fxText);
   assert.equal(calls.length, 0);
   assert.equal(on.columnsAnalysis, undefined);
   assert.deepEqual(on.proxies, off.proxies);
   assert.deepEqual(on.proxies.k, []);
-  assert.deepEqual(onErrors, columns.map((c) => c.error));
+  assert.deepEqual(onErrors, columns.map((c) => formulaErrorOf(off, c)));
   assert.deepEqual(onErrors.map((e) => e !== null), [false, true, true]);
 });
 
@@ -287,11 +287,12 @@ test('M8.5.8n: the page refuses tooManyCols and tooLong itself (texts as JavaScr
   const onCols = sheet(), core = merge(makeCore(), onCols, engine);
   await engine.all([core]);
   merge(core, onCols, engine);
-  const offCols = sheet(); merge(makeCore(), offCols);
+  const offCols = sheet();
   assert.equal(calls[0].req.inputs.settings.formulas.length, 255);
-  assert.deepEqual(onCols.map((c) => c.error), offCols.map((c) => c.error));
-  assert.match(onCols[0].error, /4096/);
-  assert.match(onCols[257].error, /256/);
+  const offCore = merge(makeCore(), offCols);
+  assert.deepEqual(onCols.map((c) => formulaErrorOf(core, c)), offCols.map((c) => formulaErrorOf(offCore, c)));
+  assert.match(formulaErrorOf(core, onCols[0]), /4096/);
+  assert.match(formulaErrorOf(core, onCols[257]), /256/);
 });
 
 test('M8.5.8n: decodeColumnErrors reads keys and complete arguments (outside the BMP whole) and refuses malformed columns', () => {
@@ -345,7 +346,7 @@ test('M8.5.8n: every fixture through the engine path gives the JavaScript path\'
     const on2 = Object.assign(on, { proxies: { ...proxies }, src: {} }); applyComputedColumns(on2, onCols, fxText, engine);   // a fresh merge of the same core
     assert.equal(calls.length, 1, `${file}: answered from the cache`);
     const offCols = sheet(), off = core(); applyComputedColumns(off, offCols, fxText);
-    assert.deepEqual(onCols.map((c) => c.error ?? null), offCols.map((c) => c.error ?? null), `${file}: the same error texts`);
+    assert.deepEqual(onCols.map((c) => formulaErrorOf(on2, c)), offCols.map((c) => formulaErrorOf(off, c)), `${file}: the same error texts`);
     assert.deepEqual(Object.keys(on2.proxies), Object.keys(off.proxies), `${file}: the same columns`);
     doc.inputs.settings.formulas.forEach((f, k) => {
       if (errs.has(k)) return;
@@ -363,7 +364,7 @@ test('M8.5.8n Also (1): with interp on, an inherited name ([constructor], [toStr
   for (const name of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
     const columns = [{ name: 'x', formula: `[${name}]` }], c = { id: 'c', depth: [0, 1], age: null, proxies: { a: [1, 2] }, src: {} };
     applyComputedColumns(c, columns, (e) => (e.key ? `${e.key}:${e.args?.v}` : `browser:${e.message}`));
-    assert.equal(columns[0].error, `noCol:${name}`, name);
+    assert.equal(formulaErrorOf(c, columns[0]), `noCol:${name}`, name);
   }
 });
 
@@ -393,4 +394,57 @@ test('M8.5.8n Also: COL() in the free sheet looks names up as own columns of the
   assert.equal(ok.A2, 0.5);
   assert.equal(ok.A3, 1.5);
   assert.equal(ok.A4.err.key, 'noCore');
+});
+
+// ---- decision P22 (card M8.5.8p4): errors per core, the same with the engine on and off ------------------------------------------------
+
+test('P22: with the engine, each core keeps its own error (one failing, one computing, one failing differently), as without it', async () => {
+  const sheet = () => [{ name: 'x', formula: '[b] / [c]' }];
+  const cores = () => [
+    makeCore({ id: 'k1', name: 'K1', imp: { depth: [0, 1], age: null, proxies: { a: [1, 2] } } }),
+    makeCore({ id: 'k2', name: 'K2', imp: { depth: [0, 1], age: null, proxies: { b: [1, 2], c: [2, 4] } } }),
+    makeCore({ id: 'k3', name: 'K3', imp: { depth: [0, 1], age: null, proxies: { b: [1, 2] } } })];
+  const { client } = fakeClient();
+  const engine = createEngineColumns({ client });
+  const onCols = sheet(), on = cores();
+  for (const c of on) merge(c, onCols, engine);
+  await engine.all(on);
+  for (const c of on) merge(c, onCols, engine);   // the fresh merge after the publications
+  const offCols = sheet(), off = cores().map((c) => merge(c, offCols));
+  const onErrors = on.map((c) => formulaErrorOf(c, onCols[0])), offErrors = off.map((c) => formulaErrorOf(c, offCols[0]));
+  assert.deepEqual(onErrors, offErrors, 'the same errors per core engine on and off');
+  assert.deepEqual(offErrors.map((e) => e !== null), [true, false, true]);
+  assert.equal(offErrors[0], fxText({ key: 'noCol', args: { v: 'b' } }));
+  assert.equal(offErrors[2], fxText({ key: 'noCol', args: { v: 'c' } }), 'a different error, also kept');
+  assert.deepEqual(on[1].proxies.x, [0.5, 0.5]);
+});
+
+test('P22: while a newer engine request is pending, a core keeps the errors it last had; the answer replaces them', async () => {
+  const releases = [];
+  const { client } = fakeClient((req, data, opts) => new Promise((resolve, reject) => {
+    releases.push(() => resolve(contractEngine(req.inputs.settings, data)));
+    opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })));
+  }));
+  const engine = createEngineColumns({ client });
+  const columns = [{ name: 'bad', formula: 'nosuch([a])' }, { name: 'ok', formula: '[a] + 1' }], core = merge(makeCore(), columns, engine);
+  await until(() => releases.length === 1, 'first request');
+  releases[0]();
+  await engine.all([core]);
+  merge(core, columns, engine);
+  const error = formulaErrorOf(core, columns[0]);
+  assert.match(error, /nosuch/);
+  core.edits = { a: { 1: { v: 11 } } };   // new inputs: a new request, pending
+  merge(core, columns, engine);
+  assert.deepEqual(core.columnsAnalysis, { state: 'pending' });
+  assert.equal(formulaErrorOf(core, columns[0]), error, 'kept while pending');
+  assert.equal(formulaErrorOf(core, columns[1]), null);
+  columns[0].formula = '[a] * 3';
+  merge(core, columns, engine);
+  await until(() => releases.length === 3, 'third request');
+  assert.equal(formulaErrorOf(core, columns[0]), error, 'still the last answer while the fixed formula is pending');
+  releases[2]();
+  await engine.all([core]);
+  merge(core, columns, engine);
+  assert.equal(formulaErrorOf(core, columns[0]), null, 'the answer clears it');
+  assert.deepEqual(core.proxies.bad, [3, 33, 300, 1650, 3000]);
 });

@@ -1976,6 +1976,14 @@ Object.assign(D.en, {
 });
 Object.assign(D.es, { 'ds.interp': 'Interpolar las columnas usadas a la profundidad de cada fila (lineal, sin extrapolar; necesario si se midieron a profundidades distintas)' });
 Object.assign(D.en, { 'ds.interp': 'Interpolate the columns used to the depth of each row (linear, no extrapolation; needed when they were measured at different depths)' });
+// Decision P22: a computed column's errors, one per core where its formula fails (card M8.5.8p4).
+Object.assign(D.es, { 'ds.fxErrCore': 'Falla en {c}: {e}', 'ds.fxErrMore': 'y en {n} sondeos más' });
+Object.assign(D.en, { 'ds.fxErrCore': 'Fails in {c}: {e}', 'ds.fxErrMore': 'and in {n} more cores' });
+// Decision P23: an import whose age text the engine could not read, or that was interrupted, writes nothing for those cores.
+Object.assign(D.es, { 'geo.importAgeFailed': 'No se importaron {n} sondeos ({names}): el motor científico no pudo leer el modelo de edad que traen ({e}). Sus datos no han cambiado.',
+  'geo.importInterrupted': 'Importación interrumpida: no se escribió nada para {names}.' });
+Object.assign(D.en, { 'geo.importAgeFailed': '{n} cores not imported ({names}): the scientific engine could not read the age model they bring ({e}). Their data are unchanged.',
+  'geo.importInterrupted': 'Import interrupted: nothing was written for {names}.' });
 
 // V0.36: data safety
 Object.assign(D.es, {

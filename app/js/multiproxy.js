@@ -1,11 +1,11 @@
 /* Multiproxy tool: numeric records, interval layers, classifiers, composite-log readout, manual classification and maps. */
 import { lang, t } from './i18n.js';
 import { geoTrackOptions } from './figview.js';
-import { mergeAgeImports, mergeMixedImports } from './geo.js';
+import { planCoreImport } from './geo.js';
 import { GEO_PARAMS, sanitizeGeoClassifier } from './mlsettings.js';
 import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModel, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, segmentsOnAxis, tidyIntervals, transformSample, zoomBBox } from './geo.js';
 import { $, S, fetchAsset, fmt, sec, uid } from './state.js';
-import { DELIVERY, armed, busy, compositeMarks, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, toast, updateTip, view, withProv, zoomAt } from './app.js';
+import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, toast, updateTip, view, withProv, zoomAt } from './app.js';
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
 import { interpAge, toCSV } from './core.js';
 import { coreAgeRelation } from './coredata.js';
@@ -408,28 +408,24 @@ function addCat(layer, name) {
 }
 function addLayer(name, parent = null) { const l = { id: 'L' + uid(), name, parent, cats: [] }; S.geo.layers.push(l); return l; }
 
-/** Store a core read from a table as imported data of a project core (merging with a core of the same name). */
-export function addImported(c, source, id = null) {
+/**
+ * Store a core read from a table as imported data of a project core (merging with a core of the same name). Decision P23: when the
+ * import brings an age text and its rows must be placed by age, the merge uses that text's model (`geo.js::planCoreImport`: parsed in
+ * JavaScript, or with the engine experiment on requested from `core.age_model/1` and awaited); otherwise the core's current model.
+ * Nothing is written to the core until the merge is known. Resolves to the core, to null when the rows cannot be merged, or to
+ * `{failure}` / `{interrupted}` when the engine could not give the model or the import was interrupted (nothing written for that core
+ * in these three cases).
+ * @returns {Promise<any>}
+ */
+export async function addImported(c, source, id = null) {
   const imp = { depth: c.depth, age: c.age, proxies: c.proxies };
   let core = S.cores.find((o) => (id && o.id === id) || norm(o.name) === norm(c.name));
   if (core) {
-    if (core.imp && !!core.imp.depth !== !!imp.depth) {
-      const merged = mergeMixedImports(core.imp, imp, core.ageModel?.model);
-      if (!merged) return null;
-      core.imp = merged;
-    }
-    else if (core.imp && !core.imp.depth && !imp.depth && core.imp.age && imp.age) core.imp = mergeAgeImports(core.imp, imp);
-    else if (core.imp && core.imp.depth && imp.depth && core.imp.depth.length === imp.depth.length && core.imp.depth.every((d, i) => d === imp.depth[i])) core.imp.proxies = { ...core.imp.proxies, ...imp.proxies };
-    else if (core.imp) { // different depths: keep both as one table on the union of rows
-      const rows = [...(core.imp.depth || []).map((d, i) => ({ d, a: core.imp.age?.[i], v: core.imp.proxies, i })), ...(imp.depth || []).map((d, i) => ({ d, a: imp.age?.[i], v: imp.proxies, i }))].sort((x, y) => x.d - y.d);
-      const names = [...new Set([...Object.keys(core.imp.proxies), ...Object.keys(imp.proxies)])], P = {};
-      for (const n of names) P[n] = rows.map((r) => r.v[n]?.[r.i] ?? null);
-      core.imp = { depth: rows.map((r) => r.d), age: rows.some((r) => r.a != null) ? rows.map((r) => r.a ?? null) : null, proxies: P };
-    } else if (!imp.depth && imp.age && core.depth?.length) {
-      const merged = mergeMixedImports({ depth: [], age: null, proxies: {} }, imp, core.ageModel?.model);
-      if (!merged) return null;
-      core.imp = merged;
-    } else core.imp = imp;
+    const cores = S.cores, found = core;
+    const plan = await planCoreImport(core, imp, c.ageText, { engine: engineAgeModel, alive: () => S.cores === cores && cores.includes(found) });
+    if (!('imp' in plan)) return plan;
+    if (!plan.imp) return null;
+    core.imp = plan.imp;
     if (c.lat != null) core.lat = c.lat; if (c.lon != null) core.lon = c.lon;
   } else { core = makeCore({ id: id || undefined, name: c.name, lat: c.lat, lon: c.lon, source, imp, units: c.units, age: { text: c.ageText || '' } }); S.cores.push(core); }
   if (c.ageText) { core.ageModel.text = c.ageText; core.ageModel.model = readCoreAgeModel(core); }   // from core.age_model/1 with the engine experiment on (card M8.5.8m)
@@ -543,7 +539,7 @@ export async function loadGeoDemo() {
   const H = tab.headers, ix = (n) => H.indexOf(n), P = ['Ti/Al', 'Zr/Rb', 'Ba/Al', 'Mn/Al', 'Ca_pct', 'TOC_pct'];
   const g = S.geo, cores = coresFromLongTable(tab, { core: ix('core'), lat: ix('lat'), lon: ix('lon'), depth: ix('depth_m'), age: ix('age_ka'), proxies: P.map(ix) });
   S.cores = S.cores.filter((c) => c.source !== 'demo');
-  for (const c of cores) addImported(c, 'demo', 'demo-' + c.name);
+  for (const c of cores) await addImported(c, 'demo', 'demo-' + c.name);
   renderCoreBar();
   g.intervals = g.intervals.filter((q) => !String(q.core).startsWith('demo-'));
   // Described intervals (lithology with nested turbidites), as a user would import them.
@@ -1521,7 +1517,7 @@ export function initMultiproxy() {
     });
   }
   $('giCancel').addEventListener('click', () => $('geoImpDlg').close());
-  $('giOk').addEventListener('click', () => {
+  $('giOk').addEventListener('click', async () => {
     const p = geoPending; if (!p) return;
     const v = (id) => +$(id).value, H0 = p.tabs[0].headers, g = S.geo;
     if (p.kind === 'catalogue') {
@@ -1548,9 +1544,18 @@ export function initMultiproxy() {
         if (roles.depth < 0 && roles.age < 0) return;
         added = added.concat(p.kind === 'long' ? coresFromLongTable(tab, roles) : [coreFromRows(p.names[k], tab.rows, tab.headers, roles)]);
       });
-      const rejected = added.filter((c) => !addImported(c, 'import'));
+      geoPending = null;   // decision P23: the import may wait for the engine; one OK imports once
+      const rejected = [], failed = [], interrupted = [];
+      for (const c of added) {   // one core after another: a core named twice merges with what the first import wrote
+        const r = await addImported(c, 'import');
+        if (!r) rejected.push(c.name); else if (r.failure) failed.push({ name: c.name, failure: r.failure }); else if (r.interrupted) interrupted.push(c.name);
+      }
       renderCoreBar();
-      toast(rejected.length ? t('geo.mixedImportFailed', { n: rejected.length, names: rejected.map((c) => c.name).join(', ') }) : t('geo.imported', { n: added.length }));
+      const engineText = (code) => (t(`engine.error.${code}`) === `engine.error.${code}` ? t('engine.error.INTERNAL') : t(`engine.error.${code}`));
+      const notes = [rejected.length ? t('geo.mixedImportFailed', { n: rejected.length, names: rejected.join(', ') }) : '',
+        failed.length ? t('geo.importAgeFailed', { n: failed.length, names: failed.map((f) => f.name).join(', '), e: engineText(failed[0].failure.code) }) : '',
+        interrupted.length ? t('geo.importInterrupted', { names: interrupted.join(', ') }) : ''].filter(Boolean);
+      toast(notes.length ? notes.join(' ') : t('geo.imported', { n: added.length }), notes.length ? 10000 : undefined);
     }
     if (!g.view.core && S.cores.length) g.view.core = S.cores[0].id;
     $('geoImpDlg').close(); geoMarkDirty(); renderGeo();

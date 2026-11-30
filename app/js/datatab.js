@@ -16,7 +16,7 @@ import { deleteManualColumn, originalCellValue } from './dataedit.js';
 import { createIntervalLookup, intervalsOnAxis } from './geo.js';
 import { validHexColor } from './log.js';
 import { FUNCTIONS, cellName, evalCells, parseFormula } from './sheet.js';
-import { freeCellColumn } from './computedcolumns.js';
+import { formulaErrorCores, freeCellColumn } from './computedcolumns.js';
 
 /* ───────────── data tab: all data of the project, computed and manual columns, free cells ───────────── */
 
@@ -195,6 +195,12 @@ function tableRowsHTML(M, offset = 0) {
     }).join('')}${r.lay.map((v) => `<td class="txt">${esc(v)}</td>`).join('')}</tr>`;
   }).join('');
 }
+/** Decision P22: the cores where a computed column fails, each with its error (the first five, then how many more). @param {any} fcol */
+function fcolErrors(fcol) {
+  if (!fcol) return '';
+  const { shown, more } = formulaErrorCores(S.cores, fcol);
+  return shown.length ? `<div class="note err" role="alert">${shown.map((x) => `<p>${esc(t('ds.fxErrCore', { c: x.name, e: x.error }))}</p>`).join('')}${more ? `<p>${esc(t('ds.fxErrMore', { n: more }))}</p>` : ''}</div>` : '';
+}
 function renderDataTable() {
   const previous = /** @type {HTMLElement | null} */ ($('dBody').querySelector('.dsgrid'));
   const context = JSON.stringify([S.id, /** @type {HTMLSelectElement} */ ($('dCore')).value,
@@ -221,7 +227,7 @@ function renderDataTable() {
       <p class="note">${t('ds.formulaHelp', { f: FUNCTIONS.join(', ') })}</p>
       <div class="dsnames">${names.map((n) => `<button type="button" class="btn small ghost" data-ins="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : `<p class="note">${t('ds.manHelp')}</p>`}
       ${f.type !== 'man' ? `<label class="chk"><input type="checkbox" id="dsInterp" ${fcol?.interp === false ? '' : 'checked'}><span>${t('ds.interp')}</span></label>` : ''}
-      ${fcol?.error ? `<p class="note err">${esc(fcol.error)}</p>` : ''}
+      ${fcolErrors(fcol)}
       <div class="row"><button type="button" class="btn small primary" id="dsSave">${t(fcol ? 'ds.save' : 'ds.add')}</button>${fcol ? `<button type="button" class="btn small" id="dsDel">${t('ds.del')}</button>` : ''}<button type="button" class="btn small ghost" id="dsCancel">${t('ds.cancel')}</button></div></div>` : '';
   const engineNotice = coreEngineNotice(M.cores);   // row ages (card M8.5.8), record depths (card M8.5.8l) and computed columns (card M8.5.8n) from the engine
   const ageError = engineNotice?.state === 'error' ? engineNotice : null, agePending = engineNotice?.state === 'pending';

@@ -30,6 +30,9 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
   failure is shown, and the text written from a Bacon table is the same as before (card M8.5.8m).
 - Projects whose saved age model has a malformed field (a Bacon table or text that is not text, or a centre other than median/mean) open
   with that field emptied or set to median (card M8.5.8m).
+- **Computed columns:** the form of a computed column lists every core where its formula fails, each with its error (before, a later
+  core where it worked hid the error), and the error text is no longer stored in the project file. Importing a table that brings its own
+  age model for an existing core places its age-only rows with that model instead of the core's previous one (card M8.5.8p4).
 - **Computed columns and the free sheet:** `mean`, `std` and `median` use every argument (before, `mean(a, b)` ignored `b`); an `if`
   whose single-value condition is missing or text gives a missing value; results that overflow or have no value (`exp(1000)`,
   `sqrt(-1)`) stay missing in later formulas; `round(x, d)` and `movavg(x, n)` report an invalid argument for a `d` or `n` that is text,

@@ -387,7 +387,7 @@ try {
   // CSV equals the CSV written from the JavaScript values (the button is clicked twice; `saveFile` is captured through `window.claude`).
   const columnParity = await p.evaluate(async () => {
     const I = window.ichantool, { makeCore } = await import('app://corantool/app/js/app.js');
-    const { applyComputedColumns } = await import('app://corantool/app/js/computedcolumns.js'), { fxText } = await import('app://corantool/app/js/i18n.js');
+    const { applyComputedColumns, formulaErrorOf } = await import('app://corantool/app/js/computedcolumns.js'), { fxText } = await import('app://corantool/app/js/i18n.js');
     const depth = Array.from({ length: 40 }, (_, i) => i * 0.1), core = makeCore({ name: 'M8.5.8n', units: 'm', age: { text: '0,0\n4,40', units: 'ka' },
       imp: { depth, age: depth.map(() => null), proxies: { Ca: depth.map((d, i) => (i % 5 === 2 ? null : 1 + Math.sin(i) ** 2 * 10)), Fe: depth.map((d, i) => (i % 7 === 3 ? null : i * 0.37 - 4)) } } });
     const sheet = () => [
@@ -411,7 +411,8 @@ try {
       const mismatches = [];
       if (JSON.stringify(Object.keys(core.proxies)) !== JSON.stringify(Object.keys(ref.proxies))) mismatches.push(`columns ${Object.keys(core.proxies)} vs ${Object.keys(ref.proxies)}`);
       for (const [name, cls] of Object.entries(classes)) ref.proxies[name].forEach((e, i) => { const a = core.proxies[name]?.[i]; if (!within(a, Number.isFinite(e) ? e : null, cls)) mismatches.push(`${name}[${i}]: ${a} vs ${e}`); });
-      const errors = I.S.sheet.columns.map((c) => c.error ?? null), refErrors = refColumns.map((c) => c.error ?? null);
+      const errors = I.S.sheet.columns.map((c) => formulaErrorOf(core, c)), refErrors = refColumns.map((c) => formulaErrorOf(ref, c));   // per core (decision P22)
+      const savedError = JSON.stringify(I.S.sheet.columns).includes('"error"');
       // The Data tab's CSV of this core, then again with the JavaScript values in place of the computed columns.
       I.setMode('data');
       const select = document.getElementById('dCore');
@@ -421,7 +422,7 @@ try {
       const engineCsv = await csv();
       for (const name of Object.keys(classes)) core.proxies[name] = ref.proxies[name];
       const javascriptCsv = await csv();
-      return { pending, state: core.columnsAnalysis?.state ?? null, ages: core.ageAnalysis?.state ?? null, rows: core.depth?.length ?? 0, errors, refErrors, mismatches: mismatches.slice(0, 10),
+      return { pending, state: core.columnsAnalysis?.state ?? null, ages: core.ageAnalysis?.state ?? null, rows: core.depth?.length ?? 0, errors, refErrors, savedError, mismatches: mismatches.slice(0, 10),
         csvLines: engineCsv.split('\n').length, sameCsv: engineCsv === javascriptCsv, hasColumns: ['CaFe', 'ageSum', 'logCa', 'smooth'].every((k) => engineCsv.split('\n')[0]?.includes(k)) };
     } finally {
       I.S.sheet.columns = keepColumns; I.S.cores.splice(I.S.cores.indexOf(core), 1); delete window.claude;
@@ -433,6 +434,7 @@ try {
   assert.equal(columnParity.rows, 40, 'M8.5.8n: the generated core has its rows');
   assert.deepEqual(columnParity.errors, columnParity.refErrors, 'M8.5.8n: the same error texts engine on and off');
   assert.deepEqual(columnParity.errors.map((e) => e !== null), [false, false, false, false, true], 'M8.5.8n: exactly the failing formula has an error');
+  assert.equal(columnParity.savedError, false, 'P22: the sheet columns that are saved hold no error text');
   assert.ok(columnParity.hasColumns && columnParity.csvLines > 40, 'M8.5.8n: the Data-tab CSV holds the computed columns');
   assert.ok(columnParity.sameCsv, 'M8.5.8n: the Data-tab CSV equals the CSV of the JavaScript values');
   assert.deepEqual([columnParity.pending, columnParity.state, columnParity.ages], engineOn ? ['pending', 'ready', 'ready'] : [null, null, null],

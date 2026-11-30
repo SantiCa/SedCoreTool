@@ -1247,7 +1247,7 @@ const engineBridge = /** @type {any} */ (window).corantoolDesktop?.engine;
 const engineClient = engineBridge?.enabled === true ? createEngineClient(engineBridge) : null;
 const engineAnalysis = engineClient ? createEngineAnalysis({ client: engineClient, project: analysisProject, maskChanges, onNotice: (key) => toast(t(key), 6000), onChange: scheduleEngineRefresh }) : null;
 const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineDepths = engineClient ? createEngineDepths({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // a fresh merge; its ages and depths requests hit the cache (cards M8.5.8j, M8.5.8l)
-const engineAgeModel = engineClient ? createEngineAgeModel({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c, parsed) => { if (c === curCore()) showAge(parsed); else if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineColumns = engineClient ? createEngineColumns({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // card M8.5.8m: the core's model, then a fresh merge; card M8.5.8n: computed columns, then a fresh merge
+export const engineAgeModel = engineClient ? createEngineAgeModel({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c, parsed) => { if (c === curCore()) showAge(parsed); else if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineColumns = engineClient ? createEngineColumns({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // card M8.5.8m: the core's model, then a fresh merge; card M8.5.8n: computed columns, then a fresh merge
 export const settleCoreAges = async (cores = S.cores) => { await engineAgeModel?.all(cores); await engineDepths?.all(cores); await engineAges?.all(cores); await engineColumns?.all(cores); }, retryCoreAges = async (cores = S.cores) => { await engineAges?.restartAndRetry(cores); await engineAgeModel?.retryFailed(cores); await engineDepths?.retryFailed(cores); await engineColumns?.retryFailed(cores); };   // models, then depths, ages and computed columns: each publication asks for what follows
 export function analyzeSections(sections) {
   const maskless = (s) => s.frozen === 'engine' || s.frozen === 'store';   // no masks here: D2 of card M8.4.18; a missing stored version (M8.4.27)
@@ -4012,7 +4012,7 @@ async function buildTutorialProject() {
   S.cores = [];
   for (const c of cores) {
     c.units = 'cm'; c.ageText = am.rows.filter((r) => r[0] === c.name).map((r) => `${r[1]},${r[2]}`).join('\n');
-    addImported(c, 'tutorial', 'tut-' + c.name);
+    await addImported(c, 'tutorial', 'tut-' + c.name);
   }
   applyCatalogue(S.cores, parseTable(await txt('catalogue.csv')), { core: 0, lat: 1, lon: 2, wd: 3 });
   for (const c of S.cores) c.notes = t('tut.coreNote');

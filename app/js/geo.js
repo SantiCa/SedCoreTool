@@ -45,6 +45,93 @@ export function mergeMixedImports(a, b, model) {
   return { depth: rows.map((r) => r.d), age: rows.map((r) => r.age), proxies: Object.fromEntries(names.map((n) => [n, rows.map((r) => r.s.proxies[n]?.[r.i] ?? null)])) };
 }
 
+/** Same depths, in the same order. @param {readonly any[]} a @param {readonly any[]} b */
+const sameDepths = (a, b) => a.length === b.length && a.every((d, i) => d === b[i]);
+
+/**
+ * Whether merging the imported table `imp` into the existing core `core` places age-only rows by an age model: an age-only import
+ * meeting depth rows (imported, or the core's merged depths when it has no imported table yet), or the other way round.
+ * @param {{imp?: any, depth?: any[] | null}} core @param {{depth: any[] | null, age: any[] | null}} imp
+ */
+export function importNeedsAgeModel(core, imp) {
+  if (core.imp) return !!core.imp.depth !== !!imp.depth;
+  return !imp.depth && !!imp.age && !!core.depth?.length;
+}
+
+/**
+ * The imported data of the existing core `core` after importing `imp`, merged with the age model `model` where rows must be placed by
+ * age (`importNeedsAgeModel`), or null when they cannot be (no invertible depth–age relation covering them). Writes nothing: the caller
+ * stores the result in `core.imp` (multiproxy.js::addImported).
+ * @param {{imp?: any, depth?: any[] | null}} core @param {{depth: any[] | null, age: any[] | null, proxies: Record<string, any[]>}} imp
+ * @param {{depth: number[], age: number[]} | null | undefined} model
+ */
+export function mergeCoreImport(core, imp, model) {
+  const old = core.imp;
+  if (!old) return !imp.depth && imp.age && core.depth?.length ? mergeMixedImports({ depth: [], age: null, proxies: {} }, imp, model) : imp;
+  if (!!old.depth !== !!imp.depth) return mergeMixedImports(old, imp, model);
+  if (!old.depth && !imp.depth && old.age && imp.age) return mergeAgeImports(old, imp);
+  if (old.depth && imp.depth && sameDepths(old.depth, imp.depth)) return { ...old, proxies: { ...old.proxies, ...imp.proxies } };
+  // different depths: keep both as one table on the union of rows
+  const rows = [...(old.depth || []).map((d, i) => ({ d, a: old.age?.[i], v: old.proxies, i })), ...(imp.depth || []).map((d, i) => ({ d, a: imp.age?.[i], v: imp.proxies, i }))].sort((x, y) => x.d - y.d);
+  const names = [...new Set([...Object.keys(old.proxies), ...Object.keys(imp.proxies)])], P = {};
+  for (const n of names) P[n] = rows.map((r) => r.v[n]?.[r.i] ?? null);
+  return { depth: rows.map((r) => r.d), age: rows.some((r) => r.a != null) ? rows.map((r) => r.a ?? null) : null, proxies: P };
+}
+
+/**
+ * Decision P23: the age model that importing `imp` into the existing core `core` merges with. When the import brings an age text
+ * (`ageText`) and its rows must be placed by age, that text's model: parsed here in JavaScript (`parseAgeModel`), or with `engine` (the
+ * engine experiment) from `core.age_model/1` (`engineImportAgeModel`); otherwise the core's current model, as before. Writes nothing.
+ * @param {any} core @param {{depth: any[] | null, age: any[] | null}} imp @param {string | null | undefined} ageText
+ * @param {{engine?: Parameters<typeof engineImportAgeModel>[0] | null, alive?: () => boolean}} [options]
+ * @returns {Promise<{model: any} | {failure: {code: string, field: string | null}} | {interrupted: true}>}
+ */
+export async function importAgeModel(core, imp, ageText, { engine = null, alive = () => true } = {}) {
+  if (!ageText || !importNeedsAgeModel(core, imp)) return { model: core.ageModel?.model ?? null };
+  return engine ? engineImportAgeModel(engine, core, ageText, alive) : { model: parseAgeModel(ageText) };
+}
+
+/**
+ * What importing `imp` (with the age text `ageText` it brings, if any) into the existing core `core` makes of the core's imported data,
+ * without writing to the core: `{imp}` the merged table to store in `core.imp`, `{imp: null}` when the rows cannot be merged, or the
+ * `{failure}` / `{interrupted}` of `importAgeModel`. When the merge is impossible after the engine published the imported text's model,
+ * the core's own text is sent again, so that its model is the one it had (contract §9.4: a later publication replaces it).
+ * @param {any} core @param {{depth: any[] | null, age: any[] | null, proxies: Record<string, any[]>}} imp @param {string | null | undefined} ageText
+ * @param {{engine?: Parameters<typeof engineImportAgeModel>[0] | null, alive?: () => boolean}} [options]
+ * @returns {Promise<{imp: any} | {failure: {code: string, field: string | null}} | {interrupted: true}>}
+ */
+export async function planCoreImport(core, imp, ageText, options = {}) {
+  const got = await importAgeModel(core, imp, ageText, options);
+  if (!('model' in got)) return got;
+  const merged = mergeCoreImport(core, imp, got.model);
+  if (!merged && options.engine && ageText) options.engine.request(core, core.ageModel?.text ?? '');
+  return { imp: merged };
+}
+
+/**
+ * Decision P23, with the engine experiment on: the model of the age text `text` that an import brings for the existing core `core`, from
+ * `core.age_model/1` (`engineagemodel.js`: `request`, then `all` until the job for this text has settled). `{model}` once it is ready;
+ * `{failure: {code, field}}` when the engine refused or failed (the core's own text is then sent again, so that its engine state is the
+ * one it had); `{interrupted: true}` when `alive()` turns false while waiting (project closed or replaced, core deleted) or the parse
+ * never settles. The core's text is not changed; its model is the new one only when `{model}` is returned.
+ * @param {{request: (core: any, text: string) => {model: any}, all: (cores: any[]) => Promise<void>, stateOf: (core: any) => any}} engine
+ * @param {any} core @param {string} text @param {() => boolean} [alive]
+ * @returns {Promise<{model: any} | {failure: {code: string, field: string | null}} | {interrupted: true}>}
+ */
+export async function engineImportAgeModel(engine, core, text, alive = () => true) {
+  for (let round = 0; round < 5; round++) {
+    if (!alive()) return { interrupted: true };
+    const parsed = engine.request(core, text), state = engine.stateOf(core);
+    if (state?.state === 'ready') return { model: parsed.model };
+    if (state?.state === 'error') {
+      engine.request(core, core.ageModel?.text ?? '');
+      return { failure: { code: String(state.code || 'INTERNAL'), field: state.field ?? null } };
+    }
+    await engine.all([core]);
+  }
+  return { interrupted: true };
+}
+
 /**
  * Cores from a long table. roles = {core, lat, lon, depth, age, proxies:[col]} (column indices; -1 = none).
  * tab = parseTable output, but with the core column kept as text (rowsText).

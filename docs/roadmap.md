@@ -1599,7 +1599,15 @@ after. The order is the order of this list; cards written later go before the ga
     `npm test`, typecheck, standalone build, `pytest`, `ruff`.
   - *Done when:* development gate; *As built* lists each changed fixture and corpus entry (old → new) and the changed results for the
     CHANGELOG ("For users": P14, P18; P13, P15, P17 only for malformed or overflowing formulas).
-- [ ] **M8.5.8p4 - Formula errors per core and imports merged with their own age model** (waits for P1, P22, P23).
+- [x] **M8.5.8p4 - Formula errors per core and imports merged with their own age model** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed the import flow):* P22: errors live in `core.formulaErrors`
+    at run time (`computedcolumns.js::formulaErrorOf`, `formulaErrorCores`), never saved (an old saved `error` is dropped on load); the
+    formula form lists the failing cores (5, then "and n more"); equal with the engine on and off. P23: pure import planning in `geo.js`
+    (`planCoreImport`, `mergeCoreImport`, `importAgeModel`, `engineImportAgeModel`; file outside the card's list, `mergeMixedImports`
+    unchanged); `multiproxy.js::addImported` async, nothing written until the merge is known, engine refusal or interruption leaves the core
+    unchanged with a message; the import dialog imports core after core. Tests: 4 + 2 P22, `tests/app/import-age-model.test.mjs` (9),
+    `desktop.mjs` parity of per-core errors and no saved `error`; all failing before where behaviour changed. Checks (Windows): `npm test`
+    876/876, typecheck, `build_standalone.py`, `desktop.mjs` engine off and on, `smoke.mjs`. `app.js` 4,572 lines.
   - *Goal:* the Data tab shows each core's formula error, the project file no longer holds the error text, and an import that brings an
     age text merges with that text's model in both modes.
   - *Read first:* decisions P22, P23; `computedcolumns.js` (`applyComputedColumns`, `applyEngineColumns`); `datatab.js` (where `fcol.error`
@@ -1676,6 +1684,8 @@ after. The order is the order of this list; cards written later go before the ga
     (one table sent again), nothing changed; tables' engine charge and budget-full events; process-tree memory with the §7 sampler.
   - *Done when:* recorded; a failed target or a project that does not fit stops M8.5.13 until the maintainer decides.
 - [ ] **M8.5.13 - Samples from the engine in Multiproxy** (engine experiment; blocked until M8.5.12 is accepted; its steps are written then).
+  - *Also (found in M8.5.8p4, added 30 Nov 2026):* `multiproxy.js::addImported` never updates the Age tab's text box when the imported core is
+    the open one (it changes `core.ageModel.text` only); refresh the box and its status, with a test that fails before the fix.
   - *Goal:* with the engine experiment on, `geoComputeSamples` requests `multiproxy.samples/1` (interactive, the project as target) and
     publishes by the rule of §9.4; its callers (training, maps, figures, event shading) handle the pending state; a pure adapter rebuilds
     today's sample objects (`core`, `x`, `depth`, `age`, `raw`, `t`, `zc`, `f`); a failure is visible; with the flag off nothing changes.
