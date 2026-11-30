@@ -11,6 +11,7 @@ the columns it needs, and numbers are read with ``kernels/jstext.py`` (ECMAScrip
 
 from __future__ import annotations
 
+import math
 import re
 from array import array
 from dataclasses import dataclass
@@ -30,8 +31,8 @@ CANCEL_EVERY = 4096                     # lines read between two polls of the ca
 
 DEPTH_NAME = re.compile(r"(depth|prof|mcd|mbsf|cmcd|ccsf|z)")
 AGE_NAME = re.compile(r"(age|edad|median|mean|cal)")
-MIN_NAME = re.compile(r"(min|lower|low|age_?min|2\.5)")
-MAX_NAME = re.compile(r"(max|upper|high|age_?max|97\.5)")
+MIN_NAME = re.compile(r"(m[ií]n|lower|low|(age|edad)[_ ]?m[ií]n|2\.5)")        # decision P6: also the Spanish and the spaced forms
+MAX_NAME = re.compile(r"(m[aá]x|upper|high|(age|edad)[_ ]?m[aá]x|97\.5)")
 BACON_NAMES = frozenset(("depth", "min", "max", "median", "mean"))
 
 
@@ -108,7 +109,8 @@ def iter_cells(line: str):
     return iter_split(line, WHITESPACE_RUN)
 
 
-def _number(cell: str) -> float:
+def cell_number(cell: str) -> float:
+    """``v === '' ? NaN : Number(v)``: an empty cell is not a number."""
     return float("nan") if cell == "" else string_to_number(cell)
 
 
@@ -116,25 +118,30 @@ def _finite(value) -> bool:
     return value is not None and value - value == 0
 
 
+def _first(cells: list[str], pattern, taken=()) -> int:
+    """The first column whose name matches ``pattern`` and is not in ``taken``, or -1."""
+    return next((i for i, cell in enumerate(cells) if i not in taken and pattern.match(cell)), -1)
+
+
+def _free(cells: list[str], taken) -> int:
+    """The first column that is not in ``taken``, or -1."""
+    return next((i for i in range(len(cells)) if i not in taken), -1)
+
+
 def _header(line: str):
     """The column positions of a header line, or None when the line is not a header (contract §9.11, "Header")."""
-    count, text_cell, bacon = 0, False, set()
-    found = {DEPTH_NAME: -1, AGE_NAME: -1, MIN_NAME: -1, MAX_NAME: -1}
-    for index, raw in enumerate(iter_cells(line)):
-        cell = lower_ascii(raw.replace('"', ""))
-        count += 1
-        if not text_cell and cell and not _finite(string_to_number(cell)):
-            text_cell = True
-        for name, position in found.items():
-            if position < 0 and name.match(cell):
-                found[name] = index
-        if cell in BACON_NAMES:
-            bacon.add(cell)
-    if count < 2 or not text_cell:
-        return None
-    depth = found[DEPTH_NAME] if found[DEPTH_NAME] >= 0 else 0
-    age = found[AGE_NAME] if found[AGE_NAME] >= 0 else (1 if depth == 0 else 0)
-    return depth, age, found[MIN_NAME], found[MAX_NAME], bacon == BACON_NAMES
+    written = [raw.replace('"', "") for raw in iter_cells(line)]
+    if len(written) < 2 or not any(cell and math.isnan(string_to_number(cell)) for cell in written):
+        return None                       # a header needs a cell that is not a number at all, as written: "Infinity" is one (decision P4)
+    cells = [lower_ascii(cell) for cell in written]
+    low, high = _first(cells, MIN_NAME), _first(cells, MAX_NAME)
+    age = _first(cells, AGE_NAME, (low, high))                # decision P5: the range columns, then the age, then the depth,
+    depth = _first(cells, DEPTH_NAME, (age, low, high))       # then the first column left over for a name that was not found
+    if depth < 0:
+        depth = _free(cells, (age, low, high))
+    if age < 0:
+        age = _free(cells, (depth, low, high))
+    return depth, age, low, high, BACON_NAMES <= set(cells)
 
 
 # ---- the reader --------------------------------------------------------------------------------------------------------------
@@ -151,19 +158,17 @@ def _js_max(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.where(a > b, a, np.where(b > a, b, equal))
 
 
-def _same_cells(values: np.ndarray, absent: np.ndarray) -> np.ndarray:
-    """For each row after the first, whether its range cell equals the previous row's: equal numbers, both not a number, or both
-    absent (``v === w || both NaN``, where an absent cell is ``undefined``)."""
+def _same_cells(values: np.ndarray) -> np.ndarray:
+    """For each row after the first, whether its range cell equals the previous row's: equal numbers or both not a number
+    (``v === w || both NaN``; a cell the line does not reach is not a number, decision P3)."""
     v, w = values[1:], values[:-1]
-    both_absent, one_absent = absent[1:] & absent[:-1], absent[1:] != absent[:-1]
-    return both_absent | (~one_absent & ((v == w) | (np.isnan(v) & np.isnan(w))))
+    return (v == w) | (np.isnan(v) & np.isnan(w))
 
 
 def read_age_model(text: str, cancelled=lambda: False) -> dict:
     """``parseAgeModelDetailed(text)`` as arrays: ``{"depth", "age", "age_min", "age_max"}`` (the range None when it is not kept) and
     the summary fields. Raises ``Cancelled`` when ``cancelled()`` turns true between blocks of lines."""
     depth, age, low, high = array("d"), array("d"), array("d"), array("d")
-    low_absent, high_absent = bytearray(), bytearray()
     columns = (0, 1, 2, 3)
     named = bacon = False
     first = True
@@ -181,35 +186,25 @@ def read_age_model(text: str, cancelled=lambda: False) -> dict:
                 continue
         i_depth, i_age, i_min, i_max = columns
         cells = list(islice(iter_cells(line), max(columns) + 1))
-        d = _number(cells[i_depth]) if i_depth < len(cells) else None
-        a = _number(cells[i_age]) if i_age < len(cells) else None
+        d = cell_number(cells[i_depth]) if 0 <= i_depth < len(cells) else None      # a column that is not there is undefined
+        a = cell_number(cells[i_age]) if 0 <= i_age < len(cells) else None
         if not (_finite(d) and _finite(a)):
             continue
         depth.append(d)
         age.append(a)
-        for index, values, absent in ((i_min, low, low_absent), (i_max, high, high_absent)):
-            if index < 0:
-                values.append(float("nan"))                   # no such column: not a number
-                absent.append(0)
-            elif index < len(cells):
-                values.append(_number(cells[index]))
-                absent.append(0)
-            else:
-                values.append(float("nan"))                   # a short line: undefined
-                absent.append(1)
+        for index, values in ((i_min, low), (i_max, high)):
+            values.append(cell_number(cells[index]) if 0 <= index < len(cells) else float("nan"))   # no such column or a short line: not a number
     return _model(np.frombuffer(depth, dtype="<f8"), np.frombuffer(age, dtype="<f8"), np.frombuffer(low, dtype="<f8"),
-                  np.frombuffer(high, dtype="<f8"), np.frombuffer(bytes(low_absent), dtype="u1").astype(bool),
-                  np.frombuffer(bytes(high_absent), dtype="u1").astype(bool), named=named and columns[2] >= 0 and columns[3] >= 0, bacon=bacon)
+                  np.frombuffer(high, dtype="<f8"), named=named and columns[2] >= 0 and columns[3] >= 0, bacon=bacon)
 
 
-def _model(depth, age, low, high, low_absent, high_absent, *, named: bool, bacon: bool) -> dict:
+def _model(depth, age, low, high, *, named: bool, bacon: bool) -> dict:
     """Sort, merge identical rows, find a depth with two different rows, then keep or drop the range (contract §9.11)."""
     none = {"depth": depth[:0], "age": age[:0], "age_min": None, "age_max": None, "reversals": 0, "range_ignored": 0, "bacon": False}
     order = np.lexsort((age, depth))                          # stable: depth, then age; -0 equals 0
     depth, age, low, high = depth[order], age[order], low[order], high[order]
-    low_absent, high_absent = low_absent[order], high_absent[order]
     equal_depth = depth[1:] == depth[:-1]
-    same = (age[1:] == age[:-1]) & _same_cells(low, low_absent) & _same_cells(high, high_absent)
+    same = (age[1:] == age[:-1]) & _same_cells(low) & _same_cells(high)
     different = np.flatnonzero(equal_depth & ~same)
     if different.size:
         issue_depth = float(depth[different[-1] + 1])          # the largest depth with two different rows

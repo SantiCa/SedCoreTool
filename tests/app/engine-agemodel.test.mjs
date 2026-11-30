@@ -184,7 +184,7 @@ test('the engine is restarted once on ENGINE_UNAVAILABLE and the parse waits for
 
 test('the engine result reads as parseAgeModelDetailed on every age-model fixture', () => {
   const ageNames = names('age-');
-  assert.equal(ageNames.length, 41);
+  assert.equal(ageNames.length, 47);
   for (const name of ageNames) {
     const { inputs, expected } = fixture(name);
     const result = { tables: { model: Object.entries(expected.model).map(([column, values]) => ({ name: column, unit: '', values })) }, summary: expected.summary };
@@ -215,10 +215,10 @@ for (const name of names('bacon-')) {
     const ages = createEngineAgeModel({ client }), core = newCore();
     const converted = ages.bacon(core, inputs.table_text, options);
     if (overflow) {
-      // The engine refuses a conversion that is not finite (maintainer, 29 Nov 2026); JavaScript writes Infinity (a quirk for card M8.5.8p).
+      // The engine refuses a conversion that is not finite (maintainer, 29 Nov 2026) and, since decision P9, JavaScript refuses it alike.
       await assert.rejects(converted, (error) => error.code === 'UNSUPPORTED_INPUT' && error.field === 'table_text');
-      assert.ok(baconToAgeText(inputs.table_text, options).some((line) => line.startsWith('Infinity')));
-      assert.throws(() => baconRowsOfResult(baconResult(expected, settings)), (error) => error.code === 'INTERNAL', 'a missing slot is never written');
+      assert.throws(() => baconToAgeText(inputs.table_text, options), (error) => error.code === 'UNSUPPORTED_INPUT' && error.field === 'table_text');
+      assert.deepEqual(expected, { refused: { code: 'UNSUPPORTED_INPUT', field: 'table_text' } });
       return;
     }
     const rows = await converted;

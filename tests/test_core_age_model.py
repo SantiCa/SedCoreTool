@@ -94,7 +94,7 @@ def assert_bacon_matches(case, dimensions, columns, tables, summary):
 # ---- every fixture --------------------------------------------------------------------------------------------------------------
 
 def test_the_fixtures_are_the_cases_of_card_m858d():
-    assert len(AGE_NAMES) == 41 and len(BACON_NAMES) == 24
+    assert len(AGE_NAMES) == 47 and len(BACON_NAMES) == 26
     assert "age-large-10000" in AGE_NAMES and "bacon-large-10000" in BACON_NAMES
 
 
@@ -107,7 +107,7 @@ def test_age_model_reproduces_every_reference_fixture_bit_for_bit(name):
     print(f"{name}: {compared} values bit-identical")
 
 
-# A converted value that is not finite is refused by the engine (maintainer, 29 Nov 2026); the fixture keeps JavaScript's behaviour.
+# A converted value that is not finite is refused by both implementations (decision P9); the fixture records the refusal.
 BACON_REFUSED = ("bacon-depth-overflow-mm",)
 
 
@@ -121,7 +121,7 @@ def test_bacon_reproduces_every_reference_fixture_bit_for_bit(name):
 
 def test_a_depth_that_overflows_after_conversion_is_refused_naming_the_table_text():
     case = load("bacon-depth-overflow-mm")
-    assert None in case["expected"]["rows"]["depth"], "the fixture records JavaScript's overflow"
+    assert case["expected"] == {"refused": {"code": "UNSUPPORTED_INPUT", "field": "table_text"}}, "the fixture records JavaScript's refusal"
     refused(lambda: bacon(case["inputs"]["table_text"], case["inputs"]["settings"]), "UNSUPPORTED_INPUT", "table_text")
     # the same rows without the overflowing ones convert as before
     kept = "depth min max median mean\n5 1 2 1.5 1.5\n6 1 2 1.5 1.5\n"
@@ -135,8 +135,17 @@ SEMICOLON, COMMA, RUN = re.compile(f"{W}*[;\\t]{W}*"), re.compile(f"{W}*,{W}*"),
 UNDEFINED = object()
 
 
+LINE_END = re.compile(r"\r\n|\r|\n")
+MIN_NAME, MAX_NAME = r"^(m[ií]n|lower|low|(age|edad)[_ ]?m[ií]n|2\.5)", r"^(m[aá]x|upper|high|(age|edad)[_ ]?m[aá]x|97\.5)"
+
+
+def js_lower(text):
+    """`toLowerCase` on the characters these tests use: Python's `str.lower` (U+0130 gives a different text there, kept as the reference)."""
+    return text.lower()
+
+
 def js_split(line):
-    """`split` of `parseAgeModelDetailed`, with Python's `re` on the same expressions (whitespace written as ECMAScript's set)."""
+    """`splitCells` of `core.js`, with Python's `re` on the same expressions (whitespace written as ECMAScript's set)."""
     if re.search("[;\t]", line):
         return [RUN.sub("", x).replace(",", ".", 1) for x in SEMICOLON.split(line)]
     return COMMA.split(line) if "," in line else RUN.split(line)
@@ -156,27 +165,37 @@ def js_max(a, b):
 
 def parse_age_model_js(text):
     """`core.js::parseAgeModelDetailed`, line by line (Python's full `str.lower`, `list.pop` as `splice`)."""
-    lines = [jstext.trim(line) for line in re.split("\r?\n", text)]
+    lines = [jstext.trim(line) for line in LINE_END.split(text)]
     lines = [line for line in lines if line and not line.startswith("#")]
     i_d, i_a, i_min, i_max, named, is_bacon = 0, 1, 2, 3, False, False
-    first = [x.replace('"', "").lower() for x in js_split(lines[0])] if lines else []
-    if len(first) >= 2 and any(x and not math.isfinite(jstext.string_to_number(x)) for x in first):
-        def find(pattern):
-            return next((i for i, x in enumerate(first) if re.match(pattern, x)), -1)
+    written = [x.replace('"', "") for x in js_split(lines[0])] if lines else []
+    first = [js_lower(x) for x in written]
+    if len(first) >= 2 and any(x and math.isnan(jstext.string_to_number(x)) for x in written):
+        def find(pattern, taken=()):
+            return next((i for i, x in enumerate(first) if i not in taken and re.match(pattern, x)), -1)
+
+        def free(taken):
+            return next((i for i in range(len(first)) if i not in taken), -1)
         is_bacon = all(k in first for k in ("depth", "min", "max", "median", "mean"))
-        d, a = find("^(depth|prof|mcd|mbsf|cmcd|ccsf|z)"), find("^(age|edad|median|mean|cal)")
-        i_d = d if d >= 0 else 0
-        i_a = a if a >= 0 else (1 if i_d == 0 else 0)
-        i_min, i_max, named = find(r"^(min|lower|low|age_?min|2\.5)"), find(r"^(max|upper|high|age_?max|97\.5)"), True
+        i_min, i_max, named = find(MIN_NAME), find(MAX_NAME), True
+        i_a = find("^(age|edad|median|mean|cal)", (i_min, i_max))
+        i_d = find("^(depth|prof|mcd|mbsf|cmcd|ccsf|z)", (i_a, i_min, i_max))
+        if i_d < 0:
+            i_d = free((i_a, i_min, i_max))
+        if i_a < 0:
+            i_a = free((i_d, i_min, i_max))
         lines.pop(0)
     pts = []
     for line in lines:
         p = [math.nan if v == "" else jstext.string_to_number(v) for v in js_split(line)]
 
         def at(i, p=p):
-            return p[i] if i < len(p) else UNDEFINED
+            return p[i] if 0 <= i < len(p) else UNDEFINED
+
+        def rng(i, p=p):
+            return p[i] if 0 <= i < len(p) else math.nan             # absent: not a number (decision P3)
         if finite(at(i_d)) and finite(at(i_a)):
-            pts.append([p[i_d], p[i_a], at(i_min) if i_min >= 0 else math.nan, at(i_max) if i_max >= 0 else math.nan])
+            pts.append([p[i_d], p[i_a], rng(i_min), rng(i_max)])
 
     def compare(a, b):
         r = (a[0] - b[0]) or (a[1] - b[1])
@@ -206,10 +225,11 @@ def parse_age_model_js(text):
 
 def bacon_js(text, center, depth_unit, age_divisor):
     """`core.js::baconToAgeText`, as numbers (None for no rows)."""
-    lines = [line for line in re.split("\r?\n", text) if jstext.trim(line)]
+    lines = [jstext.trim(line) for line in LINE_END.split(text)]
+    lines = [line for line in lines if line and not line.startswith("#")]
     if not lines:
         return None
-    head = re.split("[,;\t ]+", jstext.trim(lines[0]).replace('"', "").lower())
+    head = [js_lower(x.replace('"', "")) for x in js_split(lines[0])]
 
     def col(k):
         return head.index(k) if k in head else -1
@@ -219,7 +239,7 @@ def bacon_js(text, center, depth_unit, age_divisor):
         return None
     f, out = 1 / {"mm": 0.1, "cm": 1, "m": 100}[depth_unit], []
     for line in lines[1:]:
-        p = [jstext.string_to_number(x) for x in re.split("[,;\t ]+", jstext.trim(line))]
+        p = [math.nan if x == "" else jstext.string_to_number(x) for x in js_split(line)]
         if any(i >= len(p) or not math.isfinite(p[i]) for i in (i_d, i_min, i_max, i_c)):
             continue
         out.append([jstext.to_precision_8(v) for v in (p[i_d] * f, p[i_c] / age_divisor, p[i_min] / age_divisor, p[i_max] / age_divisor)])
@@ -293,9 +313,9 @@ def test_cells_of_a_semicolon_line_follow_the_ecmascript_split():
     assert age_model("1 000,5;2\n3;4\n").columns["model_values"][0].tolist() == [3.0, 1000.5]
 
 
-def test_an_absent_and_an_empty_range_cell_are_different_rows():
+def test_an_absent_and_an_empty_range_cell_are_the_same_row():
     result = age_model("5,10\n5,10,\n7,8\n")
-    assert (result.summary["issue"], result.summary["issue_depth"]) == ("dupDepth", 5.0)
+    assert (result.summary["issue"], result.summary["rows"]) == (None, 2)
 
 
 # ---- refusals naming the field ---------------------------------------------------------------------------------------------------

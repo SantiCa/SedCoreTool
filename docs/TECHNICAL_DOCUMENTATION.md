@@ -480,9 +480,10 @@ baconToAgeText` (program); engine method `core.ages/1` (`methods/core_ages.py`, 
 validated model to a table of depths without extrapolation and matches the program's reference fixtures within 1e-9 age units. With the engine experiment on, the interface requests it for each core (`engineages.js`, card M8.5.8).
 Engine methods `core.age_model/1` (`methods/core_age_model.py`) and `core.bacon/1` (`methods/core_bacon.py`, [contract §9.11](roadmap-engine-contract.md))
 read the age-model text and convert a Bacon table as `parseAgeModelDetailed` and `baconToAgeText` do, with the ECMAScript number, whitespace
-and `toPrecision(8)` rules of `kernels/jstext.py`; they reproduce the reference fixtures of `tests/fixtures/age_model/` bit for bit, except
-`bacon-depth-overflow-mm`: `core.bacon/1` refuses a table whose converted value is not finite (a depth beyond about 1.8e307 mm), where the
-JavaScript writes `Infinity` into the text. With the engine experiment on, the interface requests them (`engineagemodel.js`, card M8.5.8m):
+and `toPrecision(8)` rules of `kernels/jstext.py`; they reproduce the reference fixtures of `tests/fixtures/age_model/` bit for bit. A Bacon table whose
+converted value is not finite (a depth beyond about 1.8e307 mm) is refused by both `core.bacon/1` and `baconToAgeText`
+(`UNSUPPORTED_INPUT` on `table_text`; fixture `bacon-depth-overflow-mm`): the page shows the refusal and writes nothing, with the engine on
+or off. With the engine experiment on, the interface requests them (`engineagemodel.js`, card M8.5.8m):
 the age box, project opening and imported cores send the text to `core.age_model/1` (an empty text is not sent and means no model); while a
 parse is pending the core keeps the model last published for it (none at opening) and the age status says so; a failure is shown in the
 status and the Data tab, keeps the last model and computes nothing in JavaScript. An opened Bacon table goes to `core.bacon/1`, and the page
@@ -490,19 +491,25 @@ writes the box text from its numbers with the same template, so the saved text i
 On load, in both modes, a saved `age.text` or `age.bacon` that is not text becomes empty and a `center` other than `median`/`mean`
 becomes `median` (decision Z8; malformed files only).
 
-- **Input:** pairs `(depth, age)`, sorted by depth. Separators may be comma, semicolon, tab or space; lines that
-  are not numeric and lines starting with `#` are ignored. If a line uses `;` or tab, the comma is the decimal
-  separator (`10,5;3,2`). If the first line is a header, columns are chosen by name (depth: `depth`, `prof…`,
-  `mcd`, `mbsf`, `ccsf`; age: `age`, `edad`, `median`, `mean`, `cal…`; range: `min`/`lower`/`2.5` and
-  `max`/`upper`/`97.5`).
+- **Input:** pairs `(depth, age)`, sorted by depth. A line ends at a line feed, a carriage return or both (so a file with old
+  Macintosh line ends is read). Separators may be comma, semicolon, tab or space; lines that are not numeric and lines starting
+  with `#` are ignored. If a line uses `;` or tab, the comma is the decimal separator (`10,5;3,2`). An empty cell is not a number.
+  A first line is a header when one of its cells is not a number at all (a line holding `Infinity` is data). Its columns are chosen
+  by name: range first (minimum: `min`, `mín`, `lower`, `low`, `age min`, `edad mín`, `2.5`; maximum: `max`, `máx`, `upper`, `high`,
+  `age max`, `edad máx`, `97.5`; `_`, a space or nothing may separate the words), then the age (`age`, `edad`, `median`, `mean`,
+  `cal…`; never a range column), then the depth (`depth`, `prof…`, `mcd`, `mbsf`, `cmcd`, `ccsf`, `z…`; none of those three). A depth
+  or age that no name gives is the first column that is not one of the others (so `Age, Tiefe` reads the second column as the depth,
+  and the `best` column of `depth,min.95%,max.95%,best,accrate` as the age).
 - **Age range (program):** each line may carry two more columns, minimum and maximum age (for example the 95 %
   range of Bacon). They are used only if every line has them. Without a header, the third and fourth columns are
-  taken as a range only if, in every row, they contain the age. They are interpolated like the central age, exported
+  taken as a range only if, in every row, they contain the age. A line with fewer cells than a range column counts as an empty cell
+  there, so `5,10` and `5,10,` are the same row. They are interpolated like the central age, exported
   as `age_min` and `age_max`, and drawn as an "Age uncertainty" column (max − min) in the core column and figures. The
   central age (median or mean) is the one used for the age axis.
 - **Bacon output (program):** the `*_ages.txt` table of rbacon (`depth min max median mean`; depth in cm, age in
   cal yr BP) is converted to the depth units of the core (÷ cm per unit) and to the chosen age units (÷ 1, 1000 or
-  10⁶), with the median (or the mean) as the central age. The program does not run Bacon and does not use the MCMC
+  10⁶), with the median (or the mean) as the central age. The lines and cells are read as in an age-model text (`;` or tab with
+  decimal commas, an empty cell drops its row, `#` lines are skipped before and after the header). The program does not run Bacon and does not use the MCMC
   iterations: age and range at each depth are **interpolated linearly between the rows** of the Bacon table, so
   between rows the range is an approximation. If a pasted table has the Bacon header, the program says it must be
   opened with the file button so that units are converted. The Python package does not read range columns.
@@ -1397,6 +1404,7 @@ dialog). External records are any measured down-core series added to a core (XRF
     like `1,250` is ambiguous (1.25 or 1250): it is read with a decimal comma, as before, and named in the warning;
   - thousands separators: `1.234,5` with decimal comma, `1,234.5` without it, and `1 234,5`; * a first group of `0` is never a
     thousands group (`0.500` is 0.5);
+  - lines end at a line feed, a carriage return or both (a file with old Macintosh line ends is read);
   - header if the first row contains any non-numeric text; * repeated header names get ` (2)`, ` (3)`…;
   - lines starting with `#` are ignored;
   - * cells equal to a missing-value code (-999, -999.25, -9999; `MISSING_CODES`) are empty;

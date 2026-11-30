@@ -1491,7 +1491,15 @@ after. The order is the order of this list; cards written later go before the ga
     regenerating fixtures and listing the changed results.
   - *Model:* most capable, effort high for the design block; each implementation card states its own.
   - *Done when:* P1-P23 are answered and M8.5.8p1-p4 are done; development gate.
-- [ ] **M8.5.8p1 - Age-model text and Bacon tables read by the decided rules** (waits for P1-P9).
+- [x] **M8.5.8p1 - Age-model text and Bacon tables read by the decided rules** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; fast / medium sub-agent, sampled review by the director):* `core.js` (shared `LINE_END`, `splitCells`,
+    `cellNumber`, name expressions) and `log.js::parseTable` (lines only, P2 (c)); `jstext.py` (`iter_lines` at CRLF, LF and a lone CR;
+    `lower_ascii` also Í/Á); `core_age_model.py` (header P4-P6, P3), `core_bacon.py` (P7, P8). P2-P9 each with a hand-written JavaScript
+    and Python test (`tests/app/age-model-rules.test.mjs` 11, `tests/test_age_model_rules.py` 9; all failed before, except Python P9, which
+    already refused). Fixtures: 11 changed (`age-absent-vs-empty-range-cell`, `age-crlf`, `age-header-age-min-first`, `age-header-infinity`,
+    `age-header-same-column`, `age-header-spanish`, `bacon-comment-first-line`, `bacon-decimal-comma-splits`, `bacon-empty-cell-is-zero`,
+    `bacon-depth-overflow-mm` → refused, one description), 8 new; 74 files. Contract §9.11, TECHNICAL §5 and §16. Checks (Windows):
+    `npm test` 845/845, typecheck, `build_standalone.py`, pytest 1,745/9 skipped, ruff, fixtures `--check`. `app.js` 4,572 lines.
   - *Goal:* `parseAgeModelDetailed`/`core.age_model/1` and `baconToAgeText`/`core.bacon/1` follow P2-P9 in JavaScript and Python, the
     record reader splits lines as P2 decides, the fixtures are regenerated, and every changed result is listed.
   - *Read first:* decisions P1-P9; contract §9.11; `core.js` (`parseAgeModelDetailed`, `baconToAgeText`); `agemodel.js` (`baconAgeText`,

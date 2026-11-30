@@ -1,6 +1,6 @@
 // M8.5.8d: reference fixtures for engine methods core.age_model/1 and core.bacon/1 (docs/roadmap-engine-contract.md §9.11).
 //
-// Each fixture holds an input text and the result of the CURRENT JavaScript calculation: app/js/core.js
+// Each fixture holds an input text and the result of the CURRENT JavaScript calculation (a refusal for P9): app/js/core.js
 // parseAgeModelDetailed (core.age_model/1) and baconToAgeText (core.bacon/1). The Python methods of card M8.5.8e must
 // reproduce them exactly (decision Y4): every number bit for bit (-0 included), the missing pattern and `summary`.
 // A third file, js-numbers.json, records ECMAScript Number(string) and toPrecision(8) for the engine's text kernel.
@@ -64,7 +64,11 @@ function ageCases() {
   return [
     ['header-english', 'English header; comma separators; LF.', 'depth,age\n0,0.5\n10,1.25\n20,2\n'],
     ['header-english-spaces', 'English header with units, whitespace separators, upper case and quotes in the header.', '"Depth_cm"  "Age_ka"\n0 0.5\n10   1.25\n20\t2\n'],
-    ['header-spanish', 'Spanish header with ";" and decimal commas; accented range names are not recognised (no range).', 'profundidad;edad;mínimo;máximo\n1,5;2,25;2;2,5\n3,5;4,75;4;5\n'],
+    ['header-spanish', 'Spanish header with ";" and decimal commas; "mínimo" and "máximo" are range names (P6): the range is kept.', 'profundidad;edad;mínimo;máximo\n1,5;2,25;2;2,5\n3,5;4,75;4;5\n'],
+    ['header-range-names-accents-and-spaces', 'Range names "MÍN" and "MÁX" in upper case with accents (P6) are read as the range columns; "age" is the age.',
+      'depth,MÍN,MÁX,age\n1,1,3,2\n4,4,6,5\n'],
+    ['header-age-min-spaced', 'Header "depth,age min,age,age max": "age min" and "age max" are the range (P5, P6), "age" the age.', 'depth,age min,age,age max\n1,1,2,3\n4,4,5,6\n'],
+    ['header-edad-min-semicolon', 'Header "prof;edad;edad mín;edad máx" (spaces are removed in ";" lines): the range is named, "edad" is the age (P5, P6).', 'prof;edad;edad mín;edad máx\n1;2;1;3\n4;5;4;6\n'],
     ['header-spanish-prof-edad', 'Spanish header "prof edad min max" with ";": range named and kept.', 'prof (cm);edad (ka);min;max\n1,5;2,25;2;2,5\n3,5;4,75;4;5\n'],
     ['no-header', 'No header, whitespace separators.', '0 1\n5 2\n10 3.5\n'],
     ['semicolon-decimal-comma', '";" with decimal commas; spaces inside a cell are removed (thousands); only the first comma of a cell becomes a point.', '10,5;3,2\n1 000,5;4\n2000,25;5,5\n3000;6,1,2\n'],
@@ -72,7 +76,8 @@ function ageCases() {
     ['mixed-modes', 'Each line chooses its own splitting: whitespace, comma, ";" and tab lines in one text.', '1 10\n2,20\n3;30\n4\t40\n5, 50 \n'],
     ['unicode-spaces', 'U+FEFF at the start, U+00A0, U+3000 and U+2028 as whitespace (U+2028 does not end a line).',
       `${BOM}depth${NBSP}age\n1${NBSP}2\n3${IDEO}4\n5${LS}6\n${LS}7 8${NBSP}\n`],
-    ['crlf', 'CRLF line ends; a lone CR does not end a line (it is whitespace inside the line).', 'depth,age\r\n1,2\r\n3,4\r5,6\r\n7,8\r\n'],
+    ['crlf', 'CRLF line ends, and a lone CR also ends a line (P2).', 'depth,age\r\n1,2\r\n3,4\r5,6\r\n7,8\r\n'],
+    ['lone-cr', 'Old Macintosh line ends (a lone CR, Excel for Mac "CSV (Macintosh)"): every CR ends a line (P2); U+2028 does not.', 'depth,age\r1,2\r3,4\r5,6\r'],
     ['comments', 'Lines starting with "#" (also after whitespace) are ignored; a "#" later in a line is just a cell.', '# a comment\n  # indented comment\ndepth,age\n1,2\n# between rows\n3,4 # not a comment\n5,6\n'],
     ['number-forms', 'ECMAScript StringToNumber: hex, binary, octal, exponent, ".5", "5.", signs and -0 are numbers; "Infinity" rows, "1_0", "nan", "inf" and Arabic digits are dropped.',
       'depth,age\n0x1A,1\n0b11111,2\n0o41,3\n1e3,4\n.5,0.25\n5.,5\n+40,6\n-0,0\nInfinity,7\n1_0,8\nnan,9\ninf,10\n١٢,11\n50,-Infinity\n'],
@@ -80,7 +85,7 @@ function ageCases() {
     ['negative-zero-second', 'As above with 0 first: 0 is kept.', '0,1\n-0,1\n2,3\n'],
     ['repeated-identical', 'Repeated identical rows (three times one row, twice another) are merged.', '1,2\n3,4\n1,2\n1,2\n3,4\n5,6\n'],
     ['repeated-identical-missing-range', 'Identical rows whose range cells are both missing in the same way are merged.', 'depth,age,min,max\n1,2,,\n1,2,,\n3,4,3,5\n'],
-    ['absent-vs-empty-range-cell', 'Quirk: "5,10" (no third cell) and "5,10," (an empty third cell) are different rows, so depth 5 has two rows.', '5,10\n5,10,\n6,11\n'],
+    ['absent-vs-empty-range-cell', 'A missing range cell is not a number, like an empty one (P3): "5,10" and "5,10," are the same row and are merged.', '5,10\n5,10,\n6,11\n'],
     ['dup-depth', 'One depth with two ages: no model, issue dupDepth naming that depth.', 'depth,age\n1,2\n3,4\n3,5\n6,7\n'],
     ['dup-depth-largest', 'Two depths with two ages each: the issue names the largest (merging runs from the end).', '1,2\n1,3\n4,5\n4,6\n7,8\n'],
     ['dup-depth-range', 'Same depth and age with a different range is a depth with two rows.', '1,2,1,3\n1,2,1,4\n5,6,5,7\n'],
@@ -96,10 +101,12 @@ function ageCases() {
     ['one-row', 'One row: no model and no issue.', 'depth,age\n1,2\n'],
     ['comments-only', 'Only comments and blank lines: no model.', '# nothing\n\n   \n# here\n'],
     ['bacon-pasted', 'A Bacon table pasted as text: flagged; the median is the age and min/max the range.', 'depth min max median mean\n0 10 30 20 21\n5 40 90 60 62\n10 100 200 150 149\n'],
-    ['header-infinity', 'Quirk: a first line holding Infinity is taken as a header (not finite) and dropped; no range is read.', 'Infinity,5,1,9\n1,2,1,3\n3,4,3,5\n'],
+    ['header-infinity', 'A first line holding Infinity is data, not a header (P4: a header has a cell that is not a number at all); it is dropped as a row and the unnamed range is read.', 'Infinity,5,1,9\n1,2,1,3\n3,4,3,5\n'],
+    ['header-clam', 'Header of a Clam ages file as recalled ("depth,min.95%,max.95%,best,accrate"): the range columns are taken first, "best" is the first column left over and so the age (P5).', 'depth,min.95%,max.95%,best,accrate\n1,10,30,20,5\n3,12,40,25,6\n'],
+    ['header-age-tiefe', 'Header "Age, Tiefe": no depth name, so the depth is the first column that is not the age (P5).', 'Age, Tiefe\n1,2\n3,4\n'],
     ['header-one-cell', 'A one-cell first line is not a header (it is a row and is dropped as not numeric).', 'ages\n1,2\n3,4\n'],
-    ['header-age-min-first', 'Quirk: "age_min" before "age" is chosen as the age column (first name that starts with "age").', 'depth,age_min,age,age_max\n1,2,3,4\n3,4,5,6\n'],
-    ['header-same-column', 'Quirk: no depth name and "age" first: depth and age are both column 0.', 'age,value\n1,2\n3,4\n'],
+    ['header-age-min-first', '"age_min" before "age": the range columns are taken first, so "age" is the age (P5).', 'depth,age_min,age,age_max\n1,2,3,4\n3,4,5,6\n'],
+    ['header-same-column', 'No depth name and "age" first: the depth is the first other column (P5), not the age column again.', 'age,value\n1,2\n3,4\n'],
     ['header-depth-later', 'Depth named in a later column; age not named: the age is column 0.', 'x,depth_cm\n5,1\n6,2\n'],
     ['quoted-cells', 'Quotes are removed in the header only: quoted data cells are not numbers.', '"depth","age"\n"1","2"\n3,4\n5,6\n'],
     ['quoted-first-line-numeric', 'A quoted numeric first line is not a header (numbers once the quotes are removed) and is then dropped as a row.', '"1","2"\n3,4\n5,6\n'],
@@ -114,7 +121,9 @@ const DIVISOR = { a: 1, ka: 1000, Ma: 1000000 };
 
 /** The method's output for one table: table `rows`, `summary`, and the text lines the program writes (Z7). */
 export function baconResult(text, settings) {
-  const lines = baconToAgeText(text, { center: settings.center, depthUnit: settings.depth_unit, ageDiv: settings.age_divisor });
+  let lines;
+  try { lines = baconToAgeText(text, { center: settings.center, depthUnit: settings.depth_unit, ageDiv: settings.age_divisor }); }
+  catch (error) { return { refused: { code: /** @type {any} */ (error).code, field: /** @type {any} */ (error).field } }; }   // P9: a conversion that overflows
   const cells = (lines || []).map((l) => l.split(', ').map(Number));
   const column = (k) => cells.map((c) => (Number.isFinite(c[k]) ? c[k] : null));
   return { summary: { rows: cells.length }, rows: { depth: column(0), age: column(1), age_min: column(2), age_max: column(3) }, text_lines: lines };
@@ -156,15 +165,19 @@ function baconCases() {
     ['centre-fallback-median', 'Mean asked for, only a median column: the median is used.', 'depth min max median\n0 10 30 20\n5 40 90 60\n', s('mean', 'cm', 'ka')],
     ['centre-fallback-mean', 'Median asked for, only a mean column: the mean is used.', 'depth min max mean\n0 10 30 21\n5 40 90 62\n', s('median', 'cm', 'ka')],
     ['one-row', 'One valid row: no rows.', 'depth min max median mean\n0 10 30 20 21\n5 NA NA NA NA\n', s('median', 'cm', 'ka')],
-    ['comment-first-line', 'A "#" first line is the header (comments are not skipped): no rows.', '# Bacon output\ndepth min max median mean\n0 10 30 20 21\n5 40 90 60 62\n', s('median', 'cm', 'ka')],
-    ['comment-between-rows', 'A "#" line among the rows is skipped because its cells are not numbers.', 'depth min max median mean\n0 10 30 20 21\n# note\n5 40 90 60 62\n', s('median', 'cm', 'ka')],
-    ['empty-cell-is-zero', 'Quirk: a leading separator or a cell of U+00A0 only reads as 0 (Number of an empty or blank string).',
-      `depth min max median mean\n,10,30,20,21\n5 40${'\t'}${NBSP} 60 62\n10 100 200 150 149\n`, s('median', 'cm', 'ka')],
-    ['decimal-comma-splits', 'Quirk: a decimal comma is a separator, so "1,5" is two cells.', 'depth;min;max;median;mean\n1,5;10;30;20;21\n5;40;90;60;62\n10;100;200;150;149\n', s('median', 'cm', 'ka')],
+    ['comment-first-line', 'Lines starting with "#" are skipped, also before the header (P8): the table is read.', '# Bacon output\ndepth min max median mean\n0 10 30 20 21\n5 40 90 60 62\n', s('median', 'cm', 'ka')],
+    ['comment-between-rows', 'A "#" line among the rows is skipped.', 'depth min max median mean\n0 10 30 20 21\n# note\n5 40 90 60 62\n', s('median', 'cm', 'ka')],
+    ['empty-cell-is-zero', 'An empty cell is not a number (P7): a leading separator and an empty cell between two commas drop their rows.',
+      'depth,min,max,median,mean\n,10,30,20,21\n5,40,,60,62\n10,100,200,150,149\n15,120,230,180,181\n', s('median', 'cm', 'ka')],
+    ['leading-separator', 'A ";" line with a leading ";" has an empty first cell (P7): the row is dropped, the others are read with decimal commas.',
+      'depth;min;max;median;mean\n;10;30;20;21\n5,5;40;90;60;62\n10;100,5;200;150;149\n', s('median', 'cm', 'ka')],
+    ['crlf-lone-cr', 'Old Macintosh line ends: every lone CR ends a line (P2).', 'depth min max median mean\r0 10 30 20 21\r5 40 90 60 62\r', s('median', 'cm', 'ka')],
+    ['decimal-comma-splits', 'A ";" table with decimal commas is read as an age-model line is (P7): "10,5" is one cell.',
+      'depth;min;max;median;mean\n10,5;1200,3;1300,1;1250,2;1251,0\n11,5;1300,4;1400,2;1350,3;1351,1\n', s('median', 'cm', 'ka')],
     ['quoted-cells', 'Quotes are removed from the header only: a quoted data row is skipped.', '"depth" "min" "max" "median" "mean"\n"0" "10" "30" "20" "21"\n5 40 90 60 62\n10 100 200 150 149\n', s('median', 'cm', 'ka')],
     ['number-forms', 'Cells read by ECMAScript Number: hex, exponent, ".5", U+00A0 around a cell; Infinity rows skipped.',
       `depth min max median mean\n0x10 1e2 3e2 2e2 2e2\n.5 1. 3. 2. 2.\n${NBSP}20${NBSP} 40 90 60 62\nInfinity 1 2 1 1\n30 1 2 1 1\n`, s('median', 'cm', 'ka')],
-    ['depth-overflow-mm', 'A depth near the largest double in mm overflows to Infinity: JavaScript writes "Infinity" (the method returns a missing slot).',
+    ['depth-overflow-mm', 'A depth near the largest double in mm overflows to Infinity: both implementations refuse the table (P9: UNSUPPORTED_INPUT on table_text) and write nothing.',
       'depth min max median mean\n1e308 1 2 1.5 1.5\n-1e308 1 2 1.5 1.5\n5 1 2 1.5 1.5\n', s('median', 'mm', 'ka')],
     ['large-10000', '10,000 generated rows with four decimals, tab separators (timing, M8.5.8i).', baconTable(next, 10000, { sep: '\t', digits: 4 }), s('median', 'cm', 'ka')],
   ].map(([name, description, text, settings]) => ({ name: `bacon-${name}`, description, text, settings }));
@@ -225,9 +238,10 @@ export function buildFixtures() {
       inputs: { settings: { version: 1 }, text: c.text }, expected: { summary, model } })}\n`);
   }
   for (const c of baconCases()) {
-    const { summary, rows, text_lines } = baconResult(c.text, c.settings);
+    const result = baconResult(c.text, c.settings);
+    const expected = 'refused' in result ? { refused: result.refused } : { summary: result.summary, rows: result.rows, text_lines: result.text_lines };
     files.set(`${c.name}.json`, `${stableJSON({ format: BACON_FORMAT, name: c.name, description: c.description,
-      inputs: { settings: c.settings, table_text: c.text }, expected: { summary, rows, text_lines } })}\n`);
+      inputs: { settings: c.settings, table_text: c.text }, expected })}\n`);
   }
   files.set(NUMBERS_FILE, `${stableJSON({ format: NUMBERS_FORMAT, number: numberStrings(), to_precision_8: precisionValues() })}\n`);
   return files;

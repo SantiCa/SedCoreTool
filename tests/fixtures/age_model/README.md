@@ -14,7 +14,7 @@ Contract: [roadmap-engine-contract.md](../../../docs/roadmap-engine-contract.md)
   an input. The bytes a method receives are the UTF-8 encoding of the decoded string (no lone surrogates occur; a leading
   U+FEFF is part of the text). Numbers: `-0.0` is minus zero (compare with `Object.is` / `math.copysign`); `null` is a
   missing slot; in `js-numbers.json` the strings `"NaN"`, `"Infinity"` and `"-Infinity"` in a number position are those values.
-- **`age-<case>.json`** (`core.age_model/1`, 41 cases):
+- **`age-<case>.json`** (`core.age_model/1`, 47 cases):
 
 ```
 { "format": "core-age-model-fixture/1", "name", "description",
@@ -23,7 +23,7 @@ Contract: [roadmap-engine-contract.md](../../../docs/roadmap-engine-contract.md)
                 "model":   { depth, age, [age_min, age_max] } } }        // 0 rows: depth and age empty
 ```
 
-- **`bacon-<case>.json`** (`core.bacon/1`, 24 cases):
+- **`bacon-<case>.json`** (`core.bacon/1`, 26 cases):
 
 ```
 { "format": "core-bacon-fixture/1", "name", "description",
@@ -36,11 +36,13 @@ Contract: [roadmap-engine-contract.md](../../../docs/roadmap-engine-contract.md)
 - **`js-numbers.json`**: `number` lists `[string, Number(string)]` and `to_precision_8` lists `[x, x.toPrecision(8),
   +x.toPrecision(8)]`, for the engine's port of ECMAScript `StringToNumber` and `toPrecision` (card M8.5.8e).
 - **Cases.** Age model: headers in English and Spanish, no header, `;` and tab with decimal commas, lines of different
-  modes, Unicode spaces, CRLF and a lone CR, comments, number forms (`0x1A`, `0b`, `0o`, `1e3`, `.5`, `5.`, `-0`,
+  modes, Unicode spaces, CRLF and a lone CR as line ends (P2), comments, number forms (`0x1A`, `0b`, `0o`, `1e3`, `.5`, `5.`, `-0`,
   `Infinity`, `1_0`, `nan`), repeated identical rows, a depth with two rows, ranges kept and ignored (named and unnamed),
-  swapped minimum and maximum, reversals, one row, a pasted Bacon table, header quirks, quotes, NUL, and 10,000 rows.
+  swapped minimum and maximum, reversals, one row, a pasted Bacon table, the header rules (P4-P6: `Infinity` first line, Clam's
+  header, `Age, Tiefe`, `age min`, `MÍN`, `edad mín`), quotes, NUL, and 10,000 rows.
   Bacon: median and mean, each depth unit and age divisor, exact rounding ties (123456785), `NA` rows, no centre or `min`
-  column, the centre fallback, a `#` first line, empty cells read as 0, decimal commas, quotes, number forms, a depth
-  that overflows in mm, and 10,000 rows.
+  column, the centre fallback, a `#` first line (skipped, P8), empty cells (the row is dropped, P7), decimal commas (P7), a lone CR
+  as line end (P2), quotes, number forms, a depth that overflows in mm (a refusal, P9: `expected` is `{"refused": {"code", "field"}}`
+  instead of `summary`, `rows` and `text_lines`), and 10,000 rows.
 - **Comparison rule for the Python methods (decision Y4):** every number bit-identical (`-0` included), the missing
   pattern and `summary` exactly.

@@ -25,23 +25,23 @@ WHITESPACE_RUN = re.compile(_WS_CLASS + "+")
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _RADIX = {"x": (16, re.compile(r"[0-9a-fA-F]+")), "b": (2, re.compile(r"[01]+")), "o": (8, re.compile(r"[0-7]+"))}
 _INFINITY = {"Infinity": math.inf, "+Infinity": math.inf, "-Infinity": -math.inf}
-_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZÍÁ", "abcdefghijklmnopqrstuvwxyzíá")
 
 # 8 significant digits, rounding half away from zero; the exponent range covers every double (and is not the default context's).
 _PRECISION_8 = Context(prec=8, rounding=ROUND_HALF_UP, Emin=-999_999, Emax=999_999)
 
 
+_LINE_END = re.compile(r"\r\n|\r|\n")
+
+
 def iter_lines(text: str):
-    """The pieces of ``text.split(/\\r?\\n/)``, in order and one at a time: a line ends at every ``\\n``, and a ``\\r`` just
-    before it belongs to the separator. A lone ``\\r``, U+2028 and U+2029 stay inside a line."""
+    """The pieces of ``text.split(/\\r\\n|\\r|\\n/)``, in order and one at a time: a line ends at ``\\r\\n``, at ``\\n`` and at a lone
+    ``\\r`` (decision P2). U+2028 and U+2029 stay inside a line."""
     start = 0
-    while True:
-        end = text.find("\n", start)
-        if end < 0:
-            yield text[start:]
-            return
-        yield text[start:end - 1] if end > start and text[end - 1] == "\r" else text[start:end]
-        start = end + 1
+    for match in _LINE_END.finditer(text):
+        yield text[start:match.start()]
+        start = match.end()
+    yield text[start:]
 
 
 def iter_split(text: str, separator):
@@ -72,9 +72,9 @@ def trim(text: str) -> str:
 
 
 def lower_ascii(text: str) -> str:
-    """A-Z mapped to a-z, nothing else. Where the readers compare names or read numbers this equals
-    ``String.prototype.toLowerCase`` (contract §9.11: only U+0130 and U+212A lowercase to text with an ASCII letter, and
-    neither can complete a compared name)."""
+    """A-Z, Í and Á mapped to a-z, í and á, nothing else (the accents of the range names «mín» and «máx», decision P6).
+    Where the readers compare names or read numbers this equals ``String.prototype.toLowerCase`` (contract §9.11: only U+0130 and
+    U+212A lowercase to text with an ASCII letter, and neither can complete a compared name)."""
     return text.translate(_ASCII_LOWER)
 
 

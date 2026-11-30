@@ -79,9 +79,10 @@ def test_whitespace_is_the_ecmascript_set_exactly():
     assert jstext.trim("﻿  a \x85\x1c　") == "a \x85\x1c"
 
 
-def test_lines_split_at_lf_and_crlf_only():
-    assert list(jstext.iter_lines("a\r\nb\rc\nd e\r\r\n\n")) == ["a", "b\rc", "d e\r", "", ""]
-    assert list(jstext.iter_lines("")) == [""] and list(jstext.iter_lines("\n")) == ["", ""]
+def test_lines_split_at_crlf_lf_and_a_lone_cr():
+    assert list(jstext.iter_lines("a\r\nb\rc\nd\u2028e\r\r\n\n")) == ["a", "b", "c", "d\u2028e", "", "", ""]
+    assert list(jstext.iter_lines("a\u2028b\u2029c\x85d")) == ["a\u2028b\u2029c\x85d"], "only CR, LF and CRLF end a line (decision P2)"
+    assert list(jstext.iter_lines("")) == [""] and list(jstext.iter_lines("\n")) == ["", ""] and list(jstext.iter_lines("\r")) == ["", ""]
 
 
 SPLIT_ALPHABET = "a1.,;\t   \x1c\x85\""

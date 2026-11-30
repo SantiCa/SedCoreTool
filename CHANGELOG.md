@@ -30,6 +30,11 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
   failure is shown, and the text written from a Bacon table is the same as before (card M8.5.8m).
 - Projects whose saved age model has a malformed field (a Bacon table or text that is not text, or a centre other than median/mean) open
   with that field emptied or set to median (card M8.5.8m).
+- **Age models, Bacon tables and records:** files saved with old Macintosh line ends («CSV (Macintosh)») are read line by line; a
+  header such as `depth, age_min, age, age_max` or Clam's `best` column now reads the real age column; Spanish or spaced range names
+  (`mínimo`, `máximo`, `age min`, `edad mín`) are read as the age range; a Bacon table saved with decimal commas is read correctly and a
+  row with an empty cell is dropped instead of becoming 0. Rarely: `5,10` and `5,10,` are the same row, a Bacon table starting with a `#`
+  line opens, and a Bacon conversion that overflows is refused (card M8.5.8p1).
 - **Python package:** scripts can read age models (also Bacon tables) and evaluate computed columns with the program's rules:
   `sedcoretool.records` (`parse_age_model`, `bacon_age_model`, `ages_at`, `depths_at`) and `sedcoretool.formulas` (`Formula`,
   `computed_columns`) (card M8.5.8o).

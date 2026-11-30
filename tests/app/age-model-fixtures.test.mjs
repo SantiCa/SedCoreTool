@@ -50,7 +50,7 @@ test('the command line writes the same bytes into another folder', () => {
 });
 
 test('every core.age_model/1 fixture agrees exactly with the current parseAgeModelDetailed', () => {
-  assert.ok(AGE_FILES.length >= 40);
+  assert.ok(AGE_FILES.length >= 47);
   for (const file of AGE_FILES) {
     const doc = load(file), where = doc.name, { summary, model } = doc.expected;
     assert.equal(doc.format, AGE_FORMAT); assert.equal(file, `${doc.name}.json`); assert.deepEqual(doc.inputs.settings, { version: 1 });
@@ -75,7 +75,7 @@ test('every core.age_model/1 fixture agrees exactly with the current parseAgeMod
 });
 
 test('every core.bacon/1 fixture agrees exactly with the current baconToAgeText (numbers and text)', () => {
-  assert.ok(BACON_FILES.length >= 20);
+  assert.ok(BACON_FILES.length >= 26);
   const seen = { center: new Set(), depth_unit: new Set(), age_divisor: new Set() };
   for (const file of BACON_FILES) {
     const doc = load(file), where = doc.name, { settings, table_text: table } = doc.inputs, { summary, rows, text_lines: lines } = doc.expected;
@@ -85,6 +85,12 @@ test('every core.bacon/1 fixture agrees exactly with the current baconToAgeText 
     assert.ok(['median', 'mean'].includes(settings.center) && ['mm', 'cm', 'm'].includes(settings.depth_unit) && [1, 1000, 1000000].includes(settings.age_divisor), where);
     for (const k of /** @type {const} */ (['center', 'depth_unit', 'age_divisor'])) seen[k].add(settings[k]);
     checkTransportable(table, where);
+    if (doc.expected.refused) {   // P9: a conversion that overflows is refused, as the engine refuses it
+      assert.deepEqual(Object.keys(doc.expected), ['refused']);
+      assert.throws(() => baconToAgeText(table, { center: settings.center, depthUnit: settings.depth_unit, ageDiv: settings.age_divisor }),
+        (e) => e.code === doc.expected.refused.code && e.field === doc.expected.refused.field, `${where}: refusal`);
+      continue;
+    }
     const out = baconToAgeText(table, { center: settings.center, depthUnit: settings.depth_unit, ageDiv: settings.age_divisor });
     assert.deepEqual(lines, out, `${where}: text lines`);
     assert.deepEqual(Object.keys(rows), ['depth', 'age', 'age_min', 'age_max']);
@@ -115,7 +121,7 @@ test('js-numbers.json records ECMAScript Number() and toPrecision(8) exactly', (
 test('fixtures keep the properties they were made to show', () => {
   const age = (n) => load(`age-${n}.json`).expected, bacon = (n) => load(`bacon-${n}.json`).expected;
   assert.ok(Object.is(age('negative-zero-first').model.depth[0], -0) && Object.is(age('negative-zero-second').model.depth[0], 0));
-  assert.deepEqual(age('absent-vs-empty-range-cell').summary, { rows: 0, reversals: 0, range_ignored: 0, bacon: false, issue: 'dupDepth', issue_depth: 5 });
+  assert.deepEqual(age('absent-vs-empty-range-cell').summary, { rows: 2, reversals: 0, range_ignored: 0, bacon: false, issue: null, issue_depth: null });   // P3
   assert.equal(age('dup-depth-largest').summary.issue_depth, 4);
   assert.equal(age('range-ignored-named').summary.range_ignored, 2);
   assert.ok(!('age_min' in age('range-ignored-unnamed').model) && age('range-ignored-unnamed').summary.range_ignored === 0);
@@ -123,16 +129,17 @@ test('fixtures keep the properties they were made to show', () => {
   assert.equal(age('reversals').summary.reversals, 2);
   assert.equal(age('one-row').summary.rows, 0);
   assert.equal(age('bacon-pasted').summary.bacon, true);
-  assert.deepEqual(age('header-age-min-first').model.age, [2, 4]);              // the age_min column, not "age"
-  assert.deepEqual(age('header-same-column').model.depth, age('header-same-column').model.age);
+  assert.deepEqual(age('header-age-min-first').model.age, [3, 5]);              // P5: the "age" column, not "age_min"
+  assert.deepEqual(age('header-same-column').model.depth, [2, 4]);              // P5: the depth is not the age column again
+  assert.equal(age('crlf').summary.rows, 4);                                    // P2: the lone CR ends a line
   assert.deepEqual(age('number-forms').model.depth, [-0, 0.5, 5, 26, 31, 33, 40, 1000]);
   assert.equal(age('large-10000').summary.rows, 10000);
   assert.ok(age('large-10000').summary.reversals > 50 && 'age_min' in age('large-10000').model);
   assert.deepEqual(bacon('rounding-ties').text_lines[0], '123456790, 100000000, 12345679, -123456790');   // ties rounded away from zero
   assert.equal(bacon('rounding-ties-mm').rows.depth[0], 123456790);
-  assert.deepEqual(bacon('depth-overflow-mm').rows.depth, [null, null, 50]);
-  assert.deepEqual(bacon('depth-overflow-mm').text_lines.map((l) => l.split(', ')[0]), ['Infinity', '-Infinity', '50']);
-  for (const n of ['no-centre-column', 'no-min-column', 'one-row', 'comment-first-line']) assert.equal(bacon(n).text_lines, null, n);
-  assert.deepEqual(bacon('empty-cell-is-zero').rows.depth[0], 0);
+  assert.deepEqual(bacon('depth-overflow-mm'), { refused: { code: 'UNSUPPORTED_INPUT', field: 'table_text' } });   // P9
+  assert.equal(bacon('comment-first-line').summary.rows, 2);                                              // P8
+  for (const n of ['no-centre-column', 'no-min-column', 'one-row']) assert.equal(bacon(n).text_lines, null, n);
+  assert.deepEqual(bacon('empty-cell-is-zero').rows.depth, [10, 15]);                                      // P7: rows with an empty cell are dropped
   assert.equal(bacon('large-10000').summary.rows, 10000);
 });

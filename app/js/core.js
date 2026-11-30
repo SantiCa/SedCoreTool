@@ -259,6 +259,20 @@ export function binRows(counts, { top, bottom, binPx, minValid = 0 }) {
   return out;
 }
 
+/** A line ends at CRLF, LF or a lone CR (P2); U+2028 and U+2029 are whitespace inside a line. */
+const LINE_END = /\r\n|\r|\n/;
+// Column names of an age-model header, lower-cased: a name is a prefix of the cell. The range names also read the Spanish forms and
+// "age min" / "edad mín" written with `_`, a space or nothing between the words (P6).
+const DEPTH_NAME = /^(depth|prof|mcd|mbsf|cmcd|ccsf|z)/, AGE_NAME = /^(age|edad|median|mean|cal)/;
+const MIN_NAME = /^(m[ií]n|lower|low|(age|edad)[_ ]?m[ií]n|2\.5)/, MAX_NAME = /^(m[aá]x|upper|high|(age|edad)[_ ]?m[aá]x|97\.5)/;
+/** The cells of one trimmed line of an age-model text or a Bacon table: with ";" or a tab, a decimal comma (spaces inside a cell are
+ * removed); else commas; else whitespace.
+ * @param {string} l
+ * @returns {string[]} */
+const splitCells = (l) => (/[;\t]/.test(l) ? l.split(/\s*[;\t]\s*/).map((x) => x.replace(/\s+/g, '').replace(',', '.')) : l.includes(',') ? l.split(/\s*,\s*/) : l.split(/\s+/));
+/** An empty cell is not a number. @param {string} v */
+const cellNumber = (v) => (v === '' ? NaN : Number(v));
+
 /**
  * Age model "depth, age[, min, max]" per line; comment (#) and invalid lines ignored.
  * V0.37: decimal comma when the separator is ";" or tab ("10,5;3,2"); a header line picks the columns by name
@@ -278,24 +292,30 @@ export function parseAgeModel(text) { return parseAgeModelDetailed(text).model; 
  * @returns {AgeParseResult}
  */
 export function parseAgeModelDetailed(text) {
-  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
-  /** @param {string} l */
-  const split = (l) => (/[;\t]/.test(l) ? l.split(/\s*[;\t]\s*/).map((x) => x.replace(/\s+/g, '').replace(',', '.')) : l.includes(',') ? l.split(/\s*,\s*/) : l.split(/\s+/));
+  const lines = String(text || '').split(LINE_END).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   let iD = 0, iA = 1, iMin = 2, iMax = 3, named = false, bacon = false;
-  const first = lines.length ? split(lines[0]).map((x) => x.replace(/"/g, '').toLowerCase()) : [];
-  if (first.length >= 2 && first.some((x) => x && !Number.isFinite(Number(x)))) {   // header line
-    /** @param {RegExp} re */
-    const find = (re) => first.findIndex((x) => re.test(x));
+  const written = lines.length ? splitCells(lines[0]).map((x) => x.replace(/"/g, '')) : [], first = written.map((x) => x.toLowerCase());
+  // a header line has a cell that is not a number at all, read as written (P4: "Infinity" is a number, "infinity" is not)
+  if (first.length >= 2 && written.some((x) => x && Number.isNaN(Number(x)))) {
+    /** @param {RegExp} re @param {number[]} [except] columns already taken */
+    const find = (re, except = []) => first.findIndex((x, i) => !except.includes(i) && re.test(x));
+    /** @param {number[]} except */
+    const free = (except) => first.findIndex((_, i) => !except.includes(i));
     bacon = ['depth', 'min', 'max', 'median', 'mean'].every((k) => first.includes(k));
-    const d = find(/^(depth|prof|mcd|mbsf|cmcd|ccsf|z)/), a = find(/^(age|edad|median|mean|cal)/);
-    iD = d >= 0 ? d : 0; iA = a >= 0 ? a : (iD === 0 ? 1 : 0);
-    iMin = find(/^(min|lower|low|age_?min|2\.5)/); iMax = find(/^(max|upper|high|age_?max|97\.5)/); named = true;
+    // P5: the range columns first, then the age, then the depth; a name that is not found takes the first column left over
+    iMin = find(MIN_NAME); iMax = find(MAX_NAME); named = true;
+    iA = find(AGE_NAME, [iMin, iMax]); iD = find(DEPTH_NAME, [iA, iMin, iMax]);
+    if (iD < 0) iD = free([iA, iMin, iMax]);
+    if (iA < 0) iA = free([iD, iMin, iMax]);
     lines.shift();
   }
   const pts = [];
+  /** A cell of a split line; a cell the line does not reach is not a number, like an empty one (P3).
+   * @param {number[]} p @param {number} i */
+  const range = (p, i) => (i >= 0 && i < p.length ? p[i] : NaN);
   for (const line of lines) {
-    const p = split(line).map((v) => v === '' ? NaN : Number(v));
-    if (Number.isFinite(p[iD]) && Number.isFinite(p[iA])) pts.push([p[iD], p[iA], iMin >= 0 ? p[iMin] : NaN, iMax >= 0 ? p[iMax] : NaN]);
+    const p = splitCells(line).map(cellNumber);
+    if (Number.isFinite(p[iD]) && Number.isFinite(p[iA])) pts.push([p[iD], p[iA], range(p, iMin), range(p, iMax)]);
   }
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   /** @param {number[]} p @param {number[]} q */
@@ -352,16 +372,17 @@ export function interpAgeRange(model, d) {
 /**
  * V0.28: age–depth table written by Bacon (rbacon, *_ages.txt: depth, min, max, median, mean; depth in cm,
  * ages in cal yr BP, min–max = 95 % interval). Returns age-model text in the core units: "depth, age, min, max".
- * center: 'median' (default) or 'mean'; depthUnit: unit of the core depths; ageDiv: years per age unit (ka = 1000).
+ * center: 'median' (default) or 'mean'; depthUnit: unit of the core depths; ageDiv: years per age unit (ka = 1000). Lines, cells and comment
+ * lines are read as in `parseAgeModelDetailed`. Throws `{code: 'UNSUPPORTED_INPUT', field: 'table_text'}` when a converted value overflows.
  *
  * @param {string | null | undefined} text
  * @param {{center?: string, depthUnit?: DepthUnit, ageDiv?: number}} [options]
  * @returns {string[] | null}
  */
 export function baconToAgeText(text, { center = 'median', depthUnit = 'cm', ageDiv = 1000 } = {}) {
-  const lines = String(text || '').split(/\r?\n/).filter((l) => l.trim());
+  const lines = String(text || '').split(LINE_END).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));   // P8: comment lines are skipped
   if (!lines.length) return null;
-  const head = lines[0].trim().replace(/"/g, '').toLowerCase().split(/[,;\t ]+/);
+  const head = splitCells(lines[0]).map((x) => x.replace(/"/g, '').toLowerCase());
   /** @param {string} k */
   const col = (k) => head.indexOf(k);
   const iD = col('depth'), iMin = col('min'), iMax = col('max'), iC = col(center) >= 0 ? col(center) : col('median') >= 0 ? col('median') : col('mean');
@@ -370,11 +391,14 @@ export function baconToAgeText(text, { center = 'median', depthUnit = 'cm', ageD
   /** @param {number} v */
   const r = (v) => +(+v).toPrecision(8);
   for (const l of lines.slice(1)) {
-    const p = l.trim().split(/[,;\t ]+/).map(Number);
+    const p = splitCells(l).map(cellNumber);   // P7: the cells of an age-model line; an empty cell is not a number
     if ([iD, iMin, iMax, iC].some((i) => !Number.isFinite(p[i]))) continue;
-    out.push(`${r(p[iD] * f)}, ${r(p[iC] / ageDiv)}, ${r(p[iMin] / ageDiv)}, ${r(p[iMax] / ageDiv)}`);
+    out.push([r(p[iD] * f), r(p[iC] / ageDiv), r(p[iMin] / ageDiv), r(p[iMax] / ageDiv)]);
   }
-  return out.length >= 2 ? out : null;
+  if (out.length < 2) return null;
+  // P9: a value that overflows (a depth beyond about 1.8e307 mm) is refused as the engine refuses it; the caller writes nothing
+  if (out.some((row) => row.some((v) => !Number.isFinite(v)))) throw Object.assign(new Error('UNSUPPORTED_INPUT'), { code: 'UNSUPPORTED_INPUT', field: 'table_text' });
+  return out.map((row) => row.join(', '));
 }
 
 /** The smallest of `values` (any iterable): exactly `Math.min(...values)` (Infinity when empty, NaN when one is NaN, -0 below +0), without

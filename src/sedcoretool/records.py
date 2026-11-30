@@ -3,8 +3,10 @@
 Public functions of slice (a) (decision Z17). They read and interpolate exactly as the engine methods ``core.age_model/1``,
 ``core.bacon/1``, ``core.ages/1`` and ``core.depths/1`` do (contract §9.8, §9.10, §9.11; TECHNICAL_DOCUMENTATION §5 and §25.2), by
 calling the same readers (``methods/core_age_model.py::read_age_model``, ``methods/core_bacon.py::read_bacon``) and kernels
-(``kernels/ages.py``). The text readers reproduce the program's JavaScript, including the reading rules that card M8.5.8p may still
-correct; this module documents the behaviour as it is and does not promise those rules.
+(``kernels/ages.py``). The text readers follow the program's JavaScript and the reading rules decided for them (card M8.5.8p1: lines
+end at CR, LF or CRLF; a missing and an empty range cell are alike; the age, depth and range columns of a header are chosen as
+contract §9.11 says; a Bacon table is split like an age-model line); the quirks of the JavaScript that other cards correct are not
+promised.
 """
 
 from __future__ import annotations

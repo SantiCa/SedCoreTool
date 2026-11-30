@@ -109,12 +109,12 @@ def test_bacon_age_model_is_the_model_the_program_reads_from_the_converted_text(
     settings, expected = case["inputs"]["settings"], case["expected"]
     options = {"center": settings["center"], "depth_unit": settings["depth_unit"], "age_unit": AGE_UNIT_OF_DIVISOR[settings["age_divisor"]]}
     text = case["inputs"]["table_text"]
-    if expected["text_lines"] is None:
-        with pytest.raises(ValueError, match="^the text is not a Bacon age-depth table"):
+    if "refused" in expected:                                  # decision P9: a conversion that overflows is refused
+        with pytest.raises(ValueError, match="overflows"):
             bacon_age_model(text, **options)
         return
-    if any(v is None for column in expected["rows"].values() for v in column):
-        with pytest.raises(ValueError, match="overflows"):
+    if expected["text_lines"] is None:
+        with pytest.raises(ValueError, match="^the text is not a Bacon age-depth table"):
             bacon_age_model(text, **options)
         return
     # The box text the page writes (`agemodel.js::baconAgeText`: two comment lines, then the rows), read as the program reads it.

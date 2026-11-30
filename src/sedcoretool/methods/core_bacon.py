@@ -12,15 +12,14 @@ the columns it needs, numbers are read with ``kernels/jstext.py`` (ECMAScript ``
 from __future__ import annotations
 
 import math
-import re
 from array import array
 from dataclasses import dataclass
 from itertools import islice
 
 import numpy as np
 
-from ..kernels.jstext import iter_lines, iter_split, lower_ascii, string_to_number, to_precision_8, trim
-from .core_age_model import CANCEL_EVERY, decoded_text, output_within_limits
+from ..kernels.jstext import iter_lines, lower_ascii, to_precision_8, trim
+from .core_age_model import CANCEL_EVERY, cell_number, decoded_text, iter_cells, output_within_limits
 from .errors import Cancelled
 from .validation import fail
 
@@ -30,7 +29,6 @@ SETTINGS_FIELDS = ("version", "center", "depth_unit", "age_divisor")
 CENTERS = ("median", "mean")
 UNIT_TO_CM = {"mm": 0.1, "cm": 1.0, "m": 100.0}           # core.js::UNIT_TO_CM
 AGE_UNITS = {1: "a", 1000: "ka", 1_000_000: "Ma"}           # age divisor -> unit of the age columns
-SEPARATORS = re.compile(r"[,;\t ]+")
 COLUMNS = ("depth", "age", "age_min", "age_max")
 HEADER_NAMES = frozenset(("depth", "min", "max", "median", "mean"))
 
@@ -78,8 +76,8 @@ def parse(inputs: dict, *, hashes: dict | None = None, memo: dict | None = None,
 
 
 def _cells(line: str, wanted: int) -> list[str]:
-    """The first ``wanted`` cells of ``line.trim().split(/[,;\\t ]+/)``."""
-    return list(islice(iter_split(trim(line), SEPARATORS), wanted))
+    """The first ``wanted`` cells of a trimmed line, as an age-model line is split (decision P7)."""
+    return list(islice(iter_cells(line), wanted))
 
 
 def read_bacon(text: str, center: str, depth_unit: str, age_divisor: int, cancelled=lambda: False) -> np.ndarray:
@@ -87,12 +85,12 @@ def read_bacon(text: str, center: str, depth_unit: str, age_divisor: int, cancel
     lacks a column or fewer than 2 lines are kept. A value that is not finite after conversion stays as it is (±Infinity); ``run``
     refuses it."""
     empty = np.zeros((4, 0), dtype="<f8")
-    lines = (line for line in iter_lines(text) if trim(line))
+    lines = (line for line in map(trim, iter_lines(text)) if line and line[0] != "#")      # decision P8: comment lines are skipped
     header = next(lines, None)
     if header is None:
         return empty
     positions = {}                                            # the first position of each name the reader looks for
-    for index, name in enumerate(iter_split(lower_ascii(trim(header).replace('"', "")), SEPARATORS)):
+    for index, name in enumerate(lower_ascii(cell.replace('"', "")) for cell in iter_cells(header)):
         if name in HEADER_NAMES and name not in positions:
             positions[name] = index
     i_depth, i_min, i_max = positions.get("depth", -1), positions.get("min", -1), positions.get("max", -1)
@@ -109,7 +107,7 @@ def read_bacon(text: str, center: str, depth_unit: str, age_divisor: int, cancel
         cells = _cells(line, wanted)
         if len(cells) < wanted:
             continue                                          # a missing cell is undefined: not finite
-        d, c, lo, hi = (string_to_number(cells[i]) for i in (i_depth, i_center, i_min, i_max))
+        d, c, lo, hi = (cell_number(cells[i]) for i in (i_depth, i_center, i_min, i_max))
         if not all(math.isfinite(v) for v in (d, c, lo, hi)):
             continue
         for column, value in zip(out, (d * factor, c / divisor, lo / divisor, hi / divisor)):
