@@ -684,6 +684,152 @@ apply (Y4 parity, Y7 public functions, Y9 the form of timing targets). Each card
   (the 120 s deadline and the worker's memory remain the only bounds). *Recommended: (a).* **Approved (a) by the maintainer on
   28 Nov 2026.**
 
+#### Decisions for card M8.5.8p (A3)
+
+Collected by the design step of card M8.5.8p (30 Nov 2026) from the quirks that slice (a) ported exactly (contract §9.11, §9.12) and the
+bugs added to the card, so that they are answered once (AGENTS §4 "Migrating a method to Python", §6). Every behaviour below was read in
+the code at `c3d8a8d` (`core.js`, `agemodel.js`, `columns.js`, `sheet.js`, `computedcolumns.js`, `multiproxy.js`, the Python methods and
+kernels) and the examples were run in Node. **(R)** marks a decision whose recommended option changes the results of plausible real data
+(those go to the CHANGELOG "For users"); *rare* marks one that changes them only for unusual files. Implementation cards M8.5.8p1-p4 name
+the decisions they wait for. **Waiting for the maintainer.**
+
+Across the cards:
+
+- **P1 - Method names, fixtures and independent checks.** The fixes change what `core.age_model/1`, `core.bacon/1` and `core.columns/1`
+  return. None of their results is saved (the model, the Bacon rows and the computed columns are derived at every opening) and the
+  engine ships with the page, so no other client depends on `/1`. (a) Keep the names `/1`; change JavaScript and Python in the same
+  commit; regenerate the fixtures with the existing generators after the JavaScript change and list in *As built* every fixture whose
+  expected values changed, old → new; because a regenerated fixture only shows that Python equals the new JavaScript, each decision also
+  gets at least one test whose inputs and expected result are written by hand; the formula corpus (`tests/fixtures/formula-corpus.json`,
+  "every cell must stay identical") is changed only in the entries a decision changes, each named in *As built*; the public functions
+  `sedcoretool.records` and `sedcoretool.formulas` (card M8.5.8o) change their results with the methods, keep their signatures, and their
+  notes "card M8.5.8p may still correct" become the rules; (b) bump the changed methods to `/2` and remove `/1` (the same work plus the
+  registry, specs, mirror and page, for no client). *Recommended: (a).*
+
+Age-model text (`core.js::parseAgeModelDetailed`, `methods/core_age_model.py`):
+
+- **P2 - Line ends (R).** A line ends only at `\n` or `\r\n`; a lone `\r` is whitespace inside a line. A text with old Macintosh line ends
+  (Excel for Mac "CSV (Macintosh)") is one line: `10,1\r20,2\r30,3` gives no model (shown as "no model"; nothing wrong is computed). The
+  Bacon reader and the record reader `log.js::parseTable` (JavaScript only, Z16) split lines the same way. (a) Keep; (b) a line ends at
+  `\r\n`, `\n` or a lone `\r` in the age-model and Bacon readers of both implementations (`kernels/jstext.py::iter_lines`); U+2028 and
+  U+2029 stay whitespace; (c) as (b), and also in `log.js::parseTable`, so that every text reader of the program splits lines alike.
+  Such files then give a model (or a record) where they gave none; fixture `age-crlf` changes. *Recommended: (c).*
+- **P3 - An absent and an empty range cell (*rare*).** `5,10` (no third cell) and `5,10,` (an empty one) are different rows, so
+  `5,10\n5,10,\n6,11` stops with `dupDepth` at 5 and gives no model. (a) Keep; (b) an absent cell is *not a number*, like an empty one, so
+  such rows are identical and merged (Python drops its absent/empty bookkeeping). The range itself cannot change: either cell already
+  drops it. Fixture `age-absent-vs-empty-range-cell` changes. *Recommended: (b).*
+- **P4 - Which first line is a header.** A first line counts as a header when a cell is not a *finite* number, so a data line holding
+  `Infinity` or `1e400` is dropped as a header and, with no range names in it, the range of every later row is lost (fixture
+  `age-header-infinity`). (a) Keep; (b) a header needs a cell that is not a number at all (`Number(x)` is NaN). No real file is affected.
+  *Recommended: (b).*
+- **P5 - Which cell is the age, the depth and the range (R).** Each column is the first header cell that matches its names, independently,
+  so a range column can also be the age, and the fallbacks ignore the other choices. Run today: `depth, age_min, age, age_max` takes
+  `age_min` as the age (range kept, so the model silently uses the lower bound); the header of Clam's `*_ages.txt` (`depth min.95%
+  max.95% best accrate`, as recalled from the clam R package, not checked against a file in this repository) takes `min.95%` as the age;
+  `Age, Tiefe` (no depth name, age first) makes depth = age (an identity model). (a) Keep; (b) the minimum and maximum are chosen first, as
+  today; the age is the first cell matching the age names that is neither of them; the depth the first cell matching the depth names
+  that is none of them; then a missing depth is the first column that is not the age, minimum or maximum, and a missing age the first
+  column that is not the depth, minimum or maximum. Without a header, and for every header today read correctly (Bacon's, `depth, age,
+  min, max`, `x, depth_cm`), nothing changes; the three examples become: age = `age`, age = `best`, depth = column 1. Fixtures
+  `age-header-age-min-first` and `age-header-same-column` change. *Recommended: (b).*
+- **P6 - Spanish and spaced range names (R).** The range names are ASCII prefixes, so `profundidad;edad;mínimo;máximo` reads no range
+  (silently: `range_ignored` is reported only when both range columns were named), and neither do `edad mín` or `age min` with a space,
+  which with P5 (b) could otherwise be taken as the age. (a) Keep; (b) the minimum names also match `mín`, `age min`, `edad min` and
+  `edad mín` (`_`, a space or nothing between the words: in `;` and tab lines spaces are removed before the header is read) and the
+  maximum names `máx`, `age max`, `edad max`, `edad máx`; `Í` and `Á` are lower-cased too (`String.prototype.toLowerCase` does; Python's
+  `lower_ascii` must add the two letters, and contract §9.11's lower-case note changes); (c) as (b) plus `inferior` and `superior` as whole
+  words (not `inf`, which `Infinity` would match). Fixture `age-header-spanish` changes. *Recommended: (b).*
+
+Bacon tables (`core.js::baconToAgeText`, `agemodel.js::baconBoxText`, `methods/core_bacon.py`):
+
+- **P7 - Cells of a Bacon table (R).** Header and rows are split at runs of `,`, `;`, tab and space; an empty or blank cell is 0; a decimal
+  comma is a separator. A table saved by a spreadsheet with decimal commas, `depth;min;max;median;mean` then `10,5;1200,3;1300,1;1250,2;
+  1251,0`, gives the row `10, 0.003, 0.005, 1.2` with no warning (run today); a leading separator shifts a row's cells. (a) Keep; (b) header
+  and rows are split by the age-model cell rule (`;` or tab: decimal comma; else `,`; else whitespace) and an empty cell is not a number
+  (that row is dropped, as any malformed row); (c) as (b), and the number of dropped rows is shown (a summary field and a text). rbacon's
+  own output (tab or space, decimal points) gives the same rows; a line mixing separators (`1, 2 3`) is then dropped. Fixtures
+  `bacon-decimal-comma-splits` and `bacon-empty-cell-is-zero` change. *Recommended: (b).*
+- **P8 - Comment lines in a Bacon table (*rare*).** `#` lines are not skipped, so a table with a leading comment is not recognised: the
+  file goes into the box as plain text, read with years as ages and centimetres as depths, and the status says a pasted Bacon table must
+  be opened with the file button. (a) Keep; (b) lines starting with `#` after trimming are skipped, as in the age-model reader. Fixture
+  `bacon-comment-first-line` changes. *Recommended: (b).*
+- **P9 - A conversion that overflows.** Only a depth beyond about 1.8e307 mm: the engine refuses it (maintainer, 29 Nov 2026) and
+  JavaScript writes `Infinity` into the text. (a) Keep; (b) JavaScript refuses too: `baconToAgeText` throws an error with code
+  `UNSUPPORTED_INPUT` and field `table_text`, which the page's existing handler shows as the engine's refusal, writing nothing. Fixture
+  `bacon-depth-overflow-mm` records the refusal in both. *Recommended: (b).*
+- **P10 - The age unit «yr BP» (R).** The unit select offers `ka`, `yr BP` and `Ma`, but `baconBoxText` knows `a`, `ka`, `Ma` and divides
+  by 1000 for `yr BP` (card "Also" (1)), so Bacon ages in yr BP are 1000 times too small under a header that says yr BP. Found while
+  checking: `core.js::AGE_YEARS` (`unitFactor`) and `columns.js::AGE_TO_KA` lack `yr BP` too, so a record whose ages are in ka imported
+  into a core in yr BP is not converted (factor 1, `columns.js::addRecordFromTable`), the record unit select (a, ka, Ma) cannot preselect
+  the core's unit, and the core column's age display unit (`logStyleOf`) cannot convert from yr BP. (a) Fix only the Bacon divisor;
+  (b) one table of years per age unit, `core.js::AGE_YEARS` with `'yr BP': 1`, used by `baconBoxText`, `unitFactor` and `columns.js`
+  (`AGE_TO_KA` derived from it); the record dialog preselects `a` for a core in yr BP; the page sends `age_divisor` 1, so `core.bacon/1`
+  is unchanged (its columns are labelled `a`). The saved unit text `yr BP` stays. Records imported earlier keep their stored values.
+  *Recommended: (b).*
+- **P11 - Changing the age unit of a Bacon model (R).** Changing the centre converts the stored table (`age.bacon`) again; changing the
+  age unit does not, so the box keeps numbers of the old unit under the new name (ka numbers called Ma). (a) Keep; (b) with a stored
+  Bacon table, an age-unit change converts it again as a centre change does (engine: `core.bacon/1`), header included; a plain age text is
+  only relabelled, as today; (c) keep, with a warning. *Recommended: (b).*
+- **P12 - Projects saved with the «yr BP» bug.** Their `age.text` holds the ÷1000 numbers. (a) Nothing; the CHANGELOG tells users to open
+  the table again; (b) on load, a notice for each core in yr BP with a stored Bacon table; (c) on load, for each such core, convert its
+  stored table with the old divisor 1000 (JavaScript, or `core.bacon/1` with the engine on); only when the data lines of the saved text
+  equal that conversion exactly (an unedited buggy conversion) is the table converted again with divisor 1 and the text replaced, and a
+  message names the cores; an edited text is left as it is; a refusal leaves it and is shown. The new text is written at the next save.
+  *Recommended: (c)*: nothing a user edited changes, and no notice repeats after the repair.
+
+Formulas (`sheet.js`, `kernels/formula.py`):
+
+- **P13 - A string or name acting as an operator.** In five places the parser reads only a token's text, so `2 "^" 3` = 8, `[-]5` = −5,
+  `sum(1 "," 2)` = 3. (a) Keep; (b) only operator tokens act as operators: a string or name there is an operand (`[-]` is the column
+  named `-`) or a syntax error (`2 "^" 3` gives `extra`). No real formula is affected. *Recommended: (b).*
+- **P14 - `mean`, `std`, `median` read only their first argument (R).** `mean(a, b)` = `mean(a)` while `sum(a, b)` uses both (Z9 kept
+  it); in the free sheet `=MEAN(A1, A2)` gives A1. (a) Keep; (b) every argument, pooled as `sum` and `count` and as a spreadsheet's
+  `AVERAGE`, `STDEV`, `MEDIAN` (also `average`, `stdev`); the row-wise mean of two columns stays `([a] + [b]) / 2`; (c) more than one
+  argument is `argKind`. The corpus entry `mean(a, b)` changes. *Recommended: (b).*
+- **P15 - Numeric arguments of `movavg` and `round`.** `movavg(x, n)` reads a text n as a number (`"5"`), a missing n as 0 and NaN bounds
+  as 0, and a negative n takes ECMAScript `slice` windows from the end (`movavg(x, -3)` on 8 rows: row 0 the mean of rows 2-6, the others
+  missing); `round(x, d)` reads a text d as a number and a missing or NaN d as 0. (a) Keep; (b) n and d must be present (finite) numbers,
+  otherwise `argKind`; `movavg` also needs n ≥ 1; `round` keeps truncating d and requiring 0-100; an argument not given keeps its default
+  (3, 0); the negative-n branch of the cost rule (contract §9.12 "Cost") goes. `movavg(x, 5)`, `round(x, 2)` are unchanged; fixture
+  `bounds-cost` changes. *Recommended: (b).*
+- **P16 - `movavg` with an even n.** `movavg(x, 4)` averages 5 rows (2⌊n/2⌋ + 1, stated in TECHNICAL §17.3). (a) Keep, documented;
+  (b) an even n is `argKind`; (c) exactly n rows with an asymmetric window. (b) and (c) change or break saved columns of users who wrote
+  an even n. *Recommended: (a).*
+- **P17 - Values that are not finite.** Scalar results are not filtered (`if(exp(1000), 1, 2)` = 1, `if(sqrt(-1), 1, 2)` = 2), and
+  `movavg`, `diff`, `cumsum` and `if` can leave ±Infinity or NaN cells in a computed column for later formulas (contract §9.12
+  "Differences" 3), although TECHNICAL §17.3 says a computed column holds only numbers and missing values. (a) Keep; (b) a value that is
+  not a finite number is missing at every step (scalars as cells, every cell a function produces), so computed columns hold only numbers
+  and missing values. Only overflows and domain errors are affected; fixture `overflow-kept` changes. *Recommended: (b).*
+- **P18 - A missing or text condition of `if` (R, *rare*).** A missing, text or absent scalar condition picks by truthiness (missing:
+  the second branch; `"a"`: the first), while a missing cell of a column condition gives missing (Z9 kept it). `if(mean([x]) > 5, 1, 0)`
+  on a core whose `x` is empty gives 0 in every row. (a) Keep; (b) such a condition gives missing in every row, as a missing cell does.
+  Fixture `if-truthiness` changes. *Recommended: (b).*
+- **P19 - `round(-0.4)` is −0.** The program writes −0 as `0` everywhere (`Number::toString`, CSV) and NumPy's `round` also gives −0.0;
+  only `sedcoretool.formulas` shows `-0.0`. (a) Keep; (b) +0. *Recommended: (a)*: nothing visible changes.
+- **P20 - `log` is the natural logarithm; `sum()` of nothing is 0.** As in R, NumPy and JavaScript and as TECHNICAL §17.3 says, while a
+  spreadsheet's `LOG` is base 10. (a) Keep both; (b) `log` becomes an error asking for `ln` or `log10` (saved formulas fail visibly);
+  (c) `log` becomes base 10 (saved columns change silently). *Recommended: (a).*
+
+Interface (`sheet.js::tokenize`, `computedcolumns.js`, `datatab.js`, `multiproxy.js::addImported`):
+
+- **P21 - `badChar` outside the BMP** (card "Also" (4)). With the engine off, `a + 😀` reports the lone unit `\ud83d` (shown as �); with
+  the engine on the page shows the whole character. (a) Keep; (b) `tokenize` reports the whole code point (also in the free sheet). No
+  result changes; contract §9.12 "Differences" 6 goes. *Recommended: (b).*
+- **P22 - One error per computed column for every core** (card "Also" (3)). `applyComputedColumns` sets `col.error` core by core, so a
+  formula that fails in one core and succeeds in a later one shows **no** error (the success clears it), and different failures show the
+  last core's (with the engine, the last result to arrive). The translated `error` text is also written into the project file (`sheet:
+  S.sheet`), although loading never reads it (Z13). (a) Keep; (b) errors per core, kept on the core at run time and never saved; the
+  formula form lists each core where it fails with its error (the first five, then "and n more"); the project file no longer holds
+  `error`; (c) one combined message ("fails in n cores: first error"). *Recommended: (b).*
+- **P23 - An import merged with the previous age model (R)** (card "Also" (2)). `addImported` merges age-only and depth-based imports of
+  a core with `core.ageModel?.model` and only then applies the imported age text; with the engine on, the new text's model is not even
+  published yet. The merged depths are stored in `core.imp` and saved: re-importing a core table with an updated age model places its
+  age-only rows at the depths of the old one. (a) Keep and document; (b) when the import brings an age text, the merge uses that text's
+  model (JavaScript: parsed first; engine: `core.age_model/1` requested and awaited, so `addImported` and its callers become
+  asynchronous; a failure rejects that core visibly and merges nothing with another model); otherwise the core's current model, as today.
+  Only imports that bring a new age text and mix age-only with depth rows change; existing projects keep what they hold.
+  *Recommended: (b).*
+
 #### M8.5 cards
 
 Written by design card A1 from [contract §9](roadmap-engine-contract.md#9-methods-of-section-core-and-project-scope-methodrun-card-a1).
@@ -1331,32 +1477,127 @@ after. The order is the order of this list; cards written later go before the ga
   - *Tests:* each function equals its method on the fixtures; argument errors (`ValueError`, `TypeError`) with their messages; the
     architecture test; every existing test unchanged. `pytest`, `ruff`.
   - *Done when:* development gate.
-- [ ] **M8.5.8p - Correct the JavaScript quirks ported in slice (a)** (asked by the maintainer on 28 Nov 2026; a design block first).
-  - *Goal:* the quirks that slice (a) recorded and ported exactly are corrected in both implementations (the JavaScript stays the default
-    until the engine is), each by a decision of the maintainer, with fixtures regenerated and the CHANGELOG "For users" entry.
-  - *Known quirks (contract §9.11, §9.12):* age-model text: an absent and an empty range cell are different rows (`5,10` / `5,10,` give
-    `dupDepth`); the first prefix match chooses a column (`age_min` before `age` becomes the age); a first line holding `Infinity` or
-    `1e400` is a header; a header without a depth name whose column 0 matches the age gives depth = age; `mínimo` is not a minimum; a lone
-    `\r` and U+2028 do not end a line; Bacon tables: an empty or blank cell reads 0, a decimal comma splits cells, `#` lines are not
-    skipped; formulas: in five places a string or bracketed name acts as an operator (`2 "^" 3` = 8); `mean`, `std` and `median` use
-    only their first argument; `movavg` with a negative n uses `slice` wrap-around; `round(-0.4)` gives −0; scalar results are not
-    filtered for finiteness (`if(exp(1000), 1, 2)` = 1); a text `n` or round digits are coerced.
-  - *Also (found in M8.5.8m, added 29 Nov 2026; real bugs, not quirks):* (1) **a Bacon table opened with the age unit «yr BP» is divided
-    by 1000** while its header says yr BP: the divisor table (`agemodel.js::baconBoxText`, formerly `app.js`) has keys `a`, `ka`, `Ma` and
-    the select offers `yr BP`, which falls back to 1000; both modes, and the engine labels those columns `ka`. (2) `multiproxy.js::addImported`
-    merges with the core's previous age model (`mergeMixedImports(core.imp, imp, core.ageModel?.model)` before the new `ageText` is
-    applied). Each with a test that fails before the fix; (1) changes results for users and goes in the CHANGELOG "For users".
-  - *Also (found in M8.5.8n, added 30 Nov 2026):* (3) a computed column's `error` is one field per sheet column shared by every core: with
-    a formula applied to several cores that fails differently per core, JavaScript shows the last core's error and the engine the last
-    core to publish; decide per-core errors or a combined message. (4) `badChar` outside the BMP still shows a lone surrogate with the engine
-    off (`sheet.js`); the engine path shows the whole character.
-  - *Steps:* (1) a design block lists each quirk with options (keep, fix, error) and a recommendation, answered once by the maintainer;
-    (2) one card or step per group (age text, Bacon, formulas), each changing `core.js`/`sheet.js` and the Python methods together,
-    regenerating fixtures, and listing the changed results.
-  - *Model:* most capable, effort high for the design block; medium for the fixes.
-  - *Done when:* every listed quirk is decided and the decided fixes are delivered; development gate.
+- [ ] **M8.5.8p - Correct the JavaScript quirks ported in slice (a)** (asked by the maintainer on 28 Nov 2026). Parent card. *Design done
+  30 Nov 2026* (most capable, high): decisions P1-P23 ([A3](#decisions-for-card-m858p-a3)), **waiting for the maintainer**; implementation
+  cards M8.5.8p1-p4 below, in that order.
+  - *Goal:* the quirks that slice (a) recorded and ported exactly, and the bugs found since, are corrected in both implementations (the
+    JavaScript stays the default until the engine is), each by a decision of the maintainer, with fixtures regenerated and the CHANGELOG
+    "For users" entry.
+  - *Known quirks and bugs* (contract §9.11, §9.12; each verified at `c3d8a8d`): age-model text → P2-P6; Bacon tables → P7-P9; formulas →
+    P13-P20. The "Also" items added on 29-30 Nov 2026: (1) the «yr BP» Bacon divisor → P10 (with P11, P12); (2)
+    `multiproxy.js::addImported` merging with the previous age model → P23; (3) a computed column's `error` shared by every core → P22;
+    (4) `badChar` outside the BMP with the engine off → P21.
+  - *Steps:* (1) design block A3 (done); (2) M8.5.8p1-p4, each changing the JavaScript and the Python together where both exist,
+    regenerating fixtures and listing the changed results.
+  - *Model:* most capable, effort high for the design block; each implementation card states its own.
+  - *Done when:* P1-P23 are answered and M8.5.8p1-p4 are done; development gate.
+- [ ] **M8.5.8p1 - Age-model text and Bacon tables read by the decided rules** (waits for P1-P9).
+  - *Goal:* `parseAgeModelDetailed`/`core.age_model/1` and `baconToAgeText`/`core.bacon/1` follow P2-P9 in JavaScript and Python, the
+    record reader splits lines as P2 decides, the fixtures are regenerated, and every changed result is listed.
+  - *Read first:* decisions P1-P9; contract §9.11; `core.js` (`parseAgeModelDetailed`, `baconToAgeText`); `agemodel.js` (`baconAgeText`,
+    `baconBoxText`) and the `ageFile` handler and `baconText` in `app.js` (how a refusal is shown, for P9); `log.js::parseTable` (its line
+    split only); `methods/core_age_model.py` (`iter_cells`, `_header`, `read_age_model`, `_same_cells`, `_model`); `methods/core_bacon.py`
+    (`read_bacon`, `run`); `kernels/jstext.py` (`iter_lines`, `lower_ascii`); `tools/make_age_model_fixtures.mjs` and
+    `tests/fixtures/age_model/README.md`; TECHNICAL_DOCUMENTATION §5.
+  - *Change:* `core.js`; `log.js` (line split only, P2 (c)); `agemodel.js` (only if P9 needs it); `core_age_model.py`, `core_bacon.py`,
+    `jstext.py`; the generator's cases and descriptions ("Quirk:" texts become the rule) and the regenerated fixtures; tests
+    (`tests/app/age-model-fixtures.test.mjs`, `tests/app/agemodel.test.mjs`, the record-reader tests, `tests/test_core_age_model.py`,
+    `tests/test_jstext.py`, `tests/test_records.py`); contract §9.11 (lines, header, rows, Bacon lines and cells, lower case, the overflow);
+    TECHNICAL_DOCUMENTATION §5 and §16 (record lines); `records.py` docstrings (no code change).
+  - *Do not touch:* `interpAge`, `core.ages/1`, `core.depths/1`; the `toPrecision(8)` rounding and the page's text template of Z7; the saved
+    fields; age units (card M8.5.8p2); `app.js` beyond wiring.
+  - *Model:* fast, effort medium (bounded rules checked by exact fixtures and hand-written expectations; no saved format changes).
+  - *Steps:* (1) P2: lines end at `\r\n`, `\n` or a lone `\r` in both readers of `core.js`, in `jstext.py::iter_lines` and (if (c)) in
+    `log.js::parseTable`. (2) P3: a short line's range cell is NaN in JavaScript; Python drops the absent bookkeeping. (3) P4: a header
+    needs a cell whose `Number()` is NaN. (4) P5: range columns first, then age, then depth, then the fallbacks, as P5 states; in Python
+    the header pass collects every match before choosing. (5) P6: the added names and the lower-casing of `Í` and `Á` in both. (6) P7:
+    Bacon header and rows split with the age-model cell function (JavaScript: one shared `split`; Python: `iter_cells`); an empty cell
+    is not a number. (7) P8: `#` lines skipped. (8) P9: `baconToAgeText` throws `{code: 'UNSUPPORTED_INPUT', field: 'table_text'}` when a
+    converted value is not finite; the page shows it with `age.baconRefused` and writes nothing, as for the engine. (9) Regenerate the
+    fixtures; add cases: a lone-CR text and a lone-CR Bacon table, Clam's header, `Age, Tiefe`, `age min` with a space, `MÍN`/`mín`,
+    a Bacon table with decimal commas, a `#` first line, a leading separator. (10) Documents.
+  - *Tests:* for each of P2-P9 a JavaScript and a Python test with inputs and expected results written by hand, each failing before the
+    change; every age-model fixture in both implementations (Y4 exact); `node tools/make_age_model_fixtures.mjs --check`; `npm test`,
+    typecheck, `python tools/build_standalone.py`, `pytest`, `ruff`.
+  - *Done when:* development gate; *As built* lists each changed fixture (old → new) and the changed results for the director's
+    CHANGELOG ("For users": P2, P5, P6, P7; rare: P3, P8); `app.js` lines before and after.
+- [ ] **M8.5.8p2 - The age unit «yr BP» counted in years** (waits for P1, P10-P12).
+  - *Goal:* `yr BP` is years in every conversion of the program; an age-unit change converts a stored Bacon table again; projects saved
+    with the ÷1000 conversion are repaired on load as P12 decides.
+  - *Read first:* decisions P10-P12; `core.js` (`AGE_YEARS`, `unitFactor`, `baconToAgeText`); `agemodel.js` (`baconBoxText`,
+    `savedAgeFields`); `columns.js` (`AGE_TO_KA`, `logStyleOf`, `addRecordFromTable`, `recordAxisUnit`, the record unit select);
+    `app.js` (`setAge`, `baconText`, the `ageUnits` and `ageCenter` listeners, where a loaded core gets `savedAgeFields` and
+    `readCoreAgeModel`); `engineagemodel.js::bacon`; `methods/core_bacon.py` (`AGE_UNITS`); contract §9.11 (`core.bacon/1` inputs);
+    TECHNICAL_DOCUMENTATION §5 and §16.
+  - *Change:* `core.js` (`AGE_YEARS`); `agemodel.js` (the divisor from `AGE_YEARS`; a pure function that decides, from the saved text and
+    the old conversion's rows, whether a core is an unedited ÷1000 conversion); `columns.js`; wiring in `app.js` (the unit listener; the
+    repair after load); `i18n.js` (the message naming repaired cores, Spanish and English); tests; contract §9.11 (the page sends
+    `age_divisor` 1 for `a` and `yr BP`); TECHNICAL_DOCUMENTATION §5.
+  - *Do not touch:* the saved unit text `yr BP` and the stored `age.bacon`; `core.bacon/1` (settings and column units); the compatibility
+    identifiers of AGENTS §3 item 4; any age text that is not an unedited ÷1000 conversion.
+  - *Model:* most capable, effort medium (rewrites saved age text on load; a mistake changes users' ages).
+  - *Steps:* (1) `AGE_YEARS` gains `'yr BP': 1`; `columns.js::AGE_TO_KA` is derived from it; the record dialog preselects `a` for a core
+    in yr BP. (2) `baconBoxText` takes the divisor from `AGE_YEARS`. (3) P11: with a stored Bacon table, the `ageUnits` listener converts
+    it again through `baconText`, as the centre listener does. (4) P12 (c): after loading, for each core in yr BP with a stored table, the
+    table is converted with divisor 1000 (the same `convert` path: `baconToAgeText`, or `core.bacon/1` with the engine on); when the data
+    lines (the lines after the `#` lines) of the saved text equal that conversion's lines exactly, the table is converted with divisor 1
+    and the box text replaced; one message names the repaired cores; a refusal changes nothing and is shown. (5) Documents.
+  - *Tests:* Node: `baconBoxText` with `yr BP` gives years (fails before); `unitFactor('ka', 'yr BP', 'age')` = 1000 (fails before);
+    `logStyleOf` converts from yr BP; the repair replaces an unedited ÷1000 text, leaves an edited one, a `ka` core and a core without a
+    table, and works through a fake engine `convert`; an age-unit change re-converts a stored table; `npm test`, typecheck, standalone
+    build, `tests/e2e/desktop.mjs` engine off and on; `pytest -k bacon` (unchanged).
+  - *Done when:* development gate; the changed results listed for the CHANGELOG ("For users": P10, P11, P12); `app.js` lines before and
+    after.
+- [ ] **M8.5.8p3 - The formula language corrected** (waits for P1, P13-P21).
+  - *Goal:* `sheet.js` and `kernels/formula.py` follow P13-P21 (the free sheet shares the JavaScript changes, Z15), the core_columns
+    fixtures are regenerated, the corpus changes only where a decision changes it, and every changed result is listed.
+  - *Read first:* decisions P13-P21; contract §9.12 (lexical rules, syntax and its five token-text places, values, functions, "Cost",
+    "Rules that differ from Python's defaults", "Differences" 3 and 6); `sheet.js` (`tokenize`, `parseFormula`, `FUN`, `movavgAdditions`,
+    `roundDigits`, `zip`, `map1`, `evalColumn`, `evalCells`); `kernels/formula.py` (`tokenize`, the parser, `_truthy`, `_if`, `_movavg`,
+    `movavg_additions`, `_round`, `_mean_function`, `_std_function`, `_median`, `_zip`, `_map1`, `_column`, `evaluate`);
+    `tools/make_core_columns_fixtures.mjs` and its README; `tests/app/formula-corpus.test.mjs`; TECHNICAL_DOCUMENTATION §17.3, §17.4.
+  - *Change:* `sheet.js`; `kernels/formula.py` (and `methods/core_columns.py` only if a rule needs it); the generator's cases and the
+    regenerated fixtures; the corpus entries a decision changes; tests (`tests/app/sheet.test.mjs`, `tests/app/core-columns-fixtures.test.mjs`,
+    `tests/test_core_columns.py` including `test_precedence_associativity_and_the_token_text_quirks`, `tests/test_formulas.py`); contract
+    §9.12; TECHNICAL_DOCUMENTATION §17.3, §17.4 and §25 (the note on `sedcoretool.formulas`); `formulas.py` docstring (no code change).
+  - *Do not touch:* the bounds of Z10 and Z18 other than the removed negative-n branch; the error keys and their codes (no new key);
+    `fillLinear`; the page's request (`enginecolumns.js`); the Z11 tolerances.
+  - *Model:* fast, effort medium (bounded rules checked by exact fixtures, Z11 and hand-written expectations).
+  - *Steps:* (1) P13: the five places test the token kind. (2) P14: `mean`, `average`, `std`, `stdev`, `median` pool every argument.
+    (3) P15: n and d checked as present numbers (`argKind`), n ≥ 1; the cost rule and `movavgAdditions`/`movavg_additions` lose the
+    negative branch. (4) P17: every scalar result and produced cell that is not finite becomes missing. (5) P18: a missing, text or absent
+    scalar condition gives missing. (6) P21: `tokenize` reports the whole code point. (7) P16, P19, P20 as decided (if kept, only the
+    contract's "quirk" wording becomes the rule). (8) Regenerate the fixtures; add cases for each change, including a non-BMP `badChar`
+    (the generator's lone-surrogate guard stays). (9) Documents.
+  - *Tests:* for each changed decision a JavaScript and a Python test with inputs and expected results written by hand, each failing
+    before the change; every core_columns fixture within Z11; `node tools/make_core_columns_fixtures.mjs --check`; the corpus test;
+    `npm test`, typecheck, standalone build, `pytest`, `ruff`.
+  - *Done when:* development gate; *As built* lists each changed fixture and corpus entry (old → new) and the changed results for the
+    CHANGELOG ("For users": P14, P18; P13, P15, P17 only for malformed or overflowing formulas).
+- [ ] **M8.5.8p4 - Formula errors per core and imports merged with their own age model** (waits for P1, P22, P23).
+  - *Goal:* the Data tab shows each core's formula error, the project file no longer holds the error text, and an import that brings an
+    age text merges with that text's model in both modes.
+  - *Read first:* decisions P22, P23; `computedcolumns.js` (`applyComputedColumns`, `applyEngineColumns`); `datatab.js` (where `fcol.error`
+    and the column-header error are shown); `enginecolumns.js` (outcome errors); `app.js` (the project's `sheet` on save, the caller of
+    `applyComputedColumns`, `readCoreAgeModel`); `multiproxy.js` (`addImported`, its demo and import callers); `geo.js::mergeMixedImports`;
+    `engineagemodel.js` (`request`, `all`); TECHNICAL_DOCUMENTATION §16 (age-only tables) and §17.3.
+  - *Change:* `computedcolumns.js` (errors kept per core, at run time); `datatab.js`; wiring in `app.js` (the saved `sheet` without
+    `error`); `multiproxy.js` (`addImported` and its callers asynchronous); `i18n.js` (the per-core list, Spanish and English); tests;
+    TECHNICAL_DOCUMENTATION §16 and §17.3.
+  - *Do not touch:* `sheet.js`; `mergeMixedImports`' algorithm; the format of `core.imp`; `cleanSheetColumns` (it already ignores
+    `error`); the engine methods.
+  - *Model:* most capable, effort medium (an asynchronous import writes `core.imp`, which is saved; errors move out of the saved sheet).
+  - *Steps:* (1) P22: each core keeps the errors of its formulas (JavaScript and engine paths, the pending engine state keeping the last
+    ones); the form lists the failing cores; the saved `sheet.columns` entries omit `error`. (2) P23: `addImported` uses the imported
+    text's model (JavaScript: `parseAgeModel` of it before merging; engine: request it, await `engineAgeModel.all([core])`, reject the
+    core visibly on failure); callers await it. (3) Documents.
+  - *Tests:* Node: a formula failing in one core and succeeding in a later one shows the failing core (fails before: the error is
+    cleared); two cores with different errors both listed; the saved project has no `error`; an import with an age text merges with the
+    new model (fails before) in JavaScript and through a fake engine, and an engine failure rejects that core; `npm test`, typecheck,
+    standalone build, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; the changed results listed for the CHANGELOG ("For users": P22, P23); `app.js` lines before and after.
 - [ ] **M8.5.9 - Milestone gate of slice (a).** Before it come cards M8.5.8a-M8.5.8o (written by design card A2, 27 Nov 2026; decisions
-  Z1-Z17). The record reader is not part of slice (a) (Z16).
+  Z1-Z17) and M8.5.8p1-p4 (design A3, decisions P1-P23). The record reader is not part of slice (a) (Z16).
   - *Goal:* the milestone gate on one commit, with the desktop end-to-end steps of every slice (a) path (`core.ages/1`, `core.depths/1`,
     `core.age_model/1`, `core.bacon/1`, `core.columns/1`, the many-core step of M8.5.8a), engine on and off.
   - *Model:* fast, effort low (reading CI results).
