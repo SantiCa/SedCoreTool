@@ -2,10 +2,12 @@ import { pxPerCm, depthAtRow, rowAtDepth } from './sectiondepth.js';
 /* Figures: representative traces, interpreted core, logs, location map and range chart. */
 import { $, S, clsById, fmt, hex, uid } from './state.js';
 import { tickFieldsHTML, arrowFormHTML, axesFormHTML, colOrderHTML, colView, editableColView, buildColumnLog, colorsFormHTML, columnImages, compositeData, coreImages, logRecords, logStyleOf, mode, ndFormHTML, onStyleInput, reduceRGBA, scheduleLog, taxaFormHTML, styleFormHTML, syncColOrder } from './columns.js';
-import { busy, clsAbbr, compositeMarks, compositeTaxonPoints, curCore, effClassArray, effClassId, esc, idListOf, idMode, legendOf, markDirty, needPixels, requestRender, safe, saveFile, toast, touchReducedCache } from './app.js';
+import { busy, clsAbbr, compositeMarks, compositeTaxonPoints, curCore, effClassArray, effClassId, engineSamples, esc, idListOf, idMode, legendOf, markDirty, needPixels, requestRender, safe, saveFile, toast, touchReducedCache } from './app.js';
 import { GROUP_COLORS, buildGeoLog, eventShadeFormHTML, eventShadeSettings, fetchImage, geoComputeSamples, geoFigureTracks, geoFigureVars, geoLand, geoOverlay, geoRT, mapNetConsent, renderGeoMap } from './multiproxy.js';
 
 import { UNIT_TO_CM, hasId, interpAge, topAt, minOf, maxOf } from './core.js';
+import { coreEnginePending } from './enginedepths.js';
+import { coreRowAges } from './enginesamples.js';
 import { coreAges } from './geo.js';
 import { vec } from './learn.js';
 import { buildLogSVG, buildRangeSVG, taxaOptions, invertModel, extraTicks, noDataDefs, mergedStyle, noDataGaps, noDataRect, rowsRange, validHexColor, verticalTicks } from './log.js';
@@ -444,7 +446,7 @@ function rangeSelectedRecords(D, view, selectedNames, core = curCore()) {
   if (!proxyNames.length || !core) return fromRecords;
   const f = UNIT_TO_CM[core.units || 'm'] / UNIT_TO_CM[D.base];
   const xs = D.axis === 'age'
-    ? (coreAges(core) || (D.model && core.depth ? core.depth.map((d) => (d == null ? null : interpAge(D.model, d * f))) : null))
+    ? (coreRowAges(core, !!engineSamples, coreEnginePending([core]), coreAges) || (!engineSamples && D.model && core.depth ? core.depth.map((d) => (d == null ? null : interpAge(D.model, d * f))) : null))
     : core.depth?.map((d) => (d == null ? null : d * f));
   if (!xs) return fromRecords;
   const fromProxies = [];

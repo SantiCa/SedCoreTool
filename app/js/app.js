@@ -1,24 +1,24 @@
 // SedCoreTool web (antes CorAnTool e IchAnTool) — application (UI, state, tools, rendering, files).
-import { rleValid, safeImageURL, sanitizeThumbs, baconToAgeText, BI, II, UNIT_TO_CM, idsAt, topAt, hasId, stackIndex, codeFor, withoutId, renameId, compactStacks, parseAgeModel, parseAgeModelDetailed, interpAge, toCSV, rleEncode, rleDecode, unitFactor, minOf, maxOf } from './core.js';
+import { rleValid, safeImageURL, sanitizeThumbs, BI, II, UNIT_TO_CM, idsAt, topAt, hasId, stackIndex, codeFor, withoutId, renameId, compactStacks, parseAgeModel, parseAgeModelDetailed, interpAge, toCSV, rleEncode, rleDecode, unitFactor, minOf, maxOf } from './core.js';
 import { pxPerCm, depthAtRow, rowAtDepth } from './sectiondepth.js';
 import { effectiveClassId, effectiveClassIndex, computeSectionBins, binsFromRowCounts, binRowsOfSection } from './sectionanalysis.js';
 import { createEngineClient } from './engineclient.js';
 import { createEngineAnalysis } from './engineanalysis.js';
 import { createEngineAges } from './engineages.js';
+import { coreEnginePending, createEngineDepths } from './enginedepths.js'; import { createEngineAgeModel } from './engineagemodel.js'; import { createEngineColumns } from './enginecolumns.js'; import { createEngineSamples } from './enginesamples.js';
+import { createCoreJobGate } from './corejobs.js';
 import { createMaskChanges, indexRangeOfPairs } from './maskchanges.js';
 import { createPixelBudget, createPixelLoader, lruPush, pixelSourceKind } from './pixelbudget.js';
 export { pxPerCm, depthAtRow, rowAtDepth };
 import { withProvenance, ageModelText, bioturbationTable, objectsTable } from './exportio.js';
-
 import { DEFAULT_FILTERS, FILTER_PRESETS, DEFAULT_DETECT, traceSeparation, localSeparability, applyFilters, detectMask, components, regionGrow, polygonPixels, objectStats, features, rotate90, downsampleRGBA, autoLevels, gammaForMedian, factorThatFits, workingBytes, WORKING_MEMORY_LIMIT } from './imageproc.js';
 import { parseTable, decodeText, invertModel, toAxis, abbrevs, traceSymbolPath, validHexColor } from './log.js';
 import { storageAvailable, listProjects, getProject, putProject, putMeta, deleteProject, getPref, setPref, putLite, listLite, getMeta, putImage, getImage, gcImages, forgetSections } from './storage.js';
 import { INTERP_DEFAULT } from './interp.js';
-
-import { evalColumn, formulaRefs, fillLinear } from './sheet.js';
+import { cleanSheetColumns } from './sheet.js';
 import { TaxonModel, evaluateModels, finalTestMetrics, independentExternalExamples, descriptorSig, vec, FEATURES } from './learn.js';
 import { splitPieces, mergeKeeper, sameTaxonGroups, swapHistoryPixels, trimEditHistory, upgradeProject, validSavedRegion, hasBrokenMaskRefs } from './edit.js';
-import { t, lang, setLang, applyI18n, fxText } from './i18n.js';
+import { t, tIn, languages, lang, setLang, applyI18n, fxText } from './i18n.js';
 import { initializeDiagnostics, diagnosticEvent, diagnosticOperation, renderDiagnosticStatus } from './diagnostics.js';
 import { zipFiles, unzipBlob } from './zip.js';
 import { decodeTiffBlocks } from './tiff.js';
@@ -34,6 +34,8 @@ import { MaskTiles, overlayLayout, paintOverlay, reduceTile } from './tiledmasks
 import { nestedIndicator, singleFlight } from './singleflight.js';
 import { joinCoreTables } from './coremerge.js';
 import { mergeCoreData } from './coredata.js';
+import { applyCellEdits, applyComputedColumns } from './computedcolumns.js';
+import { baconBoxText, baconDepthUnit, describeAgeModel, repairYrBpBacon, savedAgeFields } from './agemodel.js';
 import { createTiledProject } from './tiledproject.js';
 import { FORMAT_VERSION_WINDOW, opensReadOnly, projectFormatVersion, serTiledSection } from './tiledrecord.js';
 import { createTiledSplitController } from './tiledsplitui.js';
@@ -1244,8 +1246,9 @@ const scheduleEngineRefresh = () => { clearTimeout(engineRefresh); engineRefresh
 const engineBridge = /** @type {any} */ (window).corantoolDesktop?.engine;
 const engineClient = engineBridge?.enabled === true ? createEngineClient(engineBridge) : null;
 const engineAnalysis = engineClient ? createEngineAnalysis({ client: engineClient, project: analysisProject, maskChanges, onNotice: (key) => toast(t(key), 6000), onChange: scheduleEngineRefresh }) : null;
-const engineAges = engineClient ? createEngineAges({ client: engineClient, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { applyCellEdits(c); applyComputedColumns(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;
-export const settleCoreAges = (cores = S.cores) => (engineAges ? engineAges.all(cores) : Promise.resolve()), retryCoreAges = (cores = S.cores) => (engineAges ? engineAges.restartAndRetry(cores) : Promise.resolve());
+const coreJobGate = engineClient ? createCoreJobGate({ limit: 2 }) : null, engineAges = engineClient ? createEngineAges({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineDepths = engineClient ? createEngineDepths({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // a fresh merge; its ages and depths requests hit the cache (cards M8.5.8j, M8.5.8l)
+export const engineAgeModel = engineClient ? createEngineAgeModel({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c, parsed) => { if (c === curCore()) showAge(parsed); else if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineColumns = engineClient ? createEngineColumns({ client: engineClient, gate: coreJobGate, onNotice: (key) => toast(t(key), 6000), onPublish: (c) => { if (!c.frozen) refreshCoreData(c); if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null, engineSamples = engineClient ? createEngineSamples({ client: engineClient, onNotice: (key) => toast(t(key), 6000), onPublish: () => { if (geoRT) geoRT.dirty = true; scheduleEngineRefresh(); } }) : null;   // card M8.5.8m: the core's model, then a fresh merge; card M8.5.8n: computed columns, then a fresh merge; card M8.5.10: multiproxy samples & labels
+export const settleCoreAges = async (cores = S.cores) => { await engineAgeModel?.all(cores); await engineDepths?.all(cores); await engineAges?.all(cores); await engineColumns?.all(cores); }, retryCoreAges = async (cores = S.cores) => { await engineAges?.restartAndRetry(cores); await engineAgeModel?.retryFailed(cores); await engineDepths?.retryFailed(cores); await engineColumns?.retryFailed(cores); };   // models, then depths, ages and computed columns: each publication asks for what follows
 export function analyzeSections(sections) {
   const maskless = (s) => s.frozen === 'engine' || s.frozen === 'store';   // no masks here: D2 of card M8.4.18; a missing stored version (M8.4.27)
   for (const s of sections) if (maskless(s)) s.bins = [];
@@ -2689,34 +2692,30 @@ for (const [id, dir] of [['rotL', -1], ['rotR', 1]]) $(id).addEventListener('cli
 
 function setAge() {
   S.age.text = $('ageText').value; S.age.units = $('ageUnits').value;
-  const parsed = parseAgeModelDetailed(S.age.text); S.age.model = parsed.model;
-  const m = S.age.model;
-  $('ageStatus').textContent = m ? t('age.ok', { n: m.depth.length, a: fmt(minOf(m.age), 3), b: fmt(maxOf(m.age), 3), u: S.age.units }) + (m.reversals ? ' ' + t('age.reversal', { n: m.reversals }) : '') + (m.bacon ? ' ' + t('age.baconPasted') : '') + (m.rangeIgnored ? ' ' + t('age.rangeIgnored', { n: m.rangeIgnored }) : '')
-    : parsed.issue?.kind === 'dupDepth' ? t('age.dupDepth', { d: fmt(parsed.issue.depth, 4) }) : t('age.none');
-  $('ageStatus').classList.toggle('warn', !!(m?.reversals || m?.bacon || m?.rangeIgnored || parsed.issue));
-  const c = curCore(); if (c) { c.ageText = S.age.text; if (engineAges) refreshCoreData(c); }
-  scheduleAnalysis(); markDirty(); scheduleLog(); if (geoRT) geoRT.dirty = true;
-  $('logAxis').querySelector('[value=age]').disabled = !m;
+  const c = curCore(); if (c) c.ageText = S.age.text; showAge(engineAgeModel ? engineAgeModel.request(c, S.age.text) : parseAgeModelDetailed(S.age.text)); markDirty();
 }
-$('ageText').addEventListener('input', setAge);
-$('ageUnits').addEventListener('change', setAge);
+/** The age status and what follows from the open core's model; also when `core.age_model/1` publishes it (engineagemodel.js, card M8.5.8m). */
+function showAge(parsed) {
+  const c = curCore(), { model: m, parts, warn } = describeAgeModel(parsed, S.age.units, engineAgeModel?.stateOf(c)); S.age.model = m;
+  $('ageStatus').textContent = parts.map((p) => t(p.key, Object.fromEntries(Object.entries(p.values).map(([k, v]) => [k, typeof v === 'number' ? fmt(v, p.digits) : v])))).join(' ');
+  $('ageStatus').classList.toggle('warn', warn); if (c && engineAges) refreshCoreData(c);
+  scheduleAnalysis(); scheduleLog(); if (geoRT) geoRT.dirty = true; /** @type {HTMLOptionElement} */ ($('logAxis').querySelector('[value=age]')).disabled = !m;
+}
+/** V0.28: a Bacon table (*_ages.txt) as box text in core units (agemodel.js; `core.bacon/1` with the engine experiment on, card M8.5.8m); undefined when the engine refused it (shown). */
+const baconText = (raw, name) => baconBoxText(raw, { name, depthUnit: baconDepthUnit(curCore()), ageUnit: /** @type {HTMLSelectElement} */ ($('ageUnits')).value, center: S.age.center || 'median' }, t, engineAgeModel && ((r, o) => engineAgeModel.bacon(curCore(), r, o))).catch((e) => { if (e?.name !== 'AbortError') toast(t('age.baconRefused', { e: e?.code ? e.message : 'INTERNAL' }), 8000); return undefined; });
 $('ageFile').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return; const txt = decodeText(await f.arrayBuffer()); e.target.value = '';
-  // V0.28: a Bacon table (*_ages.txt) is converted to core units; other files are read as "depth, age[, min, max]"
-  const units = S.sections[0]?.units || curCore()?.units || 'cm', div = { a: 1, ka: 1000, Ma: 1e6 }[$('ageUnits').value] || 1000;
-  const bac = baconToAgeText(txt, { center: S.age.center || 'median', depthUnit: units, ageDiv: div });
-  if (bac) { S.age.bacon = txt; $('ageText').value = `# ${t('age.baconHead', { f: f.name, c: t('age.c.' + (S.age.center || 'median')), u: units, a: $('ageUnits').value })}\n# ${t('age.cols')}\n` + bac.join('\n'); toast(t('age.baconOk', { n: bac.length })); }
-  else { S.age.bacon = null; $('ageText').value = txt; }
-  setAge(); renderAgeCenter();
+  const inp = /** @type {HTMLInputElement} */ (e.target), f = inp.files?.[0]; if (!f) return; const txt = decodeText(await f.arrayBuffer()); inp.value = ''; const bac = await baconText(txt, f.name); if (bac === undefined) return;   // refused by the engine: nothing is written; other files are read as "depth, age[, min, max]"
+  if (bac) { S.age.bacon = txt; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; toast(t('age.baconOk', { n: bac.count })); } else { S.age.bacon = null; /** @type {HTMLTextAreaElement} */ ($('ageText')).value = txt; } setAge(); renderAgeCenter();
 });
-/** V0.28: median or mean of a Bacon model (re-converted from the stored table). */
-function renderAgeCenter() { $('ageCenterRow').hidden = !S.age.bacon; $('ageCenter').value = S.age.center || 'median'; }
-$('ageCenter').addEventListener('change', (e) => {
-  S.age.center = e.target.value; if (!S.age.bacon) return;
-  const units = S.sections[0]?.units || curCore()?.units || 'cm', div = { a: 1, ka: 1000, Ma: 1e6 }[$('ageUnits').value] || 1000;
-  const bac = baconToAgeText(S.age.bacon, { center: S.age.center, depthUnit: units, ageDiv: div }); if (!bac) return;
-  $('ageText').value = `# ${t('age.baconHead', { f: 'Bacon', c: t('age.c.' + S.age.center), u: units, a: $('ageUnits').value })}\n# ${t('age.cols')}\n` + bac.join('\n'); setAge();
-});
+function renderAgeCenter() { $('ageCenterRow').hidden = !S.age.bacon; /** @type {HTMLSelectElement} */ ($('ageCenter')).value = S.age.center || 'median'; }   // V0.28: median or mean of a Bacon model (re-converted from the stored table)
+async function reconvertAge(e) { const sel = /** @type {HTMLSelectElement} */ (e.target); if (sel.id === 'ageCenter') S.age.center = sel.value; const bac = S.age.bacon && await baconText(S.age.bacon, 'Bacon'); if (bac === undefined) { /** @type {HTMLSelectElement} */ ($('ageUnits')).value = S.age.units; return; } if (bac) /** @type {HTMLTextAreaElement} */ ($('ageText')).value = bac.text; setAge(); }   // V0.28 a new centre, decision P11 a new age unit: a stored Bacon table is converted again (refused: the unit select goes back); a plain text is only relabelled
+$('ageText').addEventListener('input', setAge); $('ageCenter').addEventListener('change', reconvertAge); $('ageUnits').addEventListener('change', reconvertAge);
+async function repairYrBp(generation) {   // decision P12 (agemodel.js): a loaded core whose text is an unedited ÷1000 «yr BP» conversion of its stored Bacon table is converted again in years, saved at the next save
+  const { fixed, refused } = await repairYrBpBacon(S.cores, { translate: t, translations: languages().map((l) => (k, v) => tIn(l, k, v)), convertFor: (c) => engineAgeModel && ((r, o) => engineAgeModel.bacon(c, r, o)) });
+  if (generation !== projectGeneration) return; const done = fixed.filter((q) => q.core.ageModel.text === q.from);   // not over an edit made meanwhile
+  for (const { core, text } of done) { core.ageModel.text = text; if (core === curCore()) { /** @type {HTMLTextAreaElement} */ ($('ageText')).value = text; setAge(); } else { core.ageModel.model = readCoreAgeModel(core); refreshCoreData(core); } }
+  if (done.length) { markDirty(); toast(t('age.yrBpRepaired', { c: done.map((q) => q.core.name).join(', ') }), 15000); } if (refused.length) toast(t('age.yrBpRefused', { c: refused.map((q) => q.core.name).join(', '), e: refused[0].error?.code ? refused[0].error.message : 'INTERNAL' }), 10000);
+}
 
 /* toolbar */
 document.querySelectorAll('.tool').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
@@ -2866,13 +2865,14 @@ export function makeCore(q = {}) {
     units: q.units || 'm', source: q.source || null, notes: q.notes || '',
     imp: q.imp || null, user: q.user || {}, edits: q.edits || {}, records: q.records || [], sections: [],
     logView: { ...lv, ...(q.logView || {}), tracks: { ...lv.tracks, ...(q.logView?.tracks || {}) } },
-    ageModel: { text: q.age?.text || q.ageText || '', units: q.age?.units || 'ka', model: null, bacon: q.age?.bacon || null, center: q.age?.center || 'median' },
+    ageModel: { ...savedAgeFields(q), model: null },   // decision Z8: malformed saved fields normalised
     depth: null, age: null, proxies: {}, src: {}, ageText: '',
   };
-  c.ageModel.model = parseAgeModel(c.ageModel.text);
+  c.ageModel.model = readCoreAgeModel(c);
   return c;
 }
 
+export function readCoreAgeModel(c) { return engineAgeModel ? engineAgeModel.request(c, c.ageModel.text).model : parseAgeModel(c.ageModel.text); } export const syncCoreAgeBox = (/** @type {any} */ c) => { if (c?.id === S.curCore) { /** @type {HTMLTextAreaElement} */ ($('ageText')).value = c.ageModel.text; showAge(engineAgeModel ? engineAgeModel.request(c, c.ageModel.text) : parseAgeModelDetailed(c.ageModel.text)); } };   // with the engine experiment on, the last model published by `core.age_model/1` (none at first; card M8.5.8m)
 /** Make a core the working core of the image tools and the composite log. */
 function activateCore(id, silent = false) {
   const c = S.cores.find((x) => x.id === id) || S.cores[0]; if (!c) return;
@@ -2890,42 +2890,12 @@ function activateCore(id, silent = false) {
 
 /** Recompute the derived arrays of a core (all sources merged on the union of depths). */
 export function refreshCoreData(c) {
-  mergeCoreData(c, { classes: S.classes, bioLabel: t('geo.p.bio'), analyzeSection: analyze, afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core); }, resolveAges: engineAges ? (core, req) => { void engineAges.request(core, req); } : null, clearAges: engineAges ? (core) => engineAges.clear(core) : null });
+  mergeCoreData(c, { classes: S.classes, bioLabel: t('geo.p.bio'), analyzeSection: analyze, afterMerge: (core) => { applyCellEdits(core); applyComputedColumns(core, S.sheet.columns, fxText, engineColumns); }, resolveAges: engineAges ? (core, req) => { void engineAges.request(core, req); } : null, clearAges: engineAges ? (core) => engineAges.clear(core) : null, resolveDepths: engineDepths ? (core, req) => engineDepths.resolve(core, req) : null, clearDepths: engineDepths ? (core) => engineDepths.clear(core) : null });
 }
 export function refreshAllCores() { for (const c of S.cores) refreshCoreData(c); }
 
-/**
- * V0.35: cells edited by hand in the Data sheet. c.edits[column][axisValue] = { v: new value (null = deleted), o: original
- * value, at: ISO date }. They are applied over the merged data (so analyses and computed columns use them) and the
- * original is kept to show and restore it. Rows are matched by depth (or age for age-only cores).
- */
-function applyCellEdits(c) {
-  if (!c.edits) return;
-  const ax = c.depth || c.age || [], pos = new Map();
-  ax.forEach((x, k) => { const key = String(x); if (!pos.has(key)) pos.set(key, k); });
-  for (const [name, e] of Object.entries(c.edits)) {
-    const arr = c.proxies[name]; if (!arr) continue;
-    for (const [key, ed] of Object.entries(e)) { const k = pos.get(key); if (k == null) continue; ed.o = arr[k]; arr[k] = ed.v; }
-  }
-}
 export const cellEdit = (c, name, x) => c.edits?.[name]?.[String(x)] || null;
 export const editCount = (cores) => cores.reduce((n, c) => n + Object.values(c.edits || {}).reduce((m, e) => m + Object.keys(e).length, 0), 0);
-
-/** Computed columns of the Data tab (formulas over the core's columns), applied after merging. */
-function applyComputedColumns(c) {
-  const n = (c.depth || c.age || []).length;
-  for (const col of S.sheet.columns) {
-    if (col.core && col.core !== 'all' && col.core !== c.id) continue;
-    try {
-      const cols = { ...c.proxies, depth: c.depth || new Array(n).fill(null), age: c.age || new Array(n).fill(null) };
-      // V0.35: columns measured at different depths are interpolated to every row (linear, no extrapolation)
-      if (col.interp !== false) { const x = c.depth || c.age || []; for (const r of formulaRefs(col.formula)) if (c.proxies[r]) cols[r] = fillLinear(x, c.proxies[r]); }
-      const v = evalColumn(col.formula, cols, n);
-      c.proxies[col.name] = v; c.src[col.name] = 'calc';
-    } catch (e) { col.error = fxText(e); continue; }
-    col.error = null;
-  }
-}
 
 function projectMeta() {
   return { id: S.id, name: S.name, updated: Date.now(), sections: S.cores.reduce((n, c) => n + c.sections.length, 0), cores: S.cores.length,
@@ -3107,7 +3077,7 @@ async function loadProject(p) {
     S.id = p.id || uid(); S.name = p.name || APP; S.notes = p.notes || ''; S.comments = p.comments || [];
     S.classes = p.classes || defaultClasses(); S.active = p.active || 'undet';
     Object.assign(S.settings, p.settings || {}); { const m = sanitizeIchnoMl(S.settings.ml, ML_DEFAULT); S.settings.ml = m.value; if (m.reset.length) setTimeout(() => toast(t('load.mlReset', { f: m.reset.join(', ') })), 600); } S.library = p.library || []; S.kind = p.projectKind || 'normal'; S.multiSource = p.multiSource || null; S.plots = p.plots || []; S.plotCur = p.plotCur || 0; S.coreModels = p.models?.cores || {};
-    S.sheet = { columns: [], cells: {}, ...(p.sheet || {}) };
+    S.sheet = { columns: [], cells: {}, ...(p.sheet || {}) }; { const k = cleanSheetColumns(S.sheet.columns); S.sheet.columns = k.columns; if (k.dropped) setTimeout(() => toast(t('load.sheetDropped', { n: k.dropped })), 600); }   // decision Z13
     loadFigTabs(p); S.finalTests = p.finalTests || [];
     S.geo = normalizeGeo(p.geo);
     geoReset();
@@ -3147,7 +3117,7 @@ async function loadProject(p) {
   const cur = S.cores.find((c) => c.id === p.curCore) || S.cores[0];
   activateCore(cur.id, true);
   syncSettingsForm(); learnNow(); updateProjHeader(); refreshOtherExamples(); setTimeout(updateTip, 0);
-  refreshAllCores();
+  refreshAllCores(); void repairYrBp(projectGeneration);
   if (S.geo.trained) setTimeout(() => { geoTrain(true).catch(() => { /* retrained on demand */ }); }, 0); else scheduleGeo(0);
   try { localStorage.setItem('ichantool.last', S.id); } catch { /* storage blocked */ }
   dirty = false; setSaveState(storageOK && !projectPreview ? 'saved' : 'off');
@@ -3165,7 +3135,7 @@ function resetState() {
   clearNavigationPreviews();
   const closedSections = S.cores.flatMap((c) => c.sections);
   pixelBudget.clearAll(closedSections); MEM.mask.length = 0;   // V0.1: pictures of the previous project can be freed
-  for (const q of closedSections) stopTiledWork(q); resetTiles(); resetTiledTools(); engineAnalysis?.releaseAll(); engineAges?.releaseAll(); forgetSections(closedId); forgetLastImport(); forgetMapBackgrounds();   // card M8.4.39, M8.5.8
+  for (const q of closedSections) stopTiledWork(q); resetTiles(); resetTiledTools(); engineAnalysis?.releaseAll(); engineAges?.releaseAll(); engineDepths?.releaseAll(); engineAgeModel?.releaseAll(); engineColumns?.releaseAll(); engineSamples?.releaseAll(); forgetSections(closedId); forgetLastImport(); forgetMapBackgrounds();   // card M8.4.39, M8.5.8, M8.5.10
   S.selected = 0; S.multi.clear(); S.library = []; S.sheet = { columns: [], cells: {} }; resetFigTabs(); S.kind = 'normal'; S.multiSource = null; S.plots = []; S.plotCur = 0; S.coreModels = {};
   S.geo = defaultGeo(); geoReset();
   S.classes = defaultClasses(); S.active = 'undet';
@@ -3922,7 +3892,7 @@ function buildAllMap(mode) {
     for (const c of l.cores) {
       if (!validMapCoords(c)) continue;
       const p = { name: c.name, lat: c.lat, lon: c.lon, n: 0, projectId: l.id, project: l.name };
-      const ages = coreAges(c);
+      const ages = engineAges && coreEnginePending([c]) ? null : coreAges(c);
       if (mode === 'sites') {
         p.n = 1; p.dominant = l.id; p.fraction = null;
         if (!colors[l.id]) {
@@ -4042,7 +4012,7 @@ async function buildTutorialProject() {
   S.cores = [];
   for (const c of cores) {
     c.units = 'cm'; c.ageText = am.rows.filter((r) => r[0] === c.name).map((r) => `${r[1]},${r[2]}`).join('\n');
-    addImported(c, 'tutorial', 'tut-' + c.name);
+    await addImported(c, 'tutorial', 'tut-' + c.name);
   }
   applyCatalogue(S.cores, parseTable(await txt('catalogue.csv')), { core: 0, lat: 1, lon: 2, wd: 3 });
   for (const c of S.cores) c.notes = t('tut.coreNote');
@@ -4599,4 +4569,4 @@ window.ichantool = { S, engineStats: () => engineAnalysis?.stats() ?? null, engi
   tiledCountsStats: () => { const q = sec()?._counts; return q ? { tiles: q.counts.hists.size, bytes: q.counts.bytes } : null; }, tiledMasksLoad: (index) => { const q = S.sections[index], m = q.maskTiles; return maskLoader(q).want([...m.stored].map((i) => [Math.floor(i / m.cols), i % m.cols])); },   // card M8.4.29 tests: a reopened section's stored tiles into the page
   tiledStatsIdle: () => S.sections.every((q) => !q._statsRunner || q._statsRunner.idle),
   masksSettled: () => S.sections.every((q) => !q.maskTiles || !q._maskSync || q._maskSync.settled), splitTiledSection: (s, count, opts) => tiledSplit.splitSection(s ?? sec(), count, opts), mergeObjects, deleteObjects, selectSection, centerOn, forceTiledSections: (on) => { forceTiled = !!on; },
-  saveToDB, renderProjects, showHome, runDetection, analyze, analyzeSections, settleCoreAges, retryCoreAges, refreshCoreData, referenceBins: (s) => computeSectionBins(s, analysisProject()).bins, referenceCoreAges: (c) => { const snap = { ...c, depth: null, age: null, proxies: {}, src: {} }; mergeCoreData(snap, { classes: S.classes, bioLabel: t('geo.p.bio') }); return snap.age; }, assignClass, learnNow, nextReview, setMode, renderLog, openTestProject, loadProject, serialize, BI, II, geoRT, geoTrain, renderGeo, loadGeoDemo };
+  saveToDB, renderProjects, showHome, runDetection, analyze, analyzeSections, settleCoreAges, retryCoreAges, refreshCoreData, referenceBins: (s) => computeSectionBins(s, analysisProject()).bins, referenceCoreTable: (c) => { const snap = { ...c, depth: null, age: null, proxies: {}, src: {} }; mergeCoreData(snap, { classes: S.classes, bioLabel: t('geo.p.bio') }); return snap; }, referenceCoreAges: (c) => { const snap = { ...c, depth: null, age: null, proxies: {}, src: {} }; mergeCoreData(snap, { classes: S.classes, bioLabel: t('geo.p.bio') }); return snap.age; }, assignClass, learnNow, nextReview, setMode, renderLog, openTestProject, loadProject, serialize, BI, II, geoRT, geoTrain, renderGeo, loadGeoDemo, engineSamples, settleEngineSamples: () => engineSamples?.all() ?? Promise.resolve() };

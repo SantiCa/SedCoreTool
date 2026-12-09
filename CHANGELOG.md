@@ -10,6 +10,88 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ---
 
+## Unreleased
+
+### For users
+
+- **Imported cores and figures:** re-importing a core that carries an age model now updates the Age tab text box and status when that core is open (`addImported`); Multiproxy and proxy records in Figures wait for pending engine row ages instead of falling back to a separate parse (W14, card M8.5.10).
+- **Multiproxy:** testing the automatic classification on one core no longer leaks the tested core's global scale or uses the labels of
+  reserved cores when no classifier has been trained yet. Malformed resampling settings in a saved project file are reset with a notice
+  instead of hanging, and sample grids larger than 1,000,000 points are refused with a clear message (card M8.5.9a).
+- **Computed columns:** formulas that used to give a browser error, an odd result or text now give a clear message or missing values,
+  and very long or deeply nested formulas are refused; well-formed formulas give exactly the same results. When a project opens,
+  malformed saved computed columns are dropped and a message says how many (card M8.5.8f). A formula whose cost is excessive (more than
+  10⁸ cell operations, or more than 64 intermediate columns at once) shows «formula too costly» instead of slowing the program down or
+  running out of memory (card M8.5.8h2).
+- **Experimental, off by default** (engine experiment): when a core's ages arrive from the engine, its computed columns and edited cells
+  are recalculated from freshly merged data, so a formula no longer sees a column from the previous calculation and an edited cell keeps
+  its true original value (card M8.5.8j).
+- **Experimental, off by default** (engine experiment): records dated by age are placed at depth by the engine; until it answers they
+  are left out of the core's data with a pending note, and a failure shows with a Retry button. A column named `__proto__` in an imported
+  table is now kept as an ordinary column (card M8.5.8l).
+- **Experimental, off by default** (engine experiment): each core's age model is read by the engine (age box, opened projects, imported
+  cores) and Bacon tables are converted by it; while a new text is read the last model stays in use and the age status says so, a
+  failure is shown, and the text written from a Bacon table is the same as before (card M8.5.8m).
+- Projects whose saved age model has a malformed field (a Bacon table or text that is not text, or a centre other than median/mean) open
+  with that field emptied or set to median (card M8.5.8m).
+- **Computed columns:** the form of a computed column lists every core where its formula fails, each with its error (before, a later
+  core where it worked hid the error), and the error text is no longer stored in the project file. Importing a table that brings its own
+  age model for an existing core places its age-only rows with that model instead of the core's previous one (card M8.5.8p4).
+- **Computed columns and the free sheet:** `mean`, `std` and `median` use every argument (before, `mean(a, b)` ignored `b`); an `if`
+  whose single-value condition is missing or text gives a missing value; results that overflow or have no value (`exp(1000)`,
+  `sqrt(-1)`) stay missing in later formulas; `round(x, d)` and `movavg(x, n)` report an invalid argument for a `d` or `n` that is text,
+  missing or infinite, or an `n` below 1; texts such as `"^"` no longer act as operators (card M8.5.8p3).
+- **Fixed: «yr BP» ages.** A Bacon table opened in a core whose age unit is «yr BP» now gives years; before, its ages were 1000 times too
+  small under a header that said yr BP. Projects saved that way are corrected when opened if the age text was not edited, and a message
+  names the corrected cores. Changing the age unit of a core with a Bacon model converts the ages again, and records in ka or Ma added
+  to a «yr BP» core are now converted (card M8.5.8p2).
+- **Age models, Bacon tables and records:** files saved with old Macintosh line ends («CSV (Macintosh)») are read line by line; a
+  header such as `depth, age_min, age, age_max` or Clam's `best` column now reads the real age column; Spanish or spaced range names
+  (`mínimo`, `máximo`, `age min`, `edad mín`) are read as the age range; a Bacon table saved with decimal commas is read correctly and a
+  row with an empty cell is dropped instead of becoming 0. Rarely: `5,10` and `5,10,` are the same row, a Bacon table starting with a `#`
+  line opens, and a Bacon conversion that overflows is refused (card M8.5.8p1).
+- **Python package:** scripts can read age models (also Bacon tables) and evaluate computed columns with the program's rules:
+  `sedcoretool.records` (`parse_age_model`, `bacon_age_model`, `ages_at`, `depths_at`) and `sedcoretool.formulas` (`Formula`,
+  `computed_columns`) (card M8.5.8o).
+- **Experimental, off by default** (engine experiment): computed columns of the Data tab are calculated by the engine; the Data tab shows
+  while they are pending or failed (with Retry) and its CSV exports wait for them (card M8.5.8n).
+- **Computed columns:** a formula naming `constructor`, `toString` or a similar name reports a missing column instead of a browser error
+  (also `COL()` in the free sheet), and a non-numeric value in a saved column is read as missing by formulas (card M8.5.8n).
+- **Fixed (engine experiment):** saving a project with tiled sections could skip writing the cache that makes it reopen fast, while
+  the page was sending data to the engine; such writes now wait for their turn instead of failing (regression of card M8.5.8i2).
+- **Fixed:** the single-file offline version (`SedCoreTool_V0.154.html`) stopped at start with a script error; it starts again.
+- **Experimental, off by default** (desktop program, engine experiment): a project with many cores no longer shows "engine busy"
+  errors for the ages of some cores; the cores' requests now wait their turn (card M8.5.8a).
+
+### Internal
+
+- Card M8.5.10: implemented `multiproxy.samples/1` and `multiproxy.labels/1` (`src/sedcoretool/kernels/samples.py`,
+  `src/sedcoretool/methods/multiproxy_samples.py`, `src/sedcoretool/methods/multiproxy_labels.py`), pure client module
+  `app/js/enginesamples.js`, Multiproxy panel/log wiring behind the engine experiment flag, contracts §9.9 and §9.13, and
+  Python/Node/E2E parity tests.
+- Card M8.5.9b: bundled `scipy 1.18.1` and `scikit-learn 1.9.1` (plus `joblib`, `threadpoolctl`, `narwhals`, `cloudpickle`) in
+  `desktop/runtime-lock.json` and `pyproject.toml` (`win32-x64` prepared runtime: 5,505 files, 333.4 MiB; warm verify 1.23 s, ready 0.25 s).
+- Policy & roadmap restructuring (9 Dec 2026): bundle `scipy` and `scikit-learn` in the desktop Python runtime (revising W5/W18/W19/W25/W26), compact remaining M8.5 work into one card per functional block (`M8.5.9b`, `M8.5.10`–`M8.5.13` for slice d), freeze non-critical backlog until M8 closes, and enforce strict orchestrator delegation (`AGENTS.md`, `ARCHITECTURE.md`, `tests/test_architecture.py`).
+- Council audit (28 Nov 2026): added roadmap cards Q24–Q29 covering hostile-input hardening, tiled sync/backup/restore races,
+  kernel/client concurrency edge cases, ZIP64 large-package limits, desktop LGPL notices/packaging/CI, and test/i18n/doc gaps.
+- Design card A2: roadmap cards M8.5.8a-M8.5.8o for the rest of slice (a) of the engine migration, and decisions Z1-Z17 for the
+  maintainer.
+- Card M8.5.8b: engine contract and reference fixtures of `core.depths/1` (depth of each age through the inverted age model).
+- Card M8.5.8c: engine method `core.depths/1`, bit-identical to the JavaScript conversion; not used by the interface yet.
+- Card M8.5.8d: engine contract and reference fixtures of `core.age_model/1` (age-model text) and `core.bacon/1` (Bacon tables).
+- Card M8.5.8k: the age-model status and the Bacon-table text moved out of `app.js` into `agemodel.js` (no behaviour change).
+- Formula fixture tests compare `log`/`exp`/`pow` values, and values computed from them, within the tolerance of decision Z11 (V8 on
+  macOS rounds `Math.log` differently in the last bit); everything else stays bit-identical (maintainer, 28 Nov 2026).
+- Card M8.5.8i2: the engine client sends and reads buffers two chunks at a time and decodes table results without a copy; computed
+  columns at 100,000 rows now meet their 150 ms target (110-114 ms on Windows).
+- Card M8.5.8i: timing of the new engine paths of slice (a) on Windows (`docs/validation/M8.5.8i-slice-a-windows.json`); computed
+  columns at 100,000 rows miss their 150 ms target.
+- Card M8.5.8h: engine method `core.columns/1` (computed columns), equal to the JavaScript results within the stated tolerances; not
+  used by the interface yet.
+- Card M8.5.8g: engine contract and reference fixtures of `core.columns/1` (the formula language of computed columns).
+- Card M8.5.8e: engine methods `core.age_model/1` and `core.bacon/1`, bit-identical to the JavaScript readers; not used by the
+  interface yet.
+
 ## V0.154 — 2026-11-26
 
 ### For users

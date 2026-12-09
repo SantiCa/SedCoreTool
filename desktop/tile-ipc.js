@@ -17,6 +17,8 @@ const SOURCE_PIECE = 8 * 2 ** 20, MAX_IMPORTS_PER_PAGE = 2;
 // Card M8.4.18a: the main process remembers where the source of each tiled section was, per project; the page never sees it.
 const DERIVED_KINDS = new Set(['reopen']), MAX_DERIVED_BYTES = 134217728;   // card M8.4.29, contract §8.7
 const SOURCES_FILE = 'sources.json', MAX_REMEMBERED_SOURCES = 4096, MAX_RETAINED = 1024;
+// A request with a binary frame waits for one of the engine's two binary slots, shared with the page's uploads, instead of failing with BUSY.
+const BINARY_TURN = Object.freeze({ waitForSlot: true });
 // Card M8.4.18b: copies of sources inside the project, named by their SHA-256 and the original extension; the disk keeps 1 GiB free.
 const SOURCES_DIR = 'sources', COPY_NAME = /^[0-9a-f]{64}(\.[a-z0-9]{1,8})?$/, COPY_RESERVE = 2 ** 30;
 const copyName = (sha256, name) => sha256 + ((/\.[A-Za-z0-9]{1,8}$/.exec(name)?.[0] || '').toLowerCase());
@@ -198,7 +200,7 @@ function createTileIpc({ engine, pyramidRoot = null, projectsRoot = null, delive
     try {
       for (let offset = 0; offset < bytes.length; offset += MAX_CHUNK) {
         const part = bytes.subarray(offset, offset + MAX_CHUNK);
-        await engine.request('buffer.chunk', { handle, offset, byte_length: part.length }, Buffer.from(part));
+        await engine.request('buffer.chunk', { handle, offset, byte_length: part.length }, Buffer.from(part), BINARY_TURN);
       }
       await engine.request('buffer.commit', { handle });
     } catch (error) {
@@ -319,7 +321,7 @@ function createTileIpc({ engine, pyramidRoot = null, projectsRoot = null, delive
       if (typeof sha256 !== 'string' || !SHA256.test(sha256)) reject('INVALID_REQUEST', 'sha256');
       const bytes = bytesOf(data);
       if (!bytes || bytes.length !== LAYER_BYTES[layer]) reject('INVALID_REQUEST', 'bytes');
-      const result = await engine.request('mask.put', { staged: id, layer, row, col, sha256 }, Buffer.from(bytes));
+      const result = await engine.request('mask.put', { staged: id, layer, row, col, sha256 }, Buffer.from(bytes), BINARY_TURN);
       return { stored: result.stored === true };
     },
     /** `tables`: any of the tables of contract §8.7 as bytes (the object columns null when there is no object, stack_members null when there
@@ -399,7 +401,7 @@ function createTileIpc({ engine, pyramidRoot = null, projectsRoot = null, delive
       try {
         for (let offset = 0; offset < bytes.length; offset += MAX_CHUNK) {
           const part = bytes.subarray(offset, offset + MAX_CHUNK);
-          await engine.request('buffer.chunk', { handle, offset, byte_length: part.length }, Buffer.from(part));
+          await engine.request('buffer.chunk', { handle, offset, byte_length: part.length }, Buffer.from(part), BINARY_TURN);
         }
         await engine.request('buffer.commit', { handle });
         const result = await engine.request('mask.derived.put', { project, manifest, kind, handle });
@@ -448,7 +450,7 @@ function createTileIpc({ engine, pyramidRoot = null, projectsRoot = null, delive
       const sha256 = createHash('sha256').update(joined).digest('hex');
       const { handle } = await engine.request('buffer.begin', { dtype: 'u8', shape: [total], byte_length: total, sha256 });
       try {
-        for (let offset = 0; offset < total; offset += MAX_CHUNK) await engine.request('buffer.chunk', { handle, offset, byte_length: Math.min(MAX_CHUNK, total - offset) }, joined.subarray(offset, offset + MAX_CHUNK));
+        for (let offset = 0; offset < total; offset += MAX_CHUNK) await engine.request('buffer.chunk', { handle, offset, byte_length: Math.min(MAX_CHUNK, total - offset) }, joined.subarray(offset, offset + MAX_CHUNK), BINARY_TURN);
         await engine.request('buffer.commit', { handle });
         const result = await engine.request('mask.import', { project, kind, handle, files: parts.map((part) => ({ name: part.name, byte_length: part.bytes.length })) });
         if (kind === 'manifest') {

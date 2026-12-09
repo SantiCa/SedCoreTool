@@ -8,6 +8,12 @@ from typing import NamedTuple
 
 SECTION_INTERVALS = 'section.intervals/1'
 CORE_AGES = 'core.ages/1'
+CORE_DEPTHS = 'core.depths/1'
+CORE_AGE_MODEL = 'core.age_model/1'
+CORE_BACON = 'core.bacon/1'
+CORE_COLUMNS = 'core.columns/1'
+MULTIPROXY_SAMPLES = 'multiproxy.samples/1'
+MULTIPROXY_LABELS = 'multiproxy.labels/1'
 
 # name -> (dtype, rank, required). utf8json buffers are decoded tables; the numeric ones are C-order little-endian arrays.
 METHOD_INPUTS = {
@@ -30,6 +36,41 @@ METHOD_INPUTS = {
         'query': ('utf8json', 1, True),
         'query_values': ('f64le', 2, True),
         'query_valid': ('u8', 2, True),
+    },
+    CORE_DEPTHS: {
+        'settings': ('utf8json', 1, True),
+        'age_model': ('utf8json', 1, True),
+        'age_model_values': ('f64le', 2, True),
+        'age_model_valid': ('u8', 2, True),
+        'query': ('utf8json', 1, True),
+        'query_values': ('f64le', 2, True),
+        'query_valid': ('u8', 2, True),
+    },
+    CORE_AGE_MODEL: {
+        'settings': ('utf8json', 1, True),
+        'text': ('u8', 1, True),                  # the UTF-8 bytes of the age-model text, 1 byte to 4 MiB (contract §9.11)
+    },
+    CORE_BACON: {
+        'settings': ('utf8json', 1, True),
+        'table_text': ('u8', 1, True),            # the UTF-8 bytes of the Bacon table, 1 byte to 4 MiB (contract §9.11)
+    },
+    CORE_COLUMNS: {
+        'settings': ('utf8json', 1, True),        # {version, formulas, columns} (contract §9.12)
+        'data': ('utf8json', 1, True),
+        'data_values': ('f64le', 2, True),
+        'data_valid': ('u8', 2, True),
+    },
+    MULTIPROXY_SAMPLES: {
+        'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
+    },
+    MULTIPROXY_LABELS: {
+        'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
     },
 }
 SETTINGS_INPUT = 'settings'     # its buffer hash is the request's settings_hash
@@ -84,4 +125,14 @@ METHOD_SPECS = {
     SECTION_INTERVALS: MethodSpec(SECTION_INTERVALS, 'section', METHOD_INPUTS[SECTION_INTERVALS],
                                   dimensions=('bins', 'classes', 'schemes'), same_shape=(('labels', 'exclude'),)),
     CORE_AGES: MethodSpec(CORE_AGES, 'core', METHOD_INPUTS[CORE_AGES], dimensions=('rows',), tables=('ages',)),
+    CORE_DEPTHS: MethodSpec(CORE_DEPTHS, 'core', METHOD_INPUTS[CORE_DEPTHS], dimensions=('rows',), tables=('depths',)),
+    CORE_AGE_MODEL: MethodSpec(CORE_AGE_MODEL, 'core', METHOD_INPUTS[CORE_AGE_MODEL], dimensions=('rows',), tables=('model',)),
+    CORE_BACON: MethodSpec(CORE_BACON, 'core', METHOD_INPUTS[CORE_BACON], dimensions=('rows',), tables=('rows',)),
+    CORE_COLUMNS: MethodSpec(CORE_COLUMNS, 'core', METHOD_INPUTS[CORE_COLUMNS], dimensions=('rows',), tables=('columns',)),
+    MULTIPROXY_SAMPLES: MethodSpec(MULTIPROXY_SAMPLES, 'project', METHOD_INPUTS[MULTIPROXY_SAMPLES],
+                                   families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                   dimensions=('samples', 'cores', 'features', 'categories'), tables=('samples', 'stats')),
+    MULTIPROXY_LABELS: MethodSpec(MULTIPROXY_LABELS, 'project', METHOD_INPUTS[MULTIPROXY_LABELS],
+                                  families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                  dimensions=('samples', 'layers', 'rules'), tables=('labels',)),
 }

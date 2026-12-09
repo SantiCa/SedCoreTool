@@ -439,6 +439,7 @@ Object.assign(D.es, {
   'geo.notIchno': 'Este clasificador de intervalos es independiente del que sugiere icnotaxones en el modo Sección.',
   'geo.target': 'Qué clasificar (capa objetivo)', 'geo.useLayers': 'Capas de intervalos usadas como variables',
   'geo.noSamples': 'No hay muestras: elige variables y comprueba que los sondeos tienen profundidad o edad.',
+  'geo.tooManySamples': 'Demasiados puntos de malla ({n}; máximo {max}). Aumenta el paso de remuestreo.',
   'geo.mark': 'Marcar intervalos', 'geo.markNote': 'Con «Marcar intervalos» activo, arrastra en vertical sobre el registro: se crea un intervalo de la categoría activa. En una capa subdividida, el intervalo se ajusta al intervalo madre donde empieza. Los valores de la lista se pueden editar.',
   'geo.noCat': 'Elige una categoría en el paso 3.', 'geo.orphan': 'No está dentro de ningún intervalo de «{p}»',
   'geo.accept': 'Aceptar la clasificación como intervalos', 'geo.clearAuto': 'Quitar intervalos automáticos', 'geo.ivCsv': 'Exportar intervalos (CSV)',
@@ -472,6 +473,7 @@ Object.assign(D.en, {
   'geo.notIchno': 'This interval classifier is independent of the ichnotaxon suggestions in Section mode.',
   'geo.target': 'What to classify (target layer)', 'geo.useLayers': 'Interval layers used as variables',
   'geo.noSamples': 'No samples: choose variables and check that the cores have depth or age.',
+  'geo.tooManySamples': 'Too many grid points ({n}; maximum {max}). Increase the resampling step.',
   'geo.mark': 'Mark intervals', 'geo.markNote': 'With “Mark intervals” on, drag vertically over the log to create an interval of the active category. In a subdivided layer the interval is clipped to the parent interval where it starts. Values in the list can be edited.',
   'geo.noCat': 'Choose a category in step 3.', 'geo.orphan': 'Not inside any “{p}” interval',
   'geo.accept': 'Accept classification as intervals', 'geo.clearAuto': 'Remove automatic intervals', 'geo.ivCsv': 'Export intervals (CSV)',
@@ -953,10 +955,14 @@ export function setLang(l) {
 /** Text of a formula error thrown by sheet.js (carries key + args) or a plain Error. */
 export const fxText = (e) => (e && e.key ? t('fx.' + e.key, e.args) : (e && e.message) || String(e));
 
-export function t(key, vars) {
+export function t(key, vars) { return tIn(current, key, vars); }
+/** The languages of the interface. */
+export const languages = () => Object.keys(D);
+/** `t` in the language `l` (card M8.5.8p2: texts the program wrote in either language are recognised). */
+export function tIn(l, key, vars) {
   // V23: simple plurals — a key 'x.one' is used when vars.n === 1
-  const k1 = vars && +vars.n === 1 && (D[current][key + '.one'] ?? D.en[key + '.one']) ? key + '.one' : key;
-  let s = D[current][k1] ?? D.en[k1] ?? key;
+  const own = D[l] || D.en, k1 = vars && +vars.n === 1 && (own[key + '.one'] ?? D.en[key + '.one']) ? key + '.one' : key;
+  let s = own[k1] ?? D.en[k1] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
   return s;
 }
@@ -1972,6 +1978,14 @@ Object.assign(D.en, {
 });
 Object.assign(D.es, { 'ds.interp': 'Interpolar las columnas usadas a la profundidad de cada fila (lineal, sin extrapolar; necesario si se midieron a profundidades distintas)' });
 Object.assign(D.en, { 'ds.interp': 'Interpolate the columns used to the depth of each row (linear, no extrapolation; needed when they were measured at different depths)' });
+// Decision P22: a computed column's errors, one per core where its formula fails (card M8.5.8p4).
+Object.assign(D.es, { 'ds.fxErrCore': 'Falla en {c}: {e}', 'ds.fxErrMore': 'y en {n} sondeos más' });
+Object.assign(D.en, { 'ds.fxErrCore': 'Fails in {c}: {e}', 'ds.fxErrMore': 'and in {n} more cores' });
+// Decision P23: an import whose age text the engine could not read, or that was interrupted, writes nothing for those cores.
+Object.assign(D.es, { 'geo.importAgeFailed': 'No se importaron {n} sondeos ({names}): el motor científico no pudo leer el modelo de edad que traen ({e}). Sus datos no han cambiado.',
+  'geo.importInterrupted': 'Importación interrumpida: no se escribió nada para {names}.' });
+Object.assign(D.en, { 'geo.importAgeFailed': '{n} cores not imported ({names}): the scientific engine could not read the age model they bring ({e}). Their data are unchanged.',
+  'geo.importInterrupted': 'Import interrupted: nothing was written for {names}.' });
 
 // V0.36: data safety
 Object.assign(D.es, {
@@ -2187,6 +2201,9 @@ Object.assign(D.en, { 'st.ruler': 'Ruler scale: short tick every', 'st.rulerGo':
 // V0.76: formula errors, demo core and map credits are translated
 Object.assign(D.es, {"fx.noBracket": "falta ]", "fx.noQuote": "falta comilla", "fx.badChar": "carácter no válido: {v}", "fx.expected": "se esperaba {v}", "fx.incomplete": "fórmula incompleta", "fx.unexpected": "no se esperaba {v}", "fx.extra": "sobra {v}", "fx.unkFn": "función desconocida: {v}", "fx.invalid": "fórmula no válida", "fx.colOnly": "COL() solo en celdas", "fx.noCol": "no existe la columna «{v}»", "fx.circular": "referencia circular", "fx.badRef": "referencia no válida: {v}", "fx.noCore": "no existe el sondeo «{v}»", "test.name": "Sondeo de prueba · IODP 397-U1385I-1H", "test.ms": "Susceptibilidad magnética", "test.age": "# Modelo de edad ILUSTRATIVO, no publicado: tasa de sedimentación constante supuesta de 10 cm/ka,\n# solo para probar la conversión a edad. Sustitúyelo por el modelo publicado del sitio U1385.\n# profundidad C...CSF-A (m), edad (ka)\n0, 0\n8.78, 87.8", "map.attr.physical": "Fondo: Esri, U.S. National Park Service (World Physical Map)", "map.attr.relief": "Fondo: Esri (World Shaded Relief)", "map.attr.topo": "Fondo: Esri y colaboradores (World Topographic Map)", "map.attr.bathy": "Fondo: Esri, Garmin, GEBCO, NOAA NGDC y otros (World Ocean Base)", "map.attr.gebco": "Batimetría y topografía: GEBCO Compilation Group, GEBCO_LATEST grid (www.gebco.net)", "map.attr.photo": "Imagen: Esri, Maxar, Earthstar Geographics y GIS User Community (World Imagery)", "map.attr.photobathy": "Batimetría: GEBCO Compilation Group (GEBCO_LATEST); tierra: Esri, Maxar, Earthstar Geographics (World Imagery)"});
 Object.assign(D.en, {"fx.noBracket": "missing ]", "fx.noQuote": "missing quote", "fx.badChar": "invalid character: {v}", "fx.expected": "expected {v}", "fx.incomplete": "incomplete formula", "fx.unexpected": "unexpected {v}", "fx.extra": "unexpected trailing {v}", "fx.unkFn": "unknown function: {v}", "fx.invalid": "invalid formula", "fx.colOnly": "COL() only in cells", "fx.noCol": "column «{v}» does not exist", "fx.circular": "circular reference", "fx.badRef": "invalid reference: {v}", "fx.noCore": "core «{v}» does not exist", "test.name": "Test core · IODP 397-U1385I-1H", "test.ms": "Magnetic susceptibility", "test.age": "# ILLUSTRATIVE age model, not published: assumed constant sedimentation rate of 10 cm/ka,\n# only to test the conversion to age. Replace it with the published age model of site U1385.\n# depth C...CSF-A (m), age (ka)\n0, 0\n8.78, 87.8", "map.attr.physical": "Background: Esri, U.S. National Park Service (World Physical Map)", "map.attr.relief": "Background: Esri (World Shaded Relief)", "map.attr.topo": "Background: Esri and contributors (World Topographic Map)", "map.attr.bathy": "Background: Esri, Garmin, GEBCO, NOAA NGDC and others (World Ocean Base)", "map.attr.gebco": "Bathymetry and topography: GEBCO Compilation Group, GEBCO_LATEST grid (www.gebco.net)", "map.attr.photo": "Imagery: Esri, Maxar, Earthstar Geographics and the GIS User Community (World Imagery)", "map.attr.photobathy": "Bathymetry: GEBCO Compilation Group (GEBCO_LATEST); land: Esri, Maxar, Earthstar Geographics (World Imagery)"});
+// Card M8.5.8f: argument kinds, bounds of the formula language (decision Z10) and saved computed columns checked on load (Z13)
+Object.assign(D.es, { 'fx.argKind': 'argumento no válido en {v}: una columna donde se espera un número, un número no válido, o al revés', 'fx.tooLong': 'fórmula demasiado larga (más de {n} bytes)', 'fx.tooManyTokens': 'fórmula demasiado larga (más de {n} elementos)', 'fx.tooDeep': 'fórmula anidada a más de {n} niveles', 'fx.tooManyArgs': 'más de {n} argumentos en {v}', 'fx.tooManyCols': 'más de {n} columnas calculadas en este sondeo', 'fx.tooCostly': '{v}: fórmula demasiado costosa (más de {n} operaciones de celda, o más de {m} columnas intermedias a la vez)', 'load.sheetDropped': 'Se descartaron {n} columnas calculadas no válidas del proyecto' });
+Object.assign(D.en, { 'fx.argKind': 'invalid argument to {v}: a column where a number is expected, a number that is not valid, or the reverse', 'fx.tooLong': 'formula too long (more than {n} bytes)', 'fx.tooManyTokens': 'formula too long (more than {n} tokens)', 'fx.tooDeep': 'formula nested more than {n} levels deep', 'fx.tooManyArgs': 'more than {n} arguments to {v}', 'fx.tooManyCols': 'more than {n} computed columns for this core', 'fx.tooCostly': '{v}: formula too costly (more than {n} cell operations, or more than {m} intermediate columns at once)', 'load.sheetDropped': '{n} invalid computed columns were dropped from the project' });
 
 // V0.78: section column
 Object.assign(D.es, {"log.secs": "Secciones", "st.secOrient": "Texto de la sección", "st.secV": "Vertical", "st.secH": "Horizontal", "st.secLabel": "Mostrar", "st.secName": "Nombre", "st.secNum": "Número"});
@@ -2229,7 +2246,7 @@ Object.assign(D.es, {
   'engine.error.INVALID_REQUEST': 'El motor rechazó los datos de esta sección', 'engine.error.UNSUPPORTED_INPUT': 'El motor no admite los datos de esta sección', 'engine.error.INVALID_BUFFER': 'El motor perdió los datos enviados; edita la sección para reintentar',
   'engine.error.LIMIT_EXCEEDED': 'La sección supera los límites del motor', 'engine.error.BUSY': 'El motor está ocupado; edita la sección para reintentar', 'engine.error.UNSUPPORTED_METHOD': 'El motor no ofrece este método',
   'engine.error.INTERNAL': 'El motor falló al calcular esta sección',
-  'engine.retry': 'Reintentar', 'engine.restarted': 'El motor científico se detuvo y se reinició. Se recalculan las secciones.', 'engine.restartFailed': 'No se pudo reiniciar el motor científico. Las secciones siguen con su error.',
+  'engine.retry': 'Reintentar', 'engine.columnsFailed': 'Columnas calculadas:', 'engine.restarted': 'El motor científico se detuvo y se reinició. Se recalculan las secciones.', 'engine.restartFailed': 'No se pudo reiniciar el motor científico. Las secciones siguen con su error.',
 });
 Object.assign(D.es, { 'nav.preview': 'Miniatura de navegación optimizada', 'nav.previewTip': 'Activada al iniciar. Desactívala para usar el renderizado anterior durante esta sesión; las figuras y los datos no cambian.' });
 Object.assign(D.en, {
@@ -2237,7 +2254,7 @@ Object.assign(D.en, {
   'engine.error.INVALID_REQUEST': 'The engine rejected the data of this section', 'engine.error.UNSUPPORTED_INPUT': 'The engine does not support the data of this section', 'engine.error.INVALID_BUFFER': 'The engine lost the data it was sent; edit the section to retry',
   'engine.error.LIMIT_EXCEEDED': 'The section exceeds the engine limits', 'engine.error.BUSY': 'The engine is busy; edit the section to retry', 'engine.error.UNSUPPORTED_METHOD': 'The engine does not offer this method',
   'engine.error.INTERNAL': 'The engine failed to calculate this section',
-  'engine.retry': 'Retry', 'engine.restarted': 'The scientific engine stopped and was restarted. The sections are being recalculated.', 'engine.restartFailed': 'The scientific engine could not be restarted. The sections keep their error.',
+  'engine.retry': 'Retry', 'engine.columnsFailed': 'Computed columns:', 'engine.restarted': 'The scientific engine stopped and was restarted. The sections are being recalculated.', 'engine.restartFailed': 'The scientific engine could not be restarted. The sections keep their error.',
 });
 Object.assign(D.en, { 'nav.preview': 'Optimised navigation preview', 'nav.previewTip': 'Enabled at startup. Disable it to use the previous renderer for this session; figures and data are unchanged.' });
 Object.assign(D.es, {
@@ -2267,4 +2284,54 @@ Object.assign(D.en, {
   'fig.rangeImage': 'Show core photo',
   'fig.rangeRecs': 'Geochemical proxies and other records',
   'taxa.compact': 'Compact distribution view (tilted names)',
+});
+
+// Card M8.5.8m: the age model and Bacon tables read by the scientific engine (engine experiment)
+Object.assign(D.es, {
+  'age.enginePending': 'Leyendo el modelo de edad con el motor científico… (mientras tanto se usa el último modelo leído)',
+  'age.engineError': '⚠ El motor científico no pudo leer este texto ({e}); se mantiene el último modelo leído y no se usa otro cálculo.',
+  'age.baconRefused': 'El motor científico rechazó la tabla de Bacon ({e}); no se ha cambiado nada.',
+});
+Object.assign(D.en, {
+  'age.enginePending': 'Reading the age model with the scientific engine… (the last model read is used meanwhile)',
+  'age.engineError': '⚠ The scientific engine could not read this text ({e}); the last model read is kept and no other calculation is used.',
+  'age.baconRefused': 'The scientific engine refused the Bacon table ({e}); nothing was changed.',
+});
+
+// Card M8.5.8p2 (decision P12): projects saved when a Bacon table in «yr BP» was divided by 1000
+Object.assign(D.es, {
+  'age.yrBpRepaired': 'Modelo de edad corregido en {c}: su tabla de Bacon se había convertido a «yr BP» dividiendo las edades entre 1000 (un error ya corregido) y se ha vuelto a convertir en años. El cambio se guarda con el proyecto.',
+  'age.yrBpRefused': 'No se pudo comprobar la tabla de Bacon de {c} ({e}); no se ha cambiado nada.',
+});
+Object.assign(D.en, {
+  'age.yrBpRepaired': 'Age model corrected in {c}: its Bacon table had been converted to «yr BP» with the ages divided by 1000 (a bug now fixed) and it was converted again in years. The change is saved with the project.',
+  'age.yrBpRefused': 'The Bacon table of {c} could not be checked ({e}); nothing was changed.',
+});
+
+// Card M8.5.10: multiproxy samples and labels from the scientific engine
+Object.assign(D.es, {
+  'geo.resample': 'Remuestreo',
+  'geo.rs.interpolate': 'Interpolación lineal',
+  'geo.rs.interval_mean': 'Media por intervalo',
+  'geo.rs.auto': 'Automático (media si paso > espaciado)',
+  'geo.rs.engineOnly': 'La media por intervalo y el modo automático solo están disponibles con el motor científico.',
+  'geo.rs.offNotice': 'Este proyecto usa remuestreo «{m}», pero el motor científico está desactivado; se muestra con interpolación lineal.',
+  'gx.tip.resample': 'Cómo resumir cada serie sobre la malla: interpolación lineal, media en la ventana ± paso/2 o automático.',
+  'geo.enginePending': 'Calculando muestras y etiquetas con el motor científico…',
+  'geo.engineError': 'Error del motor científico al calcular muestras o etiquetas ({e}). No se usa ningún cálculo alternativo.',
+  'geo.ruleMissingVars': '⚠ {n} condición(es) usan una variable que no está seleccionada o no existe; la regla no se aplicará.',
+  'h.geo.resample': 'Elige entre interpolar valores puntuales o promediar las muestras dentro de cada paso de la malla (requiere el motor científico).',
+});
+Object.assign(D.en, {
+  'geo.resample': 'Resampling',
+  'geo.rs.interpolate': 'Linear interpolation',
+  'geo.rs.interval_mean': 'Interval mean',
+  'geo.rs.auto': 'Auto (mean if step > spacing)',
+  'geo.rs.engineOnly': 'Interval mean and auto resampling are only available with the scientific engine.',
+  'geo.rs.offNotice': 'This project uses “{m}” resampling, but the scientific engine is off; showing linear interpolation.',
+  'gx.tip.resample': 'How each series is resampled onto the grid: linear interpolation, mean over ± step/2, or automatic.',
+  'geo.enginePending': 'Calculating samples and labels with the scientific engine…',
+  'geo.engineError': 'Scientific engine error while calculating samples or labels ({e}). No fallback calculation is used.',
+  'geo.ruleMissingVars': '⚠ {n} condition(s) name a variable that is not selected or missing; the rule will not apply.',
+  'h.geo.resample': 'Choose between interpolating point values or averaging points inside each grid step (requires the scientific engine).',
 });

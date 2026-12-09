@@ -7,7 +7,7 @@ import { createResidentStore } from './residentstore.js';
 import { describePixels, PIXEL_INPUTS } from './sectionpixels.js';
 import { TABLE_METADATA_CHARGE, readTableResult } from './tablesnapshot.js';
 
-const CHUNK_BYTES = 1048576;
+const CHUNK_BYTES = 1048576, READS_IN_FLIGHT = 2, CHUNKS_IN_FLIGHT = 2;
 const OUTPUT_TYPES = /** @type {const} */ ({ u8: Uint8Array, u16le: Uint16Array, i32le: Int32Array, u32le: Uint32Array, u64le: BigUint64Array, f64le: Float64Array });
 const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
@@ -45,6 +45,8 @@ export const RESIDENT_PIXEL_BYTES = 192 * 1048576;
  * budget. The 3 buffers of 128 tables (one project request's family, contract §9.7) and the 11 of 16 sections are 560 of the engine's
  * 1,024 handles and of the bridge's 1,024 tokens per page. Contract §3. */
 export const RESIDENT_TABLE_BYTES = 16 * 1048576, RESIDENT_TABLES = 128;
+/** The largest text input of a method (`u8`, rank 1: the UTF-8 bytes of a string), the metadata cap of contract §3 (decision Z6). */
+export const MAX_TEXT_BYTES = 4194304;
 /** The buffers of one table (tablesnapshot.js), replaced together when its identity changes. */
 const TABLE_BUFFERS = /** @type {const} */ (['meta', 'values', 'valid']);
 
@@ -106,12 +108,42 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
     if (isFailure(begun) && begun.error.code === 'LIMIT_EXCEEDED' && makeSpace) { stats.budgetFull++; makeSpace(); begun = await bridge.beginBuffer(descriptor); }
     const { token } = unwrap(begun);
     tokens.add(token);
-    for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
-      if (signal?.aborted) throw abortError();
-      unwrap(await bridge.appendBuffer(token, offset, bytes.slice(offset, offset + CHUNK_BYTES)));
+    // The next chunk leaves while the previous one is still being written (card M8.5.8i2). Chunks leave in order of offset: each is sent
+    // synchronously once its slot is taken, and the main process takes them in the order they were sent.
+    /** @type {Promise<void>[]} */
+    const sent = [];
+    /** @type {unknown} */
+    let failure = null;
+    for (let offset = 0; offset < bytes.length && !failure; offset += CHUNK_BYTES) {
+      if (signal?.aborted) { failure = abortError(); break; }
+      await takeChunkSlot();
+      if (failure) { freeChunkSlot(); break; }
+      sent.push(sendChunk(token, offset, bytes.slice(offset, offset + CHUNK_BYTES)).catch((error) => { failure ??= error; }));
     }
-    unwrap(await bridge.commitBuffer(token));
+    // The commit follows the last chunk without waiting for its answer: it arrives after every chunk, and the engine refuses it if a chunk
+    // was refused (a missing byte), in which case the chunk's failure is the one reported.
+    const committing = failure ? null : Promise.resolve(bridge.commitBuffer(token));
+    committing?.catch(() => {});
+    await Promise.all(sent);
+    if (failure) throw failure;
+    unwrap(await committing);
     return token;
+  }
+
+  // At most CHUNKS_IN_FLIGHT chunks of this client wait for their answer at a time, whatever buffers they belong to: contract §3 allows two
+  // unacknowledged chunks per direction and the main process answers BUSY beyond that (card M8.5.8i2).
+  let chunksInFlight = 0;
+  /** @type {(() => void)[]} */
+  const chunkWaiters = [];
+  async function takeChunkSlot() {
+    while (chunksInFlight >= CHUNKS_IN_FLIGHT) await new Promise((resolve) => { chunkWaiters.push(() => resolve(undefined)); });
+    chunksInFlight++;
+  }
+  function freeChunkSlot() { chunksInFlight--; chunkWaiters.shift()?.(); }
+  /** Sends one chunk in a slot taken with `takeChunkSlot` (the bridge is called before the first await) and frees the slot on the answer. */
+  async function sendChunk(/** @type {string} */ token, /** @type {number} */ offset, /** @type {Uint8Array} */ bytes) {
+    try { unwrap(await bridge.appendBuffer(token, offset, bytes)); }
+    finally { freeChunkSlot(); }
   }
 
   /**
@@ -134,7 +166,8 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
     try {
       for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
         if (signal?.aborted) throw abortError();
-        unwrap(await bridge.appendBuffer(token, start + offset, bytes.slice(offset, offset + CHUNK_BYTES)));
+        await takeChunkSlot();
+        await sendChunk(token, start + offset, bytes.slice(offset, offset + CHUNK_BYTES));
       }
       unwrap(await bridge.commitBuffer(token));
     } catch (error) {
@@ -144,14 +177,26 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
     return token;
   }
 
-  /** The packed result buffer, read in ranges of at most 1 MiB and checked against the hash the engine reported. */
+  /**
+   * The packed result buffer, read in ranges of at most 1 MiB and checked against the hash the engine reported. Two ranges are in flight
+   * at a time (READS_IN_FLIGHT; contract §3 allows two unacknowledged chunks per direction), so the engine reads the next range while the
+   * previous one crosses the bridge (card M8.5.8i2). The first failure stops both lanes and is the one reported.
+   */
   async function download(/** @type {{token: string, byte_length: number, sha256: string}} */ output) {
     const bytes = new Uint8Array(output.byte_length);
-    for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
-      const read = unwrap(await bridge.readBuffer(output.token, offset, Math.min(CHUNK_BYTES, bytes.length - offset)));
-      if (read.offset !== offset || !(read.bytes instanceof Uint8Array) || read.bytes.length !== Math.min(CHUNK_BYTES, bytes.length - offset)) throw new EngineError('INTERNAL', 'result');
-      bytes.set(read.bytes, offset);
-    }
+    let next = 0, failed = false;
+    const lane = async () => {
+      while (!failed && next < bytes.length) {
+        const offset = next, length = Math.min(CHUNK_BYTES, bytes.length - offset);
+        next += length;
+        try {
+          const read = unwrap(await bridge.readBuffer(output.token, offset, length));
+          if (read.offset !== offset || !(read.bytes instanceof Uint8Array) || read.bytes.length !== length) throw new EngineError('INTERNAL', 'result');
+          bytes.set(read.bytes, offset);
+        } catch (error) { failed = true; throw error; }
+      }
+    };
+    await Promise.all(Array.from({ length: READS_IN_FLIGHT }, lane));
     if ((await sha256(bytes)) !== output.sha256) throw new EngineError('INTERNAL', 'result');
     return bytes;
   }
@@ -161,13 +206,15 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
    * buffer before it is read: a known type, a shape that matches the length, a start that is a multiple of 8, and no overlap.
    * `allowEmpty` (results of `method.run`, contract §9.3): a column may have a 0 in its shape and a length of 0; empty columns sort before
    * a column that starts at the same offset, as the engine checks them.
+   * `views` (card M8.5.8i2): each column is a typed-array view into `bytes` instead of a boxed `number[]` copy, so a caller that reads a
+   * column once (a table output, `readTableResult`) does not pay for a second copy of the result.
    * @param {Uint8Array} bytes
    * @param {Record<string, {dtype: string, shape: number[], offset: number, byte_length: number}>} layout
-   * @param {boolean} [allowEmpty]
-   * @returns {Record<string, number[]>}
+   * @param {boolean} [allowEmpty] @param {boolean} [views]
+   * @returns {Record<string, any>} name -> `number[]`, or the typed-array view when `views` is set
    */
-  function unpack(bytes, layout, allowEmpty = false) {
-    /** @type {Record<string, number[]>} */
+  function unpack(bytes, layout, allowEmpty = false, views = false) {
+    /** @type {Record<string, any>} */
     const columns = {};
     let end = 0;
     const order = allowEmpty ? (/** @type {any} */ a, /** @type {any} */ b) => a[1].offset - b[1].offset || a[1].byte_length - b[1].byte_length
@@ -179,7 +226,8 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
         && (part.byte_length > 0 || allowEmpty) && items * Type.BYTES_PER_ELEMENT === part.byte_length && part.offset + part.byte_length <= bytes.length;
       if (!sound) throw new EngineError('INTERNAL', 'result');
       end = part.offset + part.byte_length;
-      columns[name] = Array.from(new Type(bytes.buffer, bytes.byteOffset + part.offset, items), Number);
+      const view = new Type(bytes.buffer, bytes.byteOffset + part.offset, items);
+      columns[name] = views ? view : Array.from(view, Number);
     }
     return columns;
   }
@@ -349,11 +397,18 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
       const makeSpace = () => { tables.makeRoom(tables.get(slot), Infinity); pixels.makeRoom(undefined, Infinity); };
       /** @type {Record<string, ResidentInput>} */
       const fresh = {};
-      for (const name of TABLE_BUFFERS) {
+      // The three buffers travel together, so that one's answers overlap the others' requests (card M8.5.8i2). Every upload ends before the
+      // first failure is reported, so each token it made is in `transient` when the `finally` below releases them.
+      const settled = await Promise.allSettled(TABLE_BUFFERS.map((name) => {
         const buffer = snapshot.buffers[name];
-        const token = await put(bytesOf(buffer.data), buffer.dtype, buffer.shape, signal, transient, buffer.sha256, makeSpace);
+        return put(bytesOf(buffer.data), buffer.dtype, buffer.shape, signal, transient, buffer.sha256, makeSpace);
+      }));
+      const failed = settled.find((outcome) => outcome.status === 'rejected');
+      if (failed) throw /** @type {PromiseRejectedResult} */ (failed).reason;
+      TABLE_BUFFERS.forEach((name, i) => {
+        const buffer = snapshot.buffers[name], token = /** @type {PromiseFulfilledResult<string>} */ (settled[i]).value;
         fresh[name] = { token, identity: snapshot.identity, bytes: buffer.data.byteLength * (buffer.dtype === 'utf8json' ? TABLE_METADATA_CHARGE : 1) };
-      }
+      });
       const { kept, superseded } = tables.keep(slot, tables.get(slot) ?? entry, fresh, { group: TABLE_BUFFERS, key: snapshot.identity });
       if (!kept) throw new EngineError('LIMIT_EXCEEDED', 'table');
       for (const token of superseded) transient.add(token);
@@ -497,7 +552,10 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
       for (const output of Object.values(result.outputs ?? {})) transient.add(/** @type {any} */ (output).token);
       const packed = result.outputs?.result;
       if (!result.layout || typeof result.layout !== 'object' || !result.tables || typeof result.tables !== 'object') throw new EngineError('INTERNAL', 'result');
-      const cells = unpack(packed ? await download(packed) : new Uint8Array(0), result.layout, true);
+      // Typed views into the downloaded bytes: table cells are read once by readTableResult (no boxed copy, card M8.5.8i2); the other
+      // columns are copied into plain arrays below, as `analyze` gives them.
+      const cells = unpack(packed ? await download(packed) : new Uint8Array(0), result.layout, true, true);
+      const boxed = (/** @type {ArrayLike<number | bigint>} */ view) => Array.from(view, Number);
       if (signal?.aborted) throw abortError();
       /** @type {Record<string, {name: string, unit: string, values: (number | null)[]}[]>} */
       const tables = {};
@@ -515,11 +573,42 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
       const columns = {};
       for (const name of Object.keys(cells)) {
         if (tableCells.has(name) || name.endsWith('_valid')) continue;
-        columns[name] = { data: cells[name], shape: [...result.layout[name].shape], ...(cells[`${name}_valid`] ? { valid: cells[`${name}_valid`] } : {}) };
+        columns[name] = { data: boxed(cells[name]), shape: [...result.layout[name].shape], ...(cells[`${name}_valid`] ? { valid: boxed(cells[`${name}_valid`]) } : {}) };
       }
       return { dimensions: result.dimensions, columns, tables, summary: result.summary, provenance: result.provenance, inputsKey: result.inputs_key };
     } finally {
       signal?.removeEventListener('abort', onAbort);
+      void releaseTokens([...transient]);
+    }
+  }
+
+  /**
+   * `run` with text inputs (contract §9.11, decision Z6; card M8.5.8m): each entry of `texts` (input name -> string) is encoded with
+   * `TextEncoder` and sent as a `u8` rank-1 buffer of 1 byte to `MAX_TEXT_BYTES`, then `method` runs with those tokens beside `inputs`.
+   * An empty text is refused with `INVALID_REQUEST` and a longer one with `LIMIT_EXCEEDED`, naming the input, before anything is sent
+   * (the caller does not send an empty text: it means no model). The text tokens live only for this call: they are released on every
+   * exit (result, refusal, failure or abort).
+   * @param {string} method
+   * @param {{scope: string, target: string, revision: number, priority?: 'interactive' | 'batch', inputs: Record<string, any>, texts: Record<string, string>}} request
+   * @param {{signal?: AbortSignal}} [options]
+   * @returns {ReturnType<typeof run>}
+   */
+  async function runWithText(method, { texts, inputs, ...request }, { signal } = {}) {
+    const encoded = Object.entries(texts ?? {}).map(([name, text]) => {
+      if (typeof text !== 'string') throw new EngineError('INVALID_REQUEST', name);
+      const bytes = new TextEncoder().encode(text);
+      if (!bytes.length) throw new EngineError('INVALID_REQUEST', name);
+      if (bytes.length > MAX_TEXT_BYTES) throw new EngineError('LIMIT_EXCEEDED', name);
+      return /** @type {const} */ ([name, bytes]);
+    });
+    await ready();
+    const transient = /** @type {Set<string>} */ (new Set());
+    try {
+      /** @type {Record<string, string>} */
+      const tokens = {};
+      for (const [name, bytes] of encoded) tokens[name] = await put(bytes, 'u8', [bytes.length], signal, transient);
+      return await run(method, { ...request, inputs: { ...inputs, ...tokens } }, { signal });
+    } finally {
       void releaseTokens([...transient]);
     }
   }
@@ -539,7 +628,7 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
     await ready();
   }
 
-  return { analyze, run, ready, restart, hasMasks, canDerive, forget, releaseAll, ensurePixels, hasPixels, ensureTable, hasTable,
+  return { analyze, run, runWithText, ready, restart, hasMasks, canDerive, forget, releaseAll, ensurePixels, hasPixels, ensureTable, hasTable,
     residentBytes: resident.bytes, residentSections: resident.owners, residentPixelBytes: pixels.bytes, residentPixelSections: pixels.owners,
     residentTableBytes: tables.bytes, residentTables: tables.owners,
     stats: () => ({ ...stats, residentBytes: resident.bytes(), residentPixelBytes: pixels.bytes(), residentPixelSections: pixels.owners(),

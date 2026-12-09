@@ -1002,6 +1002,8 @@ details.mini[open] { display: grid; gap: 6px; }
             <label data-i18n-title="gx.tip.maxGap" class="f"><span data-i18n="geo.maxGap"></span><input type="number" id="geoMaxGap" step="any" min="0"></label>
           </div>
           <label data-i18n-title="gx.tip.missing" class="f"><span data-i18n="geo.missingSel"></span><select id="geoMissing"><option value="drop" data-i18n="geo.miss.drop"></option><option value="mean" data-i18n="geo.miss.mean"></option></select></label>
+          <label data-i18n-title="gx.tip.resample" class="f"><span data-i18n="geo.resample"></span><select id="geoResample"><option value="interpolate" data-i18n="geo.rs.interpolate"></option><option value="interval_mean" data-i18n="geo.rs.interval_mean"></option><option value="auto" data-i18n="geo.rs.auto"></option></select></label>
+          <p class="note" id="geoResampleNote" hidden></p><p class="note warn" id="geoEngineNotice" hidden></p>
           <p class="note" data-i18n="geo.prepNote"></p>
           <details class="mini" open><summary data-i18n="geo.features" data-i18n-title="gx.tip.features"></summary><div id="geoFeats" class="rec"></div></details>
           <div data-i18n-title="gx.tip.ratio" class="f"><span data-i18n="geo.ratio"></span>

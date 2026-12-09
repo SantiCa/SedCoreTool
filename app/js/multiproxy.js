@@ -1,14 +1,16 @@
 /* Multiproxy tool: numeric records, interval layers, classifiers, composite-log readout, manual classification and maps. */
 import { lang, t } from './i18n.js';
 import { geoTrackOptions } from './figview.js';
-import { mergeAgeImports, mergeMixedImports } from './geo.js';
+import { planCoreImport } from './geo.js';
 import { GEO_PARAMS, sanitizeGeoClassifier } from './mlsettings.js';
-import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModel, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, segmentsOnAxis, tidyIntervals, transformSample, zoomBBox } from './geo.js';
+import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, MAX_SAMPLE_GRID_POINTS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, sampleSettingsOnLoad, segmentsOnAxis, testCoreClassification, tidyIntervals, transformSample, zoomBBox } from './geo.js';
 import { $, S, fetchAsset, fmt, sec, uid } from './state.js';
-import { DELIVERY, armed, busy, compositeMarks, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, toast, updateTip, view, withProv, zoomAt } from './app.js';
+import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, engineSamples, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, syncCoreAgeBox, toast, updateTip, view, withProv, zoomAt } from './app.js';
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
-import { interpAge, parseAgeModel, toCSV } from './core.js';
+import { interpAge, toCSV } from './core.js';
 import { coreAgeRelation } from './coredata.js';
+import { coreEngineNotice, coreEnginePending } from './enginedepths.js';
+import { composeLabels, coreRowAges, resampleSettingOnLoad } from './enginesamples.js';
 import { buildLogSVG, compositeRows, decodeText, eventShadeOptions, eventShading, mergedStyle, parseTable, validHexColor } from './log.js';
 import { renderFigure, verticalStyleHTML } from './figures.js';
 import { INTERP_DEFAULT, INTERP_METHODS, RAMPS, colorRange, contourLevels, contourSegments, interpolate, maskLand, rampColor, visibleSeaOptions } from './interp.js';
@@ -29,7 +31,7 @@ export function defaultGeo() {
       { id: 'background', name: t('geo.l.background'), color: '#cfc8b6' },
     ] }],
     activeLayer: 'events', activeCat: 'lowox',
-    settings: { axis: 'age', step: 1, features: [], logs: [], scaling: 'global', maxGap: null, method: 'rf', params: { rf: {}, knn: {}, nb: {}, kmeans: {}, mlp: {} }, minProb: 0.5, useRules: true, seed: 42, target: 'events', useLayers: null, missing: 'drop' },
+    settings: { axis: 'age', step: 1, features: [], logs: [], scaling: 'global', maxGap: null, resample: 'interpolate', method: 'rf', params: { rf: {}, knn: {}, nb: {}, kmeans: {}, mlp: {} }, minProb: 0.5, useRules: true, seed: 42, target: 'events', useLayers: null, missing: 'drop' },
     classifiers: [], lastCat: {},
     map: { a0: 6, a1: 10, mode: 'class', feature: '', ref: false, r0: 0, r1: 4, idw: true, power: 2 },
     view: { core: null, tab: 'logs', clf: null, clfTarget: null, showEmpty: true },
@@ -39,7 +41,11 @@ export function defaultGeo() {
 /** Project data (any version) → current structure. V9 files had a flat label list; it becomes the "Events" layer. */
 export function normalizeGeo(pg = {}) {
   const gd = defaultGeo(), g = { ...gd, ...pg };
-  g.settings = { ...gd.settings, ...(pg.settings || {}), params: { ...gd.settings.params, ...(pg.settings?.params || {}) } };
+  const rawSettings = pg.settings && typeof pg.settings === 'object' && !Array.isArray(pg.settings) ? pg.settings : {};
+  const rawParams = rawSettings.params && typeof rawSettings.params === 'object' && !Array.isArray(rawSettings.params) ? rawSettings.params : {};
+  const sampleCfg = sampleSettingsOnLoad(pg.settings);
+  const resampleCfg = resampleSettingOnLoad(rawSettings);
+  g.settings = { ...gd.settings, ...rawSettings, axis: sampleCfg.value.axis, step: sampleCfg.value.step, scaling: sampleCfg.value.scaling, maxGap: sampleCfg.value.maxGap, missing: sampleCfg.value.missing, resample: resampleCfg.value, params: { ...gd.settings.params, ...rawParams } };
   g.map = { ...gd.map, ...(pg.map || {}) }; g.view = { ...gd.view, ...(pg.view || {}) };
   if (!pg.layers) {
     g.layers = pg.labels ? [{ id: 'events', name: gd.layers[0].name, parent: null, cats: pg.labels }] : gd.layers;
@@ -49,7 +55,7 @@ export function normalizeGeo(pg = {}) {
     g.activeCat = pg.activeLabel || g.layers[0].cats[0]?.id;
   }
   delete g.labels; delete g.activeLabel;
-  const resets = [];   // card Q11: unknown methods and hostile parameters of a project file are reset, not run
+  const resets = [...sampleCfg.reset.map((f) => `settings: ${f}`), ...(resampleCfg.reset ? ['settings: resample'] : [])];   // card Q11 & W8: unknown methods and hostile parameters of a project file are reset, not run
   g.classifiers = (pg.classifiers || []).map((c) => {
     const r = sanitizeGeoClassifier({ ...classifierDefaults(), ...c, params: { ...(c.params || {}) } });
     resets.push(...r.reset.map((f) => `${r.value.name || r.value.id}: ${f}`)); return r.value;
@@ -60,7 +66,7 @@ export function normalizeGeo(pg = {}) {
   return g;
 }
 
-export const geoRT = { samples: [], labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map() };
+export const geoRT = { samples: [], sampleError: /** @type {{reason: string, gridPoints?: number, code?: string, field?: string | null, error?: {state: string, code: string, field: string | null}} | null} */ (null), labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map(), engineLabels: new Map(), ruleMissingVars: new Map() };
 
 const geoCore = (id) => S.cores.find((c) => c.id === id);
 export const geoLayer = (id) => S.geo.layers.find((l) => l.id === id);
@@ -96,7 +102,7 @@ const isDescendant = (id, anc) => { for (let l = geoLayer(id); l?.parent; l = ge
 
 export function geoFigureVars(core, axis = S.geo.settings.axis) {
   if (!core) return [];
-  const xs = axis === 'age' ? coreAges(core) : core.depth;
+  const xs = axis === 'age' ? coreRowAges(core, !!engineSamples, coreEnginePending([core]), coreAges) : core.depth;
   return allNumericVars().filter((k) => featureSeries(core, k, S.geo.ratios)?.some((v, i) => v != null && xs?.[i] != null));
 }
 function allNumericVars() {
@@ -155,6 +161,10 @@ function predictRun(c) {
   }
 }
 function labelsFor(layerId, useRules = true) {
+  if (engineSamples) {
+    const entry = geoRT.engineLabels.get(layerId);
+    return entry ? composeLabels(entry, geoRT.samples.length, useRules) : geoRT.samples.map(() => ({ label: null, source: null }));
+  }
   const g = S.geo, st = g.settings;
   return labelSamples(geoRT.samples, { intervals: g.intervals, rules: g.rules, useRules, features: geoRT.featNames, axis: st.axis, cores: S.cores, layer: layerId });
 }
@@ -200,22 +210,85 @@ function syncCurrent() {
   const tgt = c && (c.targets.includes(S.geo.view.clfTarget) ? S.geo.view.clfTarget : c.targets[0]);
   const r = c && tgt ? geoRT.runs.get(c.id)?.byTarget.get(tgt) : null;
   geoRT.model = r?.model || null; geoRT.preds = r?.preds || []; geoRT.cv = r?.cv || null;
-  geoRT.labels = r?.labels || (tgt ? labelsFor(tgt, c?.useRules !== false) : geoRT.samples.map(() => ({ label: null, source: null })));
+  const held = holdoutIds();
+  const baseLabels = r?.labels || (tgt ? labelsFor(tgt, c?.useRules !== false) : geoRT.samples.map(() => ({ label: null, source: null })));
+  geoRT.labels = baseLabels.map((l, i) => (held.has(geoRT.samples[i]?.core) ? { label: null, source: null } : l));
   if (tgt) st.target = tgt;
   if (c) { st.method = c.method; st.minProb = c.minProb; st.seed = c.seed; st.params[c.method] = c.params?.[c.method] || {}; }
 }
 
-export function geoComputeSamples() {
+function sampleLimitText() {
+  const err = geoRT.sampleError;
+  if (err?.reason !== 'tooManySamples') return '';
+  const n = Number.isFinite(err.gridPoints) ? fmt(err.gridPoints, 0) : '> ' + fmt(MAX_SAMPLE_GRID_POINTS, 0);
+  return t('geo.tooManySamples', { n, max: fmt(MAX_SAMPLE_GRID_POINTS, 0) });
+}
+
+function sampleEngineErrorText() {
+  const err = geoRT.sampleError;
+  const code = err?.reason === 'coreError' ? err.error?.code : err?.code;
+  const key = `engine.error.${code || 'INTERNAL'}`;
+  return t('geo.engineError', { e: t(key) === key ? (code || 'INTERNAL') : t(key) });
+}
+
+export function geoComputeSamples({ silent = false } = {}) {
   refreshAllCores();
   const g = S.geo, st = g.settings;
   ensureClassifiers();
   if (!st.features.length && !featLayers().length) st.features = allNumericVars().filter((k) => S.cores.some((c) => (c.proxies[k] || []).some((v) => v != null))).slice(0, 12);
   const layers = featLayers();
-  geoRT.samples = buildSamples(S.cores, { axis: st.axis, step: st.step, features: st.features, ratios: g.ratios, logs: st.logs, scaling: st.scaling, maxGap: st.maxGap, layers, intervals: g.intervals, missing: st.missing });
-  geoRT.featNames = [...st.features, ...layerFeatureNames(layers)];
-  geoRT.nNum = st.features.length;
-  geoRT.layerCols = new Map(); let j = st.features.length;
-  for (const l of layers) { geoRT.layerCols.set(l.id, l.cats.map((_, k) => j + k)); j += l.cats.length; }
+  const setLayerMeta = () => {
+    geoRT.featNames = [...st.features, ...layerFeatureNames(layers)];
+    geoRT.nNum = st.features.length;
+    geoRT.layerCols = new Map(); let j = st.features.length;
+    for (const l of layers) { geoRT.layerCols.set(l.id, l.cats.map((_, k) => j + k)); j += l.cats.length; }
+  };
+  if (engineSamples) {
+    const notice = coreEngineNotice(S.cores);
+    if (notice?.state === 'pending' || notice?.state === 'error') {
+      geoRT.samples = [];
+      geoRT.sampleError = notice.state === 'pending' ? { reason: 'pending' } : { reason: 'coreError', error: notice };
+      geoRT.engineLabels = new Map(); geoRT.ruleMissingVars = new Map(); geoRT.ruleLabels = new Map(); geoRT.orphans = new Set();
+      setLayerMeta();
+    } else {
+      const res = engineSamples.request({ cores: S.cores, settings: st, ratios: g.ratios, layers: g.layers, intervals: g.intervals, rules: g.rules });
+      if ('samples' in res && res.samples) {
+        geoRT.samples = res.samples;
+        geoRT.sampleError = null;
+        geoRT.engineLabels = res.labelsByLayer;
+        geoRT.ruleMissingVars = res.ruleMissingVars;
+        geoRT.featNames = res.featNames;
+        geoRT.nNum = res.nNum;
+        geoRT.layerCols = res.layerCols;
+        geoRT.ruleLabels = new Map(g.layers.filter((l) => g.rules.some((r) => r.layer === l.id && r.enabled !== false)).map((l) => [l.id, labelsFor(l.id, true)]));
+        geoRT.orphans = new Set(orphanIntervals(g.intervals, g.layers, S.cores));
+      } else if (res.state === 'error') {
+        geoRT.samples = [];
+        geoRT.sampleError = res.code === 'LIMIT_EXCEEDED' && res.field === 'settings.step' ? { reason: 'tooManySamples', gridPoints: Infinity } : { reason: 'engineError', code: res.code, field: res.field };
+        geoRT.engineLabels = new Map(); geoRT.ruleMissingVars = new Map(); geoRT.ruleLabels = new Map(); geoRT.orphans = new Set();
+        setLayerMeta();
+        if (!silent) toast(geoRT.sampleError.reason === 'tooManySamples' ? sampleLimitText() : sampleEngineErrorText(), 8000);
+      } else {
+        geoRT.samples = [];
+        geoRT.sampleError = { reason: 'pending' };
+        geoRT.engineLabels = new Map(); geoRT.ruleMissingVars = new Map(); geoRT.ruleLabels = new Map();
+        setLayerMeta();
+        geoRT.orphans = new Set(orphanIntervals(g.intervals, g.layers, S.cores));
+      }
+    }
+    geoRT.dirty = false; geoRT.test = null;
+    for (const c of g.classifiers) predictRun(c);
+    syncCurrent();
+    return;
+  }
+  const samples = buildSamples(S.cores, { axis: st.axis, step: st.step, features: st.features, ratios: g.ratios, logs: st.logs, scaling: st.scaling, maxGap: st.maxGap, layers, intervals: g.intervals, missing: st.missing });
+  geoRT.samples = samples;
+  geoRT.sampleError = samples.reason ? { reason: samples.reason, gridPoints: samples.gridPoints } : null;
+  if (!silent && geoRT.sampleError?.reason === 'tooManySamples') toast(sampleLimitText(), 8000);
+  setLayerMeta();
+  geoRT.engineLabels = new Map();
+  const featSet = new Set(geoRT.featNames);
+  geoRT.ruleMissingVars = new Map(g.rules.map((r, ri) => [ri, (r.conds || []).filter((c) => !featSet.has(c.feature)).length]));
   geoRT.ruleLabels = new Map(g.layers.filter((l) => g.rules.some((r) => r.layer === l.id && r.enabled !== false)).map((l) => [l.id, labelsFor(l.id, true)]));
   geoRT.orphans = new Set(orphanIntervals(g.intervals, g.layers, S.cores));
   geoRT.dirty = false; geoRT.test = null;
@@ -223,7 +296,7 @@ export function geoComputeSamples() {
   syncCurrent();
 }
 
-export function geoReset() { Object.assign(geoRT, { samples: [], labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map() }); }
+export function geoReset() { Object.assign(geoRT, { samples: [], sampleError: null, labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map(), engineLabels: new Map(), ruleMissingVars: new Map() }); }
 
 /* ── V27: training runs in steps (one model fit or one validation fold each) with a visible progress bar and Cancel ── */
 let geoTraining = null;
@@ -235,8 +308,16 @@ function trainProgress(on, frac = 0, text = '') {
 /** Train every classifier (or only the one given). */
 export async function geoTrain(silent = false, only = null) {
   if (geoTraining) { if (!silent) toast(t('cl.busy')); return; }
-  geoComputeSamples();
-  if (!geoRT.samples.length || !geoRT.featNames.length) { if (!silent) toast(t('geo.noSamples')); return; }
+  if (engineSamples) {
+    await settleCoreAges(S.cores);
+    geoComputeSamples({ silent: true });
+    await engineSamples.all();
+  }
+  geoComputeSamples({ silent: true });
+  if (!geoRT.samples.length || !geoRT.featNames.length) {
+    if (!silent) toast(geoRT.sampleError?.reason === 'tooManySamples' ? sampleLimitText() : geoRT.sampleError?.reason === 'engineError' || geoRT.sampleError?.reason === 'coreError' ? sampleEngineErrorText() : t('geo.noSamples'), geoRT.sampleError?.reason ? 8000 : 4000);
+    return;
+  }
   const list = only ? S.geo.classifiers.filter((c) => c.id === only) : S.geo.classifiers;
   if (!list.length) { if (!silent) toast(t('cl.none')); return; }
   // total steps: per classifier and family, 1 fit + the validation folds
@@ -310,6 +391,24 @@ function renderGeoPanel() {
   }).join('')}</tbody></table>` : `<p class="note">${t('geo.noCores')}</p>`;
   renderGeoSummaries();
   $('geoMissing').value = st.missing || 'drop';
+  {
+    const rsEl = /** @type {HTMLSelectElement | null} */ ($('geoResample')), rsNote = $('geoResampleNote'), engNotice = $('geoEngineNotice');
+    const rsVal = st.resample || 'interpolate';
+    if (rsEl) { rsEl.value = rsVal; rsEl.disabled = !engineSamples; }
+    if (rsNote) {
+      rsNote.hidden = !!engineSamples;
+      if (!engineSamples) rsNote.textContent = rsVal !== 'interpolate' ? t('geo.rs.offNotice', { m: t('geo.rs.' + rsVal) }) : t('geo.rs.engineOnly');
+    }
+    if (engNotice) {
+      const err = geoRT.sampleError;
+      const show = !!engineSamples && (err?.reason === 'pending' || err?.reason === 'engineError' || err?.reason === 'coreError');
+      engNotice.hidden = !show;
+      if (show) {
+        engNotice.classList.toggle('warn', err.reason !== 'pending');
+        engNotice.textContent = err.reason === 'pending' ? t('geo.enginePending') : sampleEngineErrorText();
+      }
+    }
+  }
   $('geoAxis').value = st.axis; $('geoStep').value = st.step; $('geoScaling').value = st.scaling; $('geoMaxGap').value = st.maxGap ?? '';
   $('geoFeats').innerHTML = vars.map((k) => `<div class="row srow"><label class="chk"><input type="checkbox" data-feat="${esc(k)}" ${st.features.includes(k) ? 'checked' : ''}><span>${esc(k)}</span></label><label class="chk note"><input type="checkbox" data-log="${esc(k)}" ${st.logs.includes(k) ? 'checked' : ''}>log</label></div>`).join('') || `<p class="note">—</p>`;
   const opts = vars.map((k) => `<option>${esc(k)}</option>`).join('');
@@ -330,12 +429,16 @@ function renderGeoPanel() {
     <button class="del" title="${esc(t('gx.delCat'))}" aria-label="${esc(t('gx.delCat'))}">✕</button></li>`).join('');
   const lopts = (sel) => (L?.cats || []).map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const names = geoRT.featNames.length ? geoRT.featNames : st.features;
-  const fopts = (sel) => names.map((k) => `<option ${k === sel ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  const fopts = (sel) => (sel && !names.includes(sel) ? [...names, sel] : names).map((k) => `<option ${k === sel ? 'selected' : ''}>${esc(k)}</option>`).join('');
   const rules = g.rules.map((r, ri) => [r, ri]).filter(([r]) => r.layer === g.activeLayer);
-  $('geoRules').innerHTML = rules.map(([r, ri]) => `<div class="rec rule" data-r="${esc(ri)}">
+  $('geoRules').innerHTML = rules.map(([r, ri]) => {
+    const missN = geoRT.ruleMissingVars?.get(ri) || 0;
+    return `<div class="rec rule" data-r="${esc(ri)}">
       <div class="row" style="flex-wrap:nowrap"><label class="chk"><input type="checkbox" data-k="enabled" ${r.enabled !== false ? 'checked' : ''}></label><select data-k="cat">${lopts(r.cat)}</select><button class="btn small ghost" data-act="delrule">✕</button></div>
       ${r.conds.map((c, ci) => `<div class="row cond" data-c="${esc(ci)}" style="flex-wrap:nowrap"><select data-k="feature">${fopts(c.feature)}</select><select data-k="op">${['z>', 'z<', '>', '<'].map((o) => `<option ${o === c.op ? 'selected' : ''}>${o}</option>`).join('')}</select><input type="number" step="any" data-k="value" value="${esc(c.value)}"><button class="btn small ghost" data-act="delcond">✕</button></div>`).join('')}
-      <button class="btn small" data-act="addcond">${t('geo.addCond')}</button></div>`).join('') || `<p class="note">${t('geo.noRules')}</p>`;
+      ${missN > 0 ? `<p class="note warn">${esc(t('geo.ruleMissingVars', { n: missN }))}</p>` : ''}
+      <button class="btn small" data-act="addcond">${t('geo.addCond')}</button></div>`;
+  }).join('') || `<p class="note">${t('geo.noRules')}</p>`;
   $('geoUseRules').checked = st.useRules;
   renderClassifiers();
 }
@@ -407,34 +510,31 @@ function addCat(layer, name) {
 }
 function addLayer(name, parent = null) { const l = { id: 'L' + uid(), name, parent, cats: [] }; S.geo.layers.push(l); return l; }
 
-/** Store a core read from a table as imported data of a project core (merging with a core of the same name). */
-export function addImported(c, source, id = null) {
+/**
+ * Store a core read from a table as imported data of a project core (merging with a core of the same name). Decision P23: when the
+ * import brings an age text and its rows must be placed by age, the merge uses that text's model (`geo.js::planCoreImport`: parsed in
+ * JavaScript, or with the engine experiment on requested from `core.age_model/1` and awaited); otherwise the core's current model.
+ * Nothing is written to the core until the merge is known. Resolves to the core, to null when the rows cannot be merged, or to
+ * `{failure}` / `{interrupted}` when the engine could not give the model or the import was interrupted (nothing written for that core
+ * in these three cases).
+ * @returns {Promise<any>}
+ */
+export async function addImported(c, source, id = null) {
   const imp = { depth: c.depth, age: c.age, proxies: c.proxies };
   let core = S.cores.find((o) => (id && o.id === id) || norm(o.name) === norm(c.name));
   if (core) {
-    if (core.imp && !!core.imp.depth !== !!imp.depth) {
-      const merged = mergeMixedImports(core.imp, imp, core.ageModel?.model);
-      if (!merged) return null;
-      core.imp = merged;
-    }
-    else if (core.imp && !core.imp.depth && !imp.depth && core.imp.age && imp.age) core.imp = mergeAgeImports(core.imp, imp);
-    else if (core.imp && core.imp.depth && imp.depth && core.imp.depth.length === imp.depth.length && core.imp.depth.every((d, i) => d === imp.depth[i])) core.imp.proxies = { ...core.imp.proxies, ...imp.proxies };
-    else if (core.imp) { // different depths: keep both as one table on the union of rows
-      const rows = [...(core.imp.depth || []).map((d, i) => ({ d, a: core.imp.age?.[i], v: core.imp.proxies, i })), ...(imp.depth || []).map((d, i) => ({ d, a: imp.age?.[i], v: imp.proxies, i }))].sort((x, y) => x.d - y.d);
-      const names = [...new Set([...Object.keys(core.imp.proxies), ...Object.keys(imp.proxies)])], P = {};
-      for (const n of names) P[n] = rows.map((r) => r.v[n]?.[r.i] ?? null);
-      core.imp = { depth: rows.map((r) => r.d), age: rows.some((r) => r.a != null) ? rows.map((r) => r.a ?? null) : null, proxies: P };
-    } else if (!imp.depth && imp.age && core.depth?.length) {
-      const merged = mergeMixedImports({ depth: [], age: null, proxies: {} }, imp, core.ageModel?.model);
-      if (!merged) return null;
-      core.imp = merged;
-    } else core.imp = imp;
+    const cores = S.cores, found = core;
+    const plan = await planCoreImport(core, imp, c.ageText, { engine: engineAgeModel, alive: () => S.cores === cores && cores.includes(found) });
+    if (!('imp' in plan)) return plan;
+    if (!plan.imp) return null;
+    core.imp = plan.imp;
     if (c.lat != null) core.lat = c.lat; if (c.lon != null) core.lon = c.lon;
   } else { core = makeCore({ id: id || undefined, name: c.name, lat: c.lat, lon: c.lon, source, imp, units: c.units, age: { text: c.ageText || '' } }); S.cores.push(core); }
-  if (c.ageText) { core.ageModel.text = c.ageText; core.ageModel.model = parseAgeModel(c.ageText); }
+  if (c.ageText) { core.ageModel.text = c.ageText; core.ageModel.model = readCoreAgeModel(core); }   // from core.age_model/1 with the engine experiment on (card M8.5.8m)
   if (c.units) core.units = c.units;
   core.source ||= source;
   refreshCoreData(core);
+  syncCoreAgeBox(core);
   return core;
 }
 
@@ -542,7 +642,7 @@ export async function loadGeoDemo() {
   const H = tab.headers, ix = (n) => H.indexOf(n), P = ['Ti/Al', 'Zr/Rb', 'Ba/Al', 'Mn/Al', 'Ca_pct', 'TOC_pct'];
   const g = S.geo, cores = coresFromLongTable(tab, { core: ix('core'), lat: ix('lat'), lon: ix('lon'), depth: ix('depth_m'), age: ix('age_ka'), proxies: P.map(ix) });
   S.cores = S.cores.filter((c) => c.source !== 'demo');
-  for (const c of cores) addImported(c, 'demo', 'demo-' + c.name);
+  for (const c of cores) await addImported(c, 'demo', 'demo-' + c.name);
   renderCoreBar();
   g.intervals = g.intervals.filter((q) => !String(q.core).startsWith('demo-'));
   // Described intervals (lithology with nested turbidites), as a user would import them.
@@ -565,7 +665,7 @@ export async function loadGeoDemo() {
   g.intervals.push(...mergeIntervals(evIv)); tidyGeo(null);   // V0.34
   if (!g.rules.some((r) => r.layer === 'events')) g.rules.push({ id: uid(), layer: 'events', cat: 'lowox', enabled: true, conds: [{ feature: 'Ba/Al', op: 'z>', value: 1.5 }, { feature: 'Mn/Al', op: 'z<', value: -0.5 }] });
   g.view.core = 'demo-DEMO-09'; g.map = { ...g.map, a0: 6, a1: 10, mode: 'class' };
-  geoMarkDirty(); geoTrain();
+  geoMarkDirty(); await geoTrain();
 }
 
 /** Join touching intervals of the same core, layer and category (keeps the list short). */
@@ -701,7 +801,7 @@ export function eventShadeFormHTML(view, core, axis) {
 export function buildGeoLog(core, features = null, options = null) {
   const g = S.geo, st = g.settings;
   if (!core) return null;
-  const view = { ...g.view, ...options }, axis = options?.axis === 'depth' || options?.axis === 'age' ? options.axis : st.axis, xs = axis === 'age' ? coreAges(core) : core.depth;
+  const view = { ...g.view, ...options }, axis = options?.axis === 'depth' || options?.axis === 'age' ? options.axis : st.axis, xs = axis === 'age' ? coreRowAges(core, !!engineSamples, coreEnginePending([core]), coreAges) : core.depth;
   const ageModel = coreAgeRelation(core);
   const D = options && core.sections?.length && (axis === 'depth' || ageModel) ? compositeData(axis, core, ageModel) : null;
   const ivAxis = intervalsOnAxis(g.intervals.filter((q) => q.core === core.id), axis, core).flatMap((q) => [q.from, q.to]);
@@ -774,7 +874,8 @@ export function renderGeoLogs() {
   syncColOrder('geo', log?.res.columns || []);
   if (!$('geoColumnsForm').innerHTML) $('geoColumnsForm').innerHTML = colOrderHTML('geo');
   if (!log) {
-    box.innerHTML = `<p class="note" style="padding:20px">${t(core ? 'geo.noAxis' : 'geo.noCores')}</p>`;
+    const msgKey = !core ? 'geo.noCores' : (engineSamples && coreEnginePending([core])) ? 'geo.enginePending' : 'geo.noAxis';
+    box.innerHTML = `<p class="note" style="padding:20px">${t(msgKey)}</p>`;
     geoLast = null;
     if (core) renderIntervalList(core); else $('geoIntervals').innerHTML = '';
     return;
@@ -929,30 +1030,20 @@ function renderShadeBy() {
  * trained on the other cores' labels when they cover ≥ 2 classes; otherwise 5 contiguous blocks
  * of this core, each predicted by a model trained without that block (out-of-block prediction).
  */
-function geoTestCore() {
-  if (geoRT.dirty) geoComputeSamples();
+async function geoTestCore() {
+  if (engineSamples) {
+    await settleCoreAges(S.cores);
+    geoComputeSamples({ silent: true });
+    await engineSamples.all();
+    geoComputeSamples({ silent: true });
+  } else if (geoRT.dirty) geoComputeSamples();
   const g = S.geo, st = g.settings, core = geoCore(g.view.core), c = curClf(); if (!core) return;
   if (!c) { toast(t('cl.none')); return; }
   syncCurrent();
   const method = c.method === 'kmeans' ? 'rf' : c.method, params = { ...METHODS[method].defaults, ...(c.params?.[method] || {}) }, cols = clfCols(c);
-  const X = geoRT.samples.map((s) => ({ ...s, f: cols.map((j) => s.f[j]) })), lab = geoRT.labels, out = new Array(X.length).fill(null);
-  const mine = X.map((s, i) => (s.core === core.id ? i : -1)).filter((i) => i >= 0);
-  if (!mine.length) { toast(t('geo.testNoSamples')); return; }
-  const fit = (idx) => fitModel(method, idx.map((i) => X[i].f), idx.map((i) => lab[i].label), params, c.seed ?? 42);
-  const others = X.map((s, i) => (s.core !== core.id && lab[i].label ? i : -1)).filter((i) => i >= 0);
-  let scheme;
-  if (new Set(others.map((i) => lab[i].label)).size >= 2) { scheme = 'others'; const m = fit(others); for (const i of mine) out[i] = predictLabel(m, X[i].f, c.minProb); }
-  else {
-    scheme = 'blocks'; const sorted = [...mine].sort((a, b) => X[a].x - X[b].x), k = Math.min(5, sorted.length);
-    for (let f = 0; f < k; f++) {
-      const test = sorted.slice(Math.floor((f * sorted.length) / k), Math.floor(((f + 1) * sorted.length) / k)), ts = new Set(test);
-      const train = X.map((s, i) => (lab[i].label && !ts.has(i) ? i : -1)).filter((i) => i >= 0);
-      if (new Set(train.map((i) => lab[i].label)).size < 2) continue;
-      const m = fit(train); for (const i of test) out[i] = predictLabel(m, X[i].f, c.minProb);
-    }
-  }
-  const scored = mine.filter((i) => lab[i].label && out[i]?.label != null);
-  geoRT.test = { core: core.id, preds: out, scheme, n: scored.length, ok: scored.filter((i) => out[i].label === lab[i].label).length };
+  const res = testCoreClassification(geoRT.samples, geoRT.labels, { coreId: core.id, cols, nNum: geoRT.nNum, scaling: st.scaling, method, params, seed: c.seed ?? 42, minProb: c.minProb, held: holdoutIds() });
+  if (!res) { if (geoRT.sampleError?.reason !== 'tooManySamples') toast(geoRT.sampleError?.reason === 'engineError' || geoRT.sampleError?.reason === 'coreError' ? sampleEngineErrorText() : t('geo.testNoSamples')); return; }
+  geoRT.test = res;
   g.view.shade = true; renderGeo();
 }
 
@@ -1333,6 +1424,7 @@ function renderGeoModel() {
   const mc = geoRT.model?.isNum || (curC ? clfCols(curC).map((j) => j < (geoRT.nNum ?? 0)) : []), nn = mc.filter(Boolean).length;
   let html = cmp + `<h3>⚙ ${esc(curC?.name || '')} → ${esc(target?.name || '')}</h3><p class="note">${t('geo.modelIntro', { l: esc(target?.name || ''), v: nn, c: mc.length - nn })}</p>`;
   html += `<div class="stat"><div data-tip="${esc(t('gx.tip.samples'))}"><b>${geoRT.samples.length}</b><span>${t('geo.samples')}</span></div><div data-tip="${esc(t('gx.tip.byIv'))}"><b>${nInt}</b><span>${t('geo.byIntervals')}</span></div><div data-tip="${esc(t('gx.tip.byRule'))}"><b>${nRule}</b><span>${t('geo.byRules')}</span></div></div>`;
+  if (geoRT.sampleError?.reason === 'tooManySamples') html += `<p class="note warn">${esc(sampleLimitText())}</p>`;
   html += `<div class="bars">${Object.entries(counts).map(([id, n]) => { const c = geoCat(id); return `<div><span><span class="swatch" style="background:${validHexColor(c?.color, '#777777')}"></span>${esc(c?.name || id)}</span><em>${n}</em></div>`; }).join('')}</div>`;
   if (!geoRT.model || !geoRT.preds.length) { box.innerHTML = html + `<p class="note">${t(geoRT.model ? 'geo.retrain' : 'geo.notTrained')}</p><button class="btn primary" id="geoModelTrain">${t('geo.modelTrain')}</button>`; $('geoModelTrain').onclick = () => curC && geoTrain(false, curC.id); return; }
   html += `<h3>${t('geo.m.name.' + geoRT.model.kind)} · ${t('geo.trainedOn', { n: geoRT.model.n ?? '' })}${geoRT.model.kind === 'mlp' ? ` · ${t('cl.mlpInfo', { s: esc(geoRT.model.sizes.join('–')), e: esc(geoRT.model.epochs) })}` : ''}</h3>`;
@@ -1457,10 +1549,11 @@ export function initMultiproxy() {
     if (el.dataset.feat != null) { const k = el.dataset.feat; st.features = el.checked ? [...new Set([...st.features, k])] : st.features.filter((x) => x !== k); }
     else if (el.dataset.log != null) { const k = el.dataset.log; st.logs = el.checked ? [...new Set([...st.logs, k])] : st.logs.filter((x) => x !== k); }
     else if (el.id === 'geoAxis') st.axis = el.value;
-    else if (el.id === 'geoStep') st.step = Math.max(1e-6, +el.value || 1);
+    else if (el instanceof HTMLInputElement && el.id === 'geoStep') { const v = Number(el.value); st.step = Number.isFinite(v) && v > 0 ? Math.max(1e-6, v) : 1; }
     else if (el.id === 'geoScaling') st.scaling = el.value;
     else if (el.id === 'geoMissing') st.missing = el.value;
-    else if (el.id === 'geoMaxGap') st.maxGap = el.value === '' ? null : +el.value;
+    else if (el instanceof HTMLSelectElement && el.id === 'geoResample') st.resample = el.value;
+    else if (el instanceof HTMLInputElement && el.id === 'geoMaxGap') { const v = el.value.trim() === '' ? null : Number(el.value); st.maxGap = v !== null && Number.isFinite(v) && v >= 0 ? v : null; }
     else if (el.id === 'geoUseRules') st.useRules = el.checked;
     else if (el.id === 'geoLayerSel') { g.activeLayer = el.value; renderGeoPanel(); scheduleGeo(); return; }
     else if (el.id === 'geoLayerName') { if (L && el.value.trim()) L.name = el.value.trim(); }
@@ -1520,7 +1613,7 @@ export function initMultiproxy() {
     });
   }
   $('giCancel').addEventListener('click', () => $('geoImpDlg').close());
-  $('giOk').addEventListener('click', () => {
+  $('giOk').addEventListener('click', async () => {
     const p = geoPending; if (!p) return;
     const v = (id) => +$(id).value, H0 = p.tabs[0].headers, g = S.geo;
     if (p.kind === 'catalogue') {
@@ -1547,9 +1640,18 @@ export function initMultiproxy() {
         if (roles.depth < 0 && roles.age < 0) return;
         added = added.concat(p.kind === 'long' ? coresFromLongTable(tab, roles) : [coreFromRows(p.names[k], tab.rows, tab.headers, roles)]);
       });
-      const rejected = added.filter((c) => !addImported(c, 'import'));
+      geoPending = null;   // decision P23: the import may wait for the engine; one OK imports once
+      const rejected = [], failed = [], interrupted = [];
+      for (const c of added) {   // one core after another: a core named twice merges with what the first import wrote
+        const r = await addImported(c, 'import');
+        if (!r) rejected.push(c.name); else if (r.failure) failed.push({ name: c.name, failure: r.failure }); else if (r.interrupted) interrupted.push(c.name);
+      }
       renderCoreBar();
-      toast(rejected.length ? t('geo.mixedImportFailed', { n: rejected.length, names: rejected.map((c) => c.name).join(', ') }) : t('geo.imported', { n: added.length }));
+      const engineText = (code) => (t(`engine.error.${code}`) === `engine.error.${code}` ? t('engine.error.INTERNAL') : t(`engine.error.${code}`));
+      const notes = [rejected.length ? t('geo.mixedImportFailed', { n: rejected.length, names: rejected.join(', ') }) : '',
+        failed.length ? t('geo.importAgeFailed', { n: failed.length, names: failed.map((f) => f.name).join(', '), e: engineText(failed[0].failure.code) }) : '',
+        interrupted.length ? t('geo.importInterrupted', { names: interrupted.join(', ') }) : ''].filter(Boolean);
+      toast(notes.length ? notes.join(' ') : t('geo.imported', { n: added.length }), notes.length ? 10000 : undefined);
     }
     if (!g.view.core && S.cores.length) g.view.core = S.cores[0].id;
     $('geoImpDlg').close(); geoMarkDirty(); renderGeo();
@@ -1660,7 +1762,13 @@ export function initMultiproxy() {
       geoRT.samples.forEach((s, i) => rows.push([geoCore(s.core)?.name, s.x, s.depth, s.age, ...s.raw, geoCat(geoRT.labels[i]?.label)?.name ?? '', geoRT.labels[i]?.source ?? '', geoCat(geoRT.preds[i]?.label)?.name ?? '', geoRT.preds[i]?.prob]));
       saveFile(`${safe(S.name)}_clasificacion_intervalos.csv`, withProv(toCSV(rows)), 'text/csv');
     };
-    if (S.cores.some((c) => c?.ageAnalysis?.state === 'pending')) void settleCoreAges(S.cores).then(writePredCsv);
-    else writePredCsv();
+    if (engineSamples || coreEnginePending(S.cores)) {
+      void (async () => {
+        await settleCoreAges(S.cores);
+        if (engineSamples) { geoComputeSamples({ silent: true }); await engineSamples.all(); }
+        geoComputeSamples({ silent: true });
+        writePredCsv();
+      })();
+    } else writePredCsv();
   });
 }

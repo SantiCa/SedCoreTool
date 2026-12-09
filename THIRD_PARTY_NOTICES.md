@@ -14,6 +14,9 @@ licences are in `app/vendor/` where bundled.
 | CPython, distributed by Astral python-build-standalone | 3.12.16, build 20261110 | included desktop scientific runtime | PSF and bundled-library licences; original archive notices retained in the runtime |
 | pip (retained upstream runtime component) | 26.3 | not used for installed-application startup or updates | MIT and bundled notices |
 | NumPy and bundled native libraries | 2.2.6 | included numerical arrays | BSD-3-Clause and native-library notices in the wheel metadata |
+| SciPy and bundled native libraries | 1.18.1 | included scientific interpolation, spatial, optimisation, statistics and image processing | BSD-3-Clause and native-library notices in the wheel metadata |
+| scikit-learn | 1.9.1 | included machine learning classifiers, clustering and validation | BSD-3-Clause |
+| joblib, threadpoolctl, narwhals, cloudpickle | 1.6.0, 3.8.0, 2.31.0, 3.1.3 | scikit-learn runtime dependencies | BSD-3-Clause (joblib, threadpoolctl, cloudpickle), MIT (narwhals) |
 | pandas | 2.2.3 | included scientific tables | BSD-3-Clause and included notices |
 | Pillow | 11.3.0 | included image IO | MIT-CMU and included codec notices |
 | python-dateutil, six | 2.9.0.post0, 1.17.0 | pandas dependencies | BSD-3-Clause/Apache-2.0, MIT respectively |

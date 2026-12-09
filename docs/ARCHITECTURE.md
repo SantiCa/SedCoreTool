@@ -32,7 +32,8 @@ describe a planned part as available. When you build a planned part, change its 
                     private stdin/stdout pipes, `SCE1` frames, no network port
 ┌─────────────── Engine process: src/sedcoretool run by the bundled CPython 3.12 ───────────┐
 │  engine/    transport only: frames, buffers, coordinator, job runner, method worker script │
-│  methods/   one module per versioned scientific method (built: section.intervals/1, core.ages/1) │
+│  methods/   one module per versioned scientific method (built: section.intervals/1,        │
+│             core.ages/1, core.depths/1, core.age_model/1, core.bacon/1, core.columns/1)    │
 │  kernels/   pure NumPy primitives shared by every caller (built)                           │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
    Python API and command line (pipeline.py, cli.py, batch.py …) call kernels/methods in-process.
@@ -54,10 +55,13 @@ calculates everything itself; with it on, the interval table of each section com
 | Python package: intervals, indices, age, export, batch, CLI, U-Net | built | `src/sedcoretool/` |
 | Engine process: frames, bounded buffers, queue, cancellation, isolated worker | built, off by default | `src/sedcoretool/engine/`, `desktop/engine*.js` |
 | Bundled Python runtime, verified at launch | built (Windows measured; macOS/Linux not yet run) | `desktop/runtime-lock.json`, `tools/prepare_engine_runtime.py` |
-| Engine methods: `buffer.digest/1` (a transport diagnostic), `section.intervals/1` (the first scientific method) and `core.ages/1` | built | `engine/worker.py`, `engine/method_worker.py` |
-| `kernels/` package: binning, counting, classification, age interpolation; `tests/test_architecture.py` | built (M8.3.3) | §3.1 |
+| Engine methods: `buffer.digest/1` (a transport diagnostic), `section.intervals/1` (the first scientific method), `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1` | built | `engine/worker.py`, `engine/method_worker.py` |
+| `kernels/` package: binning, counting, classification, age interpolation (`interpolate_age`, and `interpolate_depth` for the inverse), `jstext` (ECMAScript `Number()`, `trim`, `split` and `toPrecision(8)`, standard library only), `formula` (the formula language of computed columns: tokenizer, parser with an explicit depth counter, evaluator with a fixed function table); `tests/test_architecture.py` | built (M8.3.3) | §3.1 |
 | `methods/` package with the registry and `section.intervals/1`, called directly | built (M8.3.4) | §3.1 |
 | Engine method `core.ages/1` (a core's age model applied to depths) through `method.run`; the interface does not request it yet | built (M8.5.5) | contract §9.8 |
+| Engine method `core.depths/1` (the depth of each age through the inverted age model, bit-identical to JavaScript) through `method.run`; the interface does not request it yet | built (M8.5.8c) | contract §9.10 |
+| Engine methods `core.age_model/1` (a core's age model read from its age-model text) and `core.bacon/1` (a Bacon age-depth table converted to age-model numbers), bit-identical to JavaScript, through `method.run`; the interface does not request them yet | built (M8.5.8e) | contract §9.11 |
+| Engine method `core.columns/1` (a core's computed columns evaluated in order, within decision Z11 of the JavaScript results; error keys and arguments as result columns) through `method.run`; the interface does not request it yet | built (M8.5.8h) | contract §9.12 |
 | Job runner in the engine process: `section.analyze` runs a registered method in the engine's long-lived worker process (one job at a time, replaced after any anomaly), results are adopted as committed buffers and downloaded with `buffer.read` | built (M8.3.5) | §3.1, §4 |
 | Renderer-facing engine bridge (`engine-ipc.js`, `engineclient.js`, `engineanalysis.js`) | **built, experimental, off by default** (M8.3.6–M8.3.7) | §3.2, §3.3 |
 | Section intervals calculated by the engine (`section.intervals/1`) and shown by the interface | **built, experimental, off by default** (M8.3.7); slower than JavaScript, see the M8.3.8 evidence | contract §4–§5 |
@@ -78,11 +82,11 @@ import, the code is in the wrong layer: move the code, do not break the rule.
 
 | Layer | Path | Contains | May import | Must not |
 |---|---|---|---|---|
-| Kernels (built, M8.3.3) | `kernels/` | Pure array functions: bin edges and sums, row/class counts from labels, layers and overlap stacks, tier classification, age interpolation | `numpy`, standard library | pandas, Pillow, file or network IO, environment variables, global state, anything from `engine/` or `methods/` |
-| Methods (built, M8.3.4) | `methods/` | One module per versioned method. Each has `NAME` (for example `"section.intervals/1"`), `parse(inputs) -> snapshot` that validates everything, and `run(snapshot, report, cancelled) -> dict` of named NumPy columns. `registry.py` maps names to modules | `kernels`, `numpy`, standard library | pandas, IO, transport details (frames, handles, sessions) |
+| Kernels (built, M8.3.3) | `kernels/` | Pure array functions: bin edges and sums, row/class counts from labels, layers and overlap stacks, tier classification, age interpolation and its inverse, ECMAScript number and text rules (`jstext`), the formula language of computed columns (`formula`: never `eval`, `exec`, `compile` or a lookup of objects by a name from a formula) | `numpy`, `scipy`, `sklearn` (bundled in `desktop/runtime-lock.json`, M8.5.9b), standard library | pandas, Pillow, file or network IO, environment variables, global state, anything from `engine/` or `methods/` |
+| Methods (built, M8.3.4) | `methods/` | One module per versioned method. Each has `NAME` (for example `"section.intervals/1"`), `parse(inputs) -> snapshot` that validates everything, and `run(snapshot, report, cancelled) -> dict` of named NumPy columns. `registry.py` maps names to modules | `kernels`, `numpy`, `scipy`, `sklearn` (bundled, M8.5.9b), standard library | pandas, IO, transport details (frames, handles, sessions) |
 | Engine transport | `engine/` | `protocol.py` frames and strict JSON, `buffers.py` staged buffers, `server.py` coordinator, `worker.py` process wrappers (`DigestJob`; `MethodRunner`, the long-lived method worker, and `MethodJob`, one job on it) and the digest script, `specs.py` the method table (`METHOD_SPECS`, contract §9.6), `method_worker.py` the script that runs a method, `lifetime.py` | Coordinator: standard library only. Only the script `method_worker.py` imports `numpy`, `kernels` and `methods` (it runs in its own process and registers the package without running its `__init__`, so pandas and Pillow are not loaded); nothing else may import it | The coordinator must never import NumPy or a method (start-up stays fast and control requests stay responsive). No scientific formulas in this layer |
 | Tile store (pixel pyramids built, M8.4.14; mask tiles stored, M8.4.16) | `store/` | `format.py` (layout, Zarr v2 metadata, `pyramid.json`), `tiles.py` (verified tile reads, cache) and `masks.py` (mask tiles, tables and manifests of tiled sections, contract §8.7), standard library only; `source.py` (sources read in bands with libvips) and `pyramid.py` (the band-by-band build); `identity.py` (the record that finds an existing pyramid without hashing its source again; standard library) | `format`/`tiles`/`masks`/`identity`: the standard library; `source`/`pyramid`: also `numpy`, `pyvips`, `methods.errors` | importing the engine or the public API; the coordinator imports only `format`, `tiles` and `masks`, the method worker the whole store |
-| Public API and CLI | `pipeline.py`, `indices.py`, `depth.py`, `io.py`, `segmentation.py`, `export.py`, `batch.py`, `cli.py`, `plotting.py` | The supported functions and commands. Adapters: validate user input, call kernels/methods, shape the output (DataFrame, CSV, LAS) | `kernels`, `methods`, pandas, Pillow | Starting the engine process; a second copy of a formula that exists in `kernels/` |
+| Public API and CLI | `pipeline.py`, `indices.py`, `depth.py`, `records.py`, `formulas.py`, `io.py`, `segmentation.py`, `export.py`, `batch.py`, `cli.py`, `plotting.py` | The supported functions and commands. Adapters: validate user input, call kernels/methods, shape the output (DataFrame, CSV, LAS) | `kernels`, `methods`, pandas, Pillow | Starting the engine process; a second copy of a formula that exists in `kernels/` |
 | U-Net (optional) | `unet/` | Tiling, dataset, training, prediction, evaluation. Unchanged until M8.5 | its own optional dependencies | being imported by the base engine |
 
 How the layers are created without breaking anyone: when a formula moves into `kernels/`, the public module keeps
@@ -98,7 +102,7 @@ matching tier and the Python API the **last**; the kernel takes `precedence="fir
 
 | Kind | Rule | Examples |
 |---|---|---|
-| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `engineages.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
+| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `enginecolumns.js`, `enginesamples.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
 | State | The shared project state `S` and small helpers | `state.js` |
 | Controllers and views | Read and change `S`, call pure modules, build DOM/SVG, wire events | `app.js`, `columns.js`, `datatab.js`, `figures.js`, `multiproxy.js`, `panels.js`, `diagnostics.js`, `folderversion.js`, `tiledproject.js`, `tiledsplitui.js`, `tiledstate.js`, `tiledtools.js`, `tiledview.js`, `tableview.js` |
 | Storage | IndexedDB project library | `storage.js` |
@@ -132,6 +136,31 @@ Pure modules for M8.3:
   `analysisRevision`, empties `s.bins` while a result is awaited, queues one analysis at a time, cancels a request that
   an edit made obsolete and publishes a result only if the revision is still current. It never computes bins and never
   falls back to the JavaScript calculation. `app.js::analyze` delegates to it when `window.corantoolDesktop.engine.enabled`.
+- `corejobs.js` — the page-side gate of core-scope engine jobs (M8.5.8a): first in, first out, at most 2 core jobs in flight, so
+  that a project with many cores does not fill the engine's queue (one running and four waiting jobs per priority, shared with
+  section analyses; contract §9.4) and get `BUSY`. A waiter whose request is superseded, cleared or released leaves the queue.
+  `app.js` creates one gate and gives it to every core-scope engine module (today `engineages.js`, `enginedepths.js`,
+  `engineagemodel.js` and `enginecolumns.js`, which hold it around their uploads and `method.run`).
+- `enginedepths.js` — with the engine experiment on, the depths of a core's age-axis record series from `core.depths/1` (M8.5.8l):
+  one request per core with all those series, per-core state `core.depthAnalysis`, results kept by inputs, superseded by the core's
+  revision, published through a fresh merge of the core; no JavaScript fallback. `coredata.js::collectCoreParts` asks it through the
+  `resolveDepths` hook of `mergeCoreData`; drawing sites keep `log.js::toAxis` (decision Z3).
+- `engineagemodel.js` — with the engine experiment on, a core's age model from `core.age_model/1` and an opened Bacon table from
+  `core.bacon/1` (M8.5.8m), texts sent as `u8` buffers by `engineclient.js::runWithText`: per-core state `core.ageModelAnalysis`, the
+  model last published kept while a newer text is pending (none at opening; decision Z5), superseded by revision, no JavaScript fallback.
+  `app.js` asks it from the age box (`setAge`), `makeCore` and `multiproxy.js::addImported` through `readCoreAgeModel`; a publication
+  updates the age status of the open core (`showAge`) or merges the core again. The page writes a Bacon table's text from the engine's
+  numbers (`agemodel.js::baconRowsText`, decision Z7).
+- `enginecolumns.js` — with the engine experiment on, the computed columns of a core from `core.columns/1` (M8.5.8n): one request per
+  core built by `columnsRequest` (the page duties of contract §9.12), per-core state `core.columnsAnalysis`, results kept by inputs,
+  superseded by revision, published through a fresh merge of the core; a core waits while its age model, record depths or (when a
+  formula names `age`) row ages are pending, and sends nothing while its record depths or named ages failed; no JavaScript fallback. `computedcolumns.js::applyComputedColumns` asks it during the
+  merge (`afterMerge`) and writes the columns and their error texts.
+- `enginesamples.js` — with the engine experiment on, project-scope Multiproxy samples, statistics and interval/rule labels from
+  `multiproxy.samples/1` and `multiproxy.labels/1` (M8.5.10, contract §9.9 & §9.13): keeps per-core tables resident (`multiproxy_core`),
+  separates sample and label input signatures so rule or target-only interval edits skip re-running `multiproxy.samples/1`, rebuilds
+  `zc`/`f` (`rebuildSamples`) and `{label, source}` arrays (`composeLabels`) without JavaScript calculation fallback, enforces `coreRowAges`
+  pending-age waits (W14) and `resampleSettingOnLoad` validation (W8).
 
 ### 3.3 Electron main process (`desktop/`)
 

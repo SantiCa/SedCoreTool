@@ -1,0 +1,1 @@
+{"format":"core-age-model-fixture/1","name":"age-crlf","description":"CRLF line ends, and a lone CR also ends a line (P2).","inputs":{"settings":{"version":1},"text":"depth,age\r\n1,2\r\n3,4\r5,6\r\n7,8\r\n"},"expected":{"summary":{"rows":4,"reversals":0,"range_ignored":0,"bacon":false,"issue":null,"issue_depth":null},"model":{"depth":[1,3,5,7],"age":[2,4,6,8]}}}

@@ -13,32 +13,20 @@ file and leave one line here.
 
 ## Status and handoff
 
-Updated 26 November 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
+Updated 9 December 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
 not appended). Earlier status records, check logs and audit texts: [roadmap-history.md § Status log](roadmap-history.md#status-log-until-21-november-2026).
 
-- **Branch:** `work/2026-11-13` (pushed); `master` (V0.153, `ba98eb1`) is contained in it.
-- **Released:** V0.153 (22 Nov 2026): integrated into `master` as `ba98eb1`; tag `V0.153` and GitHub Release (8 files, run
-  `45058054277`) at the owner's request. The V0.152 Release and tag were deleted at the owner's request; V0.84 and V0.48 remain.
-- **Last verified code commit:** V0.154 version commit (this commit; fixes `4fcab2e`, Q11 `1d1eb5a`, Q16 `722100a`): full
-  `check_all --e2e` on Windows (see GitHub line for the other systems).
-- **GitHub:** `1d1eb5a`: `tests` green (`45878296107`); *Desktop builds* (`45878296411`) failed in `tiled-sections.mjs` on all three systems
-  (fixed in `4fcab2e`). V0.154 push running.
-- **Checks due:** GitHub `tests` and *Desktop builds* on the V0.154 commit; then `tools/integrate_version.py` (authorised 26 Nov 2026).
-- **Milestone gates:** M8.4 part C (M8.4.19) and part B (M8.4.11) met; M8.4 is complete.
-- **Found, not done:** **Q19** (intermittent macOS "window: labels"; most
-  capable, medium), **Q17** (spurious BUSY notices; most capable, medium).
-- **Decisions of 21 Nov 2026 after M8.4.19:** rule 6 keeps both paths (small sections stay on today's path); the tiled flag stays off until the release gate. Decisions X1-X4 approved and delivered (M8.4.41–M8.4.43).
-- **Run authorised 26 Nov 2026:** Q16 and Q11 (done); V0.154 integration once GitHub is green on its commit (authorised). Next, not yet
-  authorised: design the remaining slice (a) cards before **M8.5.9** (`log.js::toAxis`, `sheet.js` computed columns,
-  `parseAgeModelDetailed`/`baconToAgeText`, Y7; most capable, high).
-- **Where M8 stands:** M8.1-M8.4 done (M8.4 parts A, B, C). M8.5.1–M8.5.8 done (including M8.5.6b).
-- **Decisions waiting for the maintainer:** promote or remove the flags marked so in the [flag table](#flags); `Q5` part 3 (saved format of
-  long series) only if a save benchmark shows a slow save. Every lettered decision up to Y11 is approved.
-- **Open pull requests (Dependabot, against `master`, not merged):** #26 Electron 45.2.2 → 45.3.4, #24 `softprops/action-gh-release` 2 → 3.
-  They wait for the maintainer (AGENTS §5.1).
-- **Standing reminders:** remind the maintainer to run the release-gate tests (the [release checklist](#release-checklist)) when an M8
-  milestone finishes and before any flag is switched on by default or a version with the engine is announced. Libraries that make the
-  program faster or more stable may be added (16 Nov 2026), each with its capability, smallest alternative and cost (AGENTS §3.9).
+- **Branch:** `work/2026-11-13` (`M8.5.10` done; `master` V0.154 `1db156a` is contained in it).
+- **CI of last pushed commit (`eed536e`, M8.5.9b):** *Desktop builds* green on `ubuntu-latest` and `macos-latest` (`darwin-arm64` scipy/sklearn wheels verified); `windows-latest` green on `engine experiment on`, `H7`, `M8.4.32`, `dist`, package check (one pre-existing `renderer.gone` timing flake on `engine off`). `tests` green on Ubuntu & Windows; macOS runners timed out in GitHub queue.
+- **Versions:** V0.154 (27 Nov 2026) on `master` as `1db156a`, no tag or Release. V0.153 (`ba98eb1`) has tag and Release; V0.84 and V0.48
+  remain. V0.155 waits for more cards (maintainer, 27 Nov 2026); it also carries the fix of the broken V0.154 offline file (`2170fec`).
+- **Slice (a) of M8.5 complete on the branch:** M8.5.8a-o, h2, i2 and p1-p4 done; milestone gate **M8.5.9** met (`be9c3db`, 30 Nov 2026). **M8.5.9a** (`94d3289`), **M8.5.9b** (`eed536e`) and **M8.5.10** (this commit) done on 9 Dec 2026.
+- **Policy (maintainer, 9 Dec 2026):** `scipy` & `scikit-learn` bundled; **1 card per functional block** for remaining M8.5 slices; **parallel backlog frozen until M8 closes**; strict orchestrator delegation to smaller sub-agents.
+- **Next:** **`M8.5.11`** (*Batch lane and `scikit-learn` classifiers end-to-end*, **most capable**, effort **medium**).
+- **Checks due:** native macOS/Linux verification of `M8.5.10` on CI push; standalone Windows verification passed after final edits.
+- **Active critical queue (before M8.6):** **Q24**, **Q25**, **Q26**, **Q28** (`Q17`, `Q19`, `Q27`, `Q29`, `A4`, `S*`, `U*`, `P*`, `F*`, `H*` frozen until M8 closes).
+- **Decisions waiting for the maintainer:** whether new projects switch `geo.settings.resample` default from `interpolate` to `auto` (W16 demo comparison recorded under `M8.5.10`); promote or remove flags in the [flag table](#flags); Dependabot PRs #26 and #24 against `master`.
+- **Standing reminders:** run the [release checklist](#release-checklist) before M8.6 switches the engine on by default or announces a release.
 
 ## How work is accepted
 
@@ -506,6 +494,7 @@ method works on regions of the tile store, never on a whole decoded raster.
     reference (AGENTS §3 item 9), standardises inside each fold, groups by core by default and selects the method with nested cross-validation;
     slice (d) averages over intervals when the grid step is coarser than a record's spacing, reports the effective sample size and adds
     event-level and boundary-position errors to the multiproxy evaluation. Decision H applies to the JavaScript exceptions of tiled sections.
+  - **Policy of 9 December 2026 (compact M8.5 rule):** from slice (d) on, deliver **one card per functional block** using established Python scientific libraries (`scipy`, `scikit-learn`, etc., cited in documentation and the paper), verified against analytical/reference tests in `pytest` and UI E2E, with one timing and cross-platform CI gate per slice (no separate `.mjs` binary fixture generators or per-method pre-UI timing cards). Parallel backlog cards stay frozen until M8 closes.
   - Acceptance per slice: independent reference fixtures, explicit provenance, unchanged public contracts; exact
     counts/masks/labels and predeclared tolerances elsewhere; figures and exports unchanged.
 - [ ] **M8.6 - Promote desktop and retire duplicate computation.** After the release checklist passes: the engine
@@ -520,6 +509,8 @@ method works on regions of the tile store, never on a whole decoded raster.
 
 Collected by design card A1 (22 Nov 2026) so that they are answered once (AGENTS §6). Each card below names the decisions it waits for.
 **Answered 22 Nov 2026: the maintainer approved Y1-Y11 as recommended, and the engineering limits of contract §9.7.**
+Design card A4 (30 Nov 2026, waiting for the maintainer) proposes that Y3, Y4 (in part), Y5 and Y11 be superseded under the rule of
+28 Nov 2026: see [W1](#decisions-for-slice-d-a4).
 
 - **Y1 - Order of the slices.** A slice starts only after the previous slice's milestone gate ([How work is accepted](#how-work-is-accepted)).
   (a) Slice (a) first, then (d); (b) (d) first; (c) the first path of both, up to their timing cards, before either gate (an exception to
@@ -568,11 +559,451 @@ Collected by design card A1 (22 Nov 2026) so that they are answered once (AGENTS
   mulberry32 generator and seeds, so results do not change (ARCHITECTURE §5.1); (b) scikit-learn implementations (a new dependency, AGENTS
   §3.9, and changed results); (c) (a), with scikit-learn as an independent reference in tests only. *Recommended: (a).*
 
+#### Decisions for the rest of slice (a) (A2)
+
+Collected by design card A2 (27 Nov 2026), which wrote cards M8.5.8a-M8.5.8o, so that they are answered once (AGENTS §6). Y1-Y11 still
+apply (Y4 parity, Y7 public functions, Y9 the form of timing targets). Each card names the decisions it waits for.
+**Answered 27 Nov 2026: the maintainer approved Z1-Z17 as recommended.**
+
+- **Z1 - Too many core requests at once.** `engineages.js::request` sends one `core.ages/1` job per core with no limit in the page; the
+  engine keeps 1 running and 4 waiting jobs per priority (shared with section analyses) and the page allows 9 runs (`engine-ipc.js`
+  `MAX_RUNS_PER_PAGE`), so opening a project with more than about 5 cores that need engine ages probably shows `BUSY` on some of them (not
+  measured: the M8.5.8 desktop test has one core). Every new core path would add to it. (a) Card M8.5.8a first: one page-side gate shared by
+  every core-scope engine module, at most 2 core jobs in flight, the others wait in the page in order (a superseded or aborted waiter leaves
+  the queue), so section analyses keep room; (b) a larger engine queue (more memory held by waiting jobs, the same flood); (c) nothing.
+  *Recommended: (a)*, measured before and after on a generated 20-core project.
+- **Z2 - Order of the paths.** (a) The gate (Z1), then record depths (`core.depths/1`, the smallest), age-model text and Bacon tables,
+  computed columns (the largest and riskiest, after their JavaScript fixes of Z9), one timing card for all of them, then the interface
+  cards and the public functions; (b) computed columns first; (c) each path through its interface before the next starts. *Recommended:
+  (a)*: the timing card can measure the chain ages → computed columns (Z14), which only exists when every method exists.
+- **Z3 - Which conversions of `log.js::toAxis` move.** The age → depth conversion of age-axis records feeds the merged core table (Data tab,
+  exports, Multiproxy: `coredata.js::collectCoreParts`); about fifteen drawing sites (`columns.js`, `figures.js`, `app.js`, `multiproxy.js`)
+  convert positions on every render and must stay synchronous. (a) The data path only, by a method `core.depths/1`; the drawing sites keep
+  `interpAge`/`toAxis` as display helpers, and M8.6 decides whether they are presentation or are fed from a cache; (b) every site, through
+  a per-core cache of converted record axes filled by the engine (pending states in every figure; `app.js` extraction first). The depth →
+  age direction needs no new method: row ages already come from `core.ages/1`. *Recommended: (a).*
+- **Z4 - Tolerance of `core.depths/1`.** (a) Exact (bit-identical) depths and missing pattern, as Y4 says for converted depths and ages, by a
+  kernel that repeats the binary search and operation order of `core.js::interpAge` on the inverted model (`np.interp` is undefined for the
+  equal ages that `invertModel` can produce, so `kernels/ages.py::interpolate_age` cannot be reused); (b) 1e-9 age/depth units as
+  `core.ages/1`. `core.ages/1` keeps its 1e-9 in both cases. *Recommended: (a).*
+- **Z5 - Age-model text in the engine.** `parseAgeModelDetailed` runs at every keystroke in the age box and for every core at opening.
+  (a) With the flag on, `core.age_model/1` parses it; while a new parse is pending the core keeps its last published model (contract §9.4:
+  a pending job changes nothing) and the age status says so; at opening a core has no model until its first result; (b) as (a), but no
+  model while pending (the age axis and ages disappear while typing); (c) no engine method: the Python port is only a kernel and a public
+  function checked against the same fixtures, and the program keeps parsing in JavaScript until M8.6 (two implementations). *Recommended:
+  (a)*: the parsing rules (header, range, repeated depth) are scientific rules documented in TECHNICAL §5.
+- **Z6 - How text reaches the engine.** `utf8json` strings are limited to 4,096 bytes (contract §3), and age-model texts and Bacon tables
+  are longer. (a) An input of dtype `u8`, rank 1, holding UTF-8 bytes (1 byte to 4 MiB, the metadata cap), decoded strictly by the method;
+  an empty text is not sent (no model, as today); a larger text is refused visibly; (b) a `utf8json` list of lines (each ≤ 4,096 bytes,
+  ≤ 65,536 lines; a longer line refused); (c) text inside `settings` (too small). *Recommended: (a).*
+- **Z7 - Bacon tables and the saved text.** `baconToAgeText` writes the age-model text that is saved in the project (`age.text`), from
+  numbers rounded with `toPrecision(8)` (ties away from zero on the exact binary value; Python's formatting rounds ties to even).
+  (a) `core.bacon/1` returns the rounded numbers, exactly; the page writes the text with today's template, so the saved text is
+  byte-identical; (b) the engine returns the text (a Python port of the JavaScript number-to-text rules). *Recommended: (a).*
+- **Z8 - Saved age-model fields on load.** The parsed model is never saved: it is derived from `age.text` at every opening. A malformed
+  project can still hold a non-text `age.text`/`age.bacon` or a `center` that names another column (`center: "depth"` makes
+  `baconToAgeText` use the depths as ages). (a) Nothing changes; the engine path sends `String(text)` and maps an unknown `center` to
+  `median`, so modes differ only for malformed files; (b) on load, a `center` other than `median`/`mean` becomes `median` and a non-text
+  `text`/`bacon` becomes empty, in both modes (malformed files only; the next save writes the normalised values). *Recommended: (b).*
+- **Z9 - Quirks of the formula language** (`sheet.js`, text from project files). Found: (1) function names are looked up through the object
+  prototype (`constructor(x)` works); (2) so are column names (`[toString]`, `[__proto__]` resolve instead of `noCol`); (3) a lone `.` throws
+  a TypeError; (4) a column where a number is expected (`round(x, y)` rounds to integers, `movavg(x, y)` gives all missing); (5) a number
+  where a column is expected (`movavg(3)`, `diff(3)`, `cumsum(3)`, `corr(3, x)`) and `round(x, 101)` throw errors whose browser text is shown
+  and saved in `col.error`; (6) text results (`if(c, "a", "b")`) put strings into numeric columns; (7) no bound on nesting or on the cost of
+  `movavg`. Kept on purpose, because results would change: `log` is the natural logarithm (undocumented), `mean(a, b)` uses only `a` while
+  `sum(a, b)` uses both, `movavg(x, n)` averages 2⌊n/2⌋+1 rows (TECHNICAL §17.3 says n), `sum()` of nothing is 0, and a text or missing
+  scalar condition of `if` picks by truthiness. (a) Port every quirk exactly (impossible for the browser's messages); (b) well-formed
+  formulas keep their results exactly; (1)-(3) give `unkFn`, `noCol`, `badChar`, (4)-(5) a new key `argKind`, any other thrown error
+  `invalid`, (6) missing values, (7) Z10; fixed in JavaScript first (card M8.5.8f, CHANGELOG "For users"), so both implementations agree;
+  (c) the engine refuses the quirks and JavaScript stays as it is (modes differ). *Recommended: (b).*
+- **Z10 - Bounds of the formula evaluator** (hostile input). (a) In both implementations: a formula of at most 4,096 UTF-8 bytes and 1,024
+  tokens, nesting (parentheses, calls, unary minus, `^`) at most 64 deep, at most 64 arguments per call, at most 256 computed columns per
+  core, and `movavg` at most 10⁸ element additions (rows × window); each excess is a named formula error of that column; (b) the same bounds
+  in the engine only; (c) none beyond the 120 s job deadline. Python evaluates with an explicit depth counter and a fixed function table:
+  never `eval`, `exec`, `compile` or attribute lookup by name. *Recommended: (a).*
+- **Z11 - Parity of computed columns** (Y4 applied to each function). (a) Exact: `+ − × ÷`, comparisons, `abs`, `sqrt`, `round`, `min`,
+  `max`, `count`, `sum`, `cumsum`, `diff`, `median`, `norm01`, `if`, the linear filling of `fillLinear`, the missing pattern, the error
+  keys and their arguments; 2 units in the last place: `log10`, `ln`/`log`, `exp`, `pow`, `^`; |Δ| ≤ 1e-12 · max(1, |reference|): `mean`,
+  `std`, `zscore`, `movavg`, `corr` and any value computed from a value of the last two groups. A comparison, `round` or `if` result that
+  differs on a fixture is shown to the maintainer with its inputs, never accepted by the card (as Y4's labels). Sums follow row order (no
+  pairwise summation). (b) Bit-identical everywhere; a card that cannot reach it stops. *Recommended: (a).*
+- **Z12 - Inputs and outputs of `core.columns/1`.** (a) One table `data` with an axis column `x` (the core's depths, or ages for an
+  age-only core: what `fillLinear` uses) and positional columns `c0…` for the columns the formulas name (the page collects the names with
+  `sheet.js::formulaRefs`, syntax only; a name it misses is `noCol`, visible), `depth` and `age` only when named; user text (column names,
+  formulas) only in `settings`, never as table column names; output table `columns` with positional `f0…`, all missing for a formula with
+  an error; summary `{rows, errors: [{index, key, arg}]}`, the argument cut to 128 UTF-8 bytes so that it stays within 8 KiB. A core whose
+  named columns exceed the 8 MiB table limit (about 7 columns at 100,000 rows) is refused visibly (`LIMIT_EXCEEDED`) until Y8's measurement;
+  (b) the whole merged table of the core (refused for many more cores); (c) one table per named column (a core-scope family: a contract
+  change). *Recommended: (a).*
+- **Z13 - Saved computed columns on load.** `sheet.columns` is read from the project without checks; a column named `__proto__` replaces
+  the prototype of the core's `proxies` object in `app.js::applyComputedColumns` (no code runs, but later lookups are corrupted).
+  (a) On load, keep entries whose `name` is non-empty text of at most 256 UTF-8 bytes and not `__proto__`, `formula` text, `core` text or
+  absent, `interp` boolean or absent; drop the others and say how many (malformed files only; the next save writes what was kept); `error`
+  is recomputed, never trusted; (b) only the engine path refuses them. *Recommended: (a).*
+- **Z14 - Timing targets, fixed before measuring** (primary reference host, warm, request to the decoded result; the matched formula still
+  reported). (a) `core.depths/1`, 100,000 ages: p95 ≤ 150 ms; `core.age_model/1`, a 10,000-line text: p95 ≤ 150 ms; `core.bacon/1`, a
+  10,000-row table: p95 ≤ 300 ms (a file opened or the centre changed); `core.columns/1`, 100,000 rows and 5 formulas including
+  `movavg(x, 11)`: p95 ≤ 150 ms; the chain `core.ages/1` → `core.columns/1` after one value changes, 100,000 rows: p95 ≤ 300 ms. A failed
+  target stops that path's interface card until the maintainer decides; (b) other numbers. *Recommended: (a).*
+- **Z15 - The free sheet** (`sheet.js::evalCells`, cells across cores with `COL()`, kept only for projects that use it). (a) It stays in
+  JavaScript during slice (a) (it shares the fixes of Z9); M8.6 decides whether to retire it or port it as a project-scope method;
+  (b) port it now as `project.cells/1`. *Recommended: (a).*
+- **Z16 - The record reader** (`log.js::parseTable`). Y2 did not choose it. (a) Not in slice (a): it stays the program's import boundary in
+  JavaScript (what it reads is saved in the project as record series and reaches the engine as tables); M8.6's inventory names it, and a
+  Python reader with the same rules for scripts is a separate card if wanted; (b) port it now (large; most capable, because its rules decide
+  what is imported and saved). *Recommended: (a).*
+- **Z17 - Public functions of slice (a)** (Y7; an addition, nothing breaks; not added to `sedcoretool.__all__`). (a) Module
+  `sedcoretool.records`: `AgeModel` (frozen dataclass: `depth`, `age`, `age_min`, `age_max` NumPy arrays, the last two `None` without a
+  range; `reversals`, `range_ignored`, `bacon`); `parse_age_model(text: str) -> AgeModel` (`ValueError` naming the depth when a depth has
+  two ages, or when fewer than two rows remain); `bacon_age_model(text: str, *, center="median", depth_unit="cm", age_unit="ka") ->
+  AgeModel` (the model the program reads from the converted text); `ages_at(model, depths) -> pandas.DataFrame` (`age`, and `age_min`,
+  `age_max` with a range; NaN outside the model); `depths_at(model, ages) -> numpy.ndarray` (NaN outside). Module `sedcoretool.formulas`:
+  `Formula(name, text, interpolate=True)` and `computed_columns(data: pandas.DataFrame, formulas, *, axis="depth") -> tuple[DataFrame,
+  dict[str, str]]` (the computed columns, and each failed column's error key). Each calls the kernels and methods; no second copy of a
+  formula. (b) Only `ages_at` and `depths_at`; (c) other names. *Recommended: (a).*
+- **Z18 - Cost bounds the formula language still lacks** (found by card M8.5.8h, 28 Nov 2026; both implementations are affected; **waiting
+  for the maintainer**). Measured on the largest accepted table (466,033 rows) on the primary host: (1) `movavg(x, n)` with a negative n
+  escapes the 10⁸ bound (its windows, by ECMAScript `slice`, cost up to rows²/8: 14 s for one call); (2) the 10⁸ bound is per call, so a
+  1,024-token formula holds about 146 `movavg` calls at the bound (11 s) and `[a]^[a]` repeated takes 25-29 s; (3) memory is not bounded:
+  every argument is evaluated before its function, so one 961-token formula kept about 315 intermediate columns alive (about 1.7 GB);
+  a failure would be an engine `INTERNAL`, not a wrong result. (a) Card M8.5.8h2 in both `sheet.js` and `kernels/formula.py`: `movavg`'s
+  cost counted as rows × (window length after `slice`) for every n; one budget of 10⁸ cell operations per formula (each element-wise
+  operation, function cell and `movavg` addition counts) giving `tooCostly`; at most 64 intermediate columns alive at once giving
+  `tooCostly`; well-formed formulas within the budgets unchanged, fixtures regenerated and checked; (b) only the `movavg` fix; (c) nothing
+  (the 120 s deadline and the worker's memory remain the only bounds). *Recommended: (a).* **Approved (a) by the maintainer on
+  28 Nov 2026.**
+
+#### Decisions for card M8.5.8p (A3)
+
+Collected by the design step of card M8.5.8p (30 Nov 2026) from the quirks that slice (a) ported exactly (contract §9.11, §9.12) and the
+bugs added to the card, so that they are answered once (AGENTS §4 "Migrating a method to Python", §6). Every behaviour below was read in
+the code at `c3d8a8d` (`core.js`, `agemodel.js`, `columns.js`, `sheet.js`, `computedcolumns.js`, `multiproxy.js`, the Python methods and
+kernels) and the examples were run in Node. **(R)** marks a decision whose recommended option changes the results of plausible real data
+(those go to the CHANGELOG "For users"); *rare* marks one that changes them only for unusual files. Implementation cards M8.5.8p1-p4 name
+the decisions they wait for. **Answered 30 Nov 2026: the maintainer approved P1-P23 as recommended.**
+
+Across the cards:
+
+- **P1 - Method names, fixtures and independent checks.** The fixes change what `core.age_model/1`, `core.bacon/1` and `core.columns/1`
+  return. None of their results is saved (the model, the Bacon rows and the computed columns are derived at every opening) and the
+  engine ships with the page, so no other client depends on `/1`. (a) Keep the names `/1`; change JavaScript and Python in the same
+  commit; regenerate the fixtures with the existing generators after the JavaScript change and list in *As built* every fixture whose
+  expected values changed, old → new; because a regenerated fixture only shows that Python equals the new JavaScript, each decision also
+  gets at least one test whose inputs and expected result are written by hand; the formula corpus (`tests/fixtures/formula-corpus.json`,
+  "every cell must stay identical") is changed only in the entries a decision changes, each named in *As built*; the public functions
+  `sedcoretool.records` and `sedcoretool.formulas` (card M8.5.8o) change their results with the methods, keep their signatures, and their
+  notes "card M8.5.8p may still correct" become the rules; (b) bump the changed methods to `/2` and remove `/1` (the same work plus the
+  registry, specs, mirror and page, for no client). *Recommended: (a).*
+
+Age-model text (`core.js::parseAgeModelDetailed`, `methods/core_age_model.py`):
+
+- **P2 - Line ends (R).** A line ends only at `\n` or `\r\n`; a lone `\r` is whitespace inside a line. A text with old Macintosh line ends
+  (Excel for Mac "CSV (Macintosh)") is one line: `10,1\r20,2\r30,3` gives no model (shown as "no model"; nothing wrong is computed). The
+  Bacon reader and the record reader `log.js::parseTable` (JavaScript only, Z16) split lines the same way. (a) Keep; (b) a line ends at
+  `\r\n`, `\n` or a lone `\r` in the age-model and Bacon readers of both implementations (`kernels/jstext.py::iter_lines`); U+2028 and
+  U+2029 stay whitespace; (c) as (b), and also in `log.js::parseTable`, so that every text reader of the program splits lines alike.
+  Such files then give a model (or a record) where they gave none; fixture `age-crlf` changes. *Recommended: (c).*
+- **P3 - An absent and an empty range cell (*rare*).** `5,10` (no third cell) and `5,10,` (an empty one) are different rows, so
+  `5,10\n5,10,\n6,11` stops with `dupDepth` at 5 and gives no model. (a) Keep; (b) an absent cell is *not a number*, like an empty one, so
+  such rows are identical and merged (Python drops its absent/empty bookkeeping). The range itself cannot change: either cell already
+  drops it. Fixture `age-absent-vs-empty-range-cell` changes. *Recommended: (b).*
+- **P4 - Which first line is a header.** A first line counts as a header when a cell is not a *finite* number, so a data line holding
+  `Infinity` or `1e400` is dropped as a header and, with no range names in it, the range of every later row is lost (fixture
+  `age-header-infinity`). (a) Keep; (b) a header needs a cell that is not a number at all (`Number(x)` is NaN). No real file is affected.
+  *Recommended: (b).*
+- **P5 - Which cell is the age, the depth and the range (R).** Each column is the first header cell that matches its names, independently,
+  so a range column can also be the age, and the fallbacks ignore the other choices. Run today: `depth, age_min, age, age_max` takes
+  `age_min` as the age (range kept, so the model silently uses the lower bound); the header of Clam's `*_ages.txt` (`depth min.95%
+  max.95% best accrate`, as recalled from the clam R package, not checked against a file in this repository) takes `min.95%` as the age;
+  `Age, Tiefe` (no depth name, age first) makes depth = age (an identity model). (a) Keep; (b) the minimum and maximum are chosen first, as
+  today; the age is the first cell matching the age names that is neither of them; the depth the first cell matching the depth names
+  that is none of them; then a missing depth is the first column that is not the age, minimum or maximum, and a missing age the first
+  column that is not the depth, minimum or maximum. Without a header, and for every header today read correctly (Bacon's, `depth, age,
+  min, max`, `x, depth_cm`), nothing changes; the three examples become: age = `age`, age = `best`, depth = column 1. Fixtures
+  `age-header-age-min-first` and `age-header-same-column` change. *Recommended: (b).*
+- **P6 - Spanish and spaced range names (R).** The range names are ASCII prefixes, so `profundidad;edad;mínimo;máximo` reads no range
+  (silently: `range_ignored` is reported only when both range columns were named), and neither do `edad mín` or `age min` with a space,
+  which with P5 (b) could otherwise be taken as the age. (a) Keep; (b) the minimum names also match `mín`, `age min`, `edad min` and
+  `edad mín` (`_`, a space or nothing between the words: in `;` and tab lines spaces are removed before the header is read) and the
+  maximum names `máx`, `age max`, `edad max`, `edad máx`; `Í` and `Á` are lower-cased too (`String.prototype.toLowerCase` does; Python's
+  `lower_ascii` must add the two letters, and contract §9.11's lower-case note changes); (c) as (b) plus `inferior` and `superior` as whole
+  words (not `inf`, which `Infinity` would match). Fixture `age-header-spanish` changes. *Recommended: (b).*
+
+Bacon tables (`core.js::baconToAgeText`, `agemodel.js::baconBoxText`, `methods/core_bacon.py`):
+
+- **P7 - Cells of a Bacon table (R).** Header and rows are split at runs of `,`, `;`, tab and space; an empty or blank cell is 0; a decimal
+  comma is a separator. A table saved by a spreadsheet with decimal commas, `depth;min;max;median;mean` then `10,5;1200,3;1300,1;1250,2;
+  1251,0`, gives the row `10, 0.003, 0.005, 1.2` with no warning (run today); a leading separator shifts a row's cells. (a) Keep; (b) header
+  and rows are split by the age-model cell rule (`;` or tab: decimal comma; else `,`; else whitespace) and an empty cell is not a number
+  (that row is dropped, as any malformed row); (c) as (b), and the number of dropped rows is shown (a summary field and a text). rbacon's
+  own output (tab or space, decimal points) gives the same rows; a line mixing separators (`1, 2 3`) is then dropped. Fixtures
+  `bacon-decimal-comma-splits` and `bacon-empty-cell-is-zero` change. *Recommended: (b).*
+- **P8 - Comment lines in a Bacon table (*rare*).** `#` lines are not skipped, so a table with a leading comment is not recognised: the
+  file goes into the box as plain text, read with years as ages and centimetres as depths, and the status says a pasted Bacon table must
+  be opened with the file button. (a) Keep; (b) lines starting with `#` after trimming are skipped, as in the age-model reader. Fixture
+  `bacon-comment-first-line` changes. *Recommended: (b).*
+- **P9 - A conversion that overflows.** Only a depth beyond about 1.8e307 mm: the engine refuses it (maintainer, 29 Nov 2026) and
+  JavaScript writes `Infinity` into the text. (a) Keep; (b) JavaScript refuses too: `baconToAgeText` throws an error with code
+  `UNSUPPORTED_INPUT` and field `table_text`, which the page's existing handler shows as the engine's refusal, writing nothing. Fixture
+  `bacon-depth-overflow-mm` records the refusal in both. *Recommended: (b).*
+- **P10 - The age unit «yr BP» (R).** The unit select offers `ka`, `yr BP` and `Ma`, but `baconBoxText` knows `a`, `ka`, `Ma` and divides
+  by 1000 for `yr BP` (card "Also" (1)), so Bacon ages in yr BP are 1000 times too small under a header that says yr BP. Found while
+  checking: `core.js::AGE_YEARS` (`unitFactor`) and `columns.js::AGE_TO_KA` lack `yr BP` too, so a record whose ages are in ka imported
+  into a core in yr BP is not converted (factor 1, `columns.js::addRecordFromTable`), the record unit select (a, ka, Ma) cannot preselect
+  the core's unit, and the core column's age display unit (`logStyleOf`) cannot convert from yr BP. (a) Fix only the Bacon divisor;
+  (b) one table of years per age unit, `core.js::AGE_YEARS` with `'yr BP': 1`, used by `baconBoxText`, `unitFactor` and `columns.js`
+  (`AGE_TO_KA` derived from it); the record dialog preselects `a` for a core in yr BP; the page sends `age_divisor` 1, so `core.bacon/1`
+  is unchanged (its columns are labelled `a`). The saved unit text `yr BP` stays. Records imported earlier keep their stored values.
+  *Recommended: (b).*
+- **P11 - Changing the age unit of a Bacon model (R).** Changing the centre converts the stored table (`age.bacon`) again; changing the
+  age unit does not, so the box keeps numbers of the old unit under the new name (ka numbers called Ma). (a) Keep; (b) with a stored
+  Bacon table, an age-unit change converts it again as a centre change does (engine: `core.bacon/1`), header included; a plain age text is
+  only relabelled, as today; (c) keep, with a warning. *Recommended: (b).*
+- **P12 - Projects saved with the «yr BP» bug.** Their `age.text` holds the ÷1000 numbers. (a) Nothing; the CHANGELOG tells users to open
+  the table again; (b) on load, a notice for each core in yr BP with a stored Bacon table; (c) on load, for each such core, convert its
+  stored table with the old divisor 1000 (JavaScript, or `core.bacon/1` with the engine on); only when the data lines of the saved text
+  equal that conversion exactly (an unedited buggy conversion) is the table converted again with divisor 1 and the text replaced, and a
+  message names the cores; an edited text is left as it is; a refusal leaves it and is shown. The new text is written at the next save.
+  *Recommended: (c)*: nothing a user edited changes, and no notice repeats after the repair.
+
+Formulas (`sheet.js`, `kernels/formula.py`):
+
+- **P13 - A string or name acting as an operator.** In five places the parser reads only a token's text, so `2 "^" 3` = 8, `[-]5` = −5,
+  `sum(1 "," 2)` = 3. (a) Keep; (b) only operator tokens act as operators: a string or name there is an operand (`[-]` is the column
+  named `-`) or a syntax error (`2 "^" 3` gives `extra`). No real formula is affected. *Recommended: (b).*
+- **P14 - `mean`, `std`, `median` read only their first argument (R).** `mean(a, b)` = `mean(a)` while `sum(a, b)` uses both (Z9 kept
+  it); in the free sheet `=MEAN(A1, A2)` gives A1. (a) Keep; (b) every argument, pooled as `sum` and `count` and as a spreadsheet's
+  `AVERAGE`, `STDEV`, `MEDIAN` (also `average`, `stdev`); the row-wise mean of two columns stays `([a] + [b]) / 2`; (c) more than one
+  argument is `argKind`. The corpus entry `mean(a, b)` changes. *Recommended: (b).*
+- **P15 - Numeric arguments of `movavg` and `round`.** `movavg(x, n)` reads a text n as a number (`"5"`), a missing n as 0 and NaN bounds
+  as 0, and a negative n takes ECMAScript `slice` windows from the end (`movavg(x, -3)` on 8 rows: row 0 the mean of rows 2-6, the others
+  missing); `round(x, d)` reads a text d as a number and a missing or NaN d as 0. (a) Keep; (b) n and d must be present (finite) numbers,
+  otherwise `argKind`; `movavg` also needs n ≥ 1; `round` keeps truncating d and requiring 0-100; an argument not given keeps its default
+  (3, 0); the negative-n branch of the cost rule (contract §9.12 "Cost") goes. `movavg(x, 5)`, `round(x, 2)` are unchanged; fixture
+  `bounds-cost` changes. *Recommended: (b).*
+- **P16 - `movavg` with an even n.** `movavg(x, 4)` averages 5 rows (2⌊n/2⌋ + 1, stated in TECHNICAL §17.3). (a) Keep, documented;
+  (b) an even n is `argKind`; (c) exactly n rows with an asymmetric window. (b) and (c) change or break saved columns of users who wrote
+  an even n. *Recommended: (a).*
+- **P17 - Values that are not finite.** Scalar results are not filtered (`if(exp(1000), 1, 2)` = 1, `if(sqrt(-1), 1, 2)` = 2), and
+  `movavg`, `diff`, `cumsum` and `if` can leave ±Infinity or NaN cells in a computed column for later formulas (contract §9.12
+  "Differences" 3), although TECHNICAL §17.3 says a computed column holds only numbers and missing values. (a) Keep; (b) a value that is
+  not a finite number is missing at every step (scalars as cells, every cell a function produces), so computed columns hold only numbers
+  and missing values. Only overflows and domain errors are affected; fixture `overflow-kept` changes. *Recommended: (b).*
+- **P18 - A missing or text condition of `if` (R, *rare*).** A missing, text or absent scalar condition picks by truthiness (missing:
+  the second branch; `"a"`: the first), while a missing cell of a column condition gives missing (Z9 kept it). `if(mean([x]) > 5, 1, 0)`
+  on a core whose `x` is empty gives 0 in every row. (a) Keep; (b) such a condition gives missing in every row, as a missing cell does.
+  Fixture `if-truthiness` changes. *Recommended: (b).*
+- **P19 - `round(-0.4)` is −0.** The program writes −0 as `0` everywhere (`Number::toString`, CSV) and NumPy's `round` also gives −0.0;
+  only `sedcoretool.formulas` shows `-0.0`. (a) Keep; (b) +0. *Recommended: (a)*: nothing visible changes.
+- **P20 - `log` is the natural logarithm; `sum()` of nothing is 0.** As in R, NumPy and JavaScript and as TECHNICAL §17.3 says, while a
+  spreadsheet's `LOG` is base 10. (a) Keep both; (b) `log` becomes an error asking for `ln` or `log10` (saved formulas fail visibly);
+  (c) `log` becomes base 10 (saved columns change silently). *Recommended: (a).*
+
+Interface (`sheet.js::tokenize`, `computedcolumns.js`, `datatab.js`, `multiproxy.js::addImported`):
+
+- **P21 - `badChar` outside the BMP** (card "Also" (4)). With the engine off, `a + 😀` reports the lone unit `\ud83d` (shown as �); with
+  the engine on the page shows the whole character. (a) Keep; (b) `tokenize` reports the whole code point (also in the free sheet). No
+  result changes; contract §9.12 "Differences" 6 goes. *Recommended: (b).*
+- **P22 - One error per computed column for every core** (card "Also" (3)). `applyComputedColumns` sets `col.error` core by core, so a
+  formula that fails in one core and succeeds in a later one shows **no** error (the success clears it), and different failures show the
+  last core's (with the engine, the last result to arrive). The translated `error` text is also written into the project file (`sheet:
+  S.sheet`), although loading never reads it (Z13). (a) Keep; (b) errors per core, kept on the core at run time and never saved; the
+  formula form lists each core where it fails with its error (the first five, then "and n more"); the project file no longer holds
+  `error`; (c) one combined message ("fails in n cores: first error"). *Recommended: (b).*
+- **P23 - An import merged with the previous age model (R)** (card "Also" (2)). `addImported` merges age-only and depth-based imports of
+  a core with `core.ageModel?.model` and only then applies the imported age text; with the engine on, the new text's model is not even
+  published yet. The merged depths are stored in `core.imp` and saved: re-importing a core table with an updated age model places its
+  age-only rows at the depths of the old one. (a) Keep and document; (b) when the import brings an age text, the merge uses that text's
+  model (JavaScript: parsed first; engine: `core.age_model/1` requested and awaited, so `addImported` and its callers become
+  asynchronous; a failure rejects that core visibly and merges nothing with another model); otherwise the core's current model, as today.
+  Only imports that bring a new age text and mix age-only with depth rows change; existing projects keep what they hold.
+  *Recommended: (b).*
+
+#### Decisions for slice (d) (A4)
+
+Collected by design card A4 (30 Nov 2026) after the rule of 28 Nov 2026 (AGENTS §4 "Migrating a method to Python": the JavaScript is a
+reference, not the specification), so that they are answered once (AGENTS §6). Read in the code at `bd08d51`, not run unless stated:
+`geo.js` (`buildSamples`, `resample`, `featureSeries`, `coreAges`, `coreConverter`, `intervalsOnAxis`, `createIntervalLookup`, `colStats`,
+`fitSampleTransform`, `transformSample`, `labelSamples`, `ruleMatches`, the five classifiers, `predictLabel`, `crossValidateSteps`,
+`mapSummary`), `multiproxy.js` (`normalizeGeo`, `geoComputeSamples`, `trainClassifier`, `predictRun`, `syncCurrent`, `geoTestCore`,
+`renderGeoMap`, `valueLayer`), `interp.js`, `plot.js` (`fitCurve`, `polyfit`, `plotStats`, `pearson`), `engineages.js::request`. **(R)**
+marks a decision whose recommended option changes results users see on plausible data (CHANGELOG "For users"); *rare* marks one that
+changes them only for unusual or malformed files. The prefix is W because D is taken by ARCHITECTURE's decisions. The implementation cards
+below (M8.5.9a-M8.5.15) name the decisions they wait for. **Answered 30 Nov 2026: the maintainer approved W1-W26 as recommended.**
+
+General:
+
+- **W1 - Earlier decisions under the new rule.** Y1 and Y2 are done. Y3 (the first method of slice d is an *exact port* of `buildSamples`)
+  becomes: the first method is still `multiproxy.samples/1`, with the JavaScript's rules except the differences W11-W15 decide. Y4 stays as
+  the declared tolerances of kind (1) for every value whose rule is kept (exact grids, core indices, missing pattern, resampled raw values,
+  converted depths and ages, 0/1 columns; 2 units in the last place for `log10`; |Δ| ≤ 1e-12 · max(1, |reference|) for means, standard
+  deviations, z-scores and model variables; sums in row order), and "labels exact, a differing label shown to the maintainer" stays for the
+  deterministic paths (samples, rules, kNN and naive Bayes); stochastic classifiers are checked by W18's references instead. Y5 is changed by
+  W16 (three values, no `/2`, Python only). Y6, Y8, Y10 are kept; Y7 is kept with the names of W9; Y9 is kept and extended by W7. Y11 is
+  superseded by W18. (a) As stated; (b) keep Y3, Y4 and Y11 as exact ports (then W18 (a)). *Recommended: (a).*
+- **W2 - Where each difference goes; method names.** (a) A *bug* of the JavaScript (a hang, leakage, a silent second implementation: W13,
+  W14, W23) is fixed in JavaScript as well, in its own card, with tests that fail before the fix; a *quirk* or an *improvement* (W11, W12,
+  W16, W18, W20-W22, W25, W26) is made only in Python and the JavaScript keeps its behaviour until the engine is the default. Each method's
+  contract carries a table "Differences from the JavaScript" (kind 1, 2 or 3, the rule, the fixtures that show it): it is the list for the
+  maintainer and for the CHANGELOG at the switch (AGENTS §4). With the engine off, a setting or result that exists only in Python (W16's
+  `interval_mean` and `auto`, Y6's metrics) is shown as unavailable with a note, never computed another way (AGENTS §3.6). Method names stay
+  `/1`, as P1 decided for slice (a): no result of these methods is saved and the engine ships with the page. (b) Every quirk fixed in both
+  implementations, as card M8.5.8p did (more JavaScript work on code that M8.6 removes); (c) everything in Python only, bugs included (the
+  JavaScript keeps a hang and an optimistic core test until M8.6). *Recommended: (a).*
+- **W3 - The paths of slice (d), their order and what belongs elsewhere.** (a) In this order: (1) samples, `multiproxy.samples/1` (cards
+  M8.5.9a-M8.5.13); (2) interval averaging (Y5, W16; M8.5.13a); (3) labels, `multiproxy.labels/1` (M8.5.13b); (4) the classifier kernels
+  (M8.5.13c), the batch lane (M8.5.14), training with cross-validation and the core test (batch) and prediction (interactive) (M8.5.14a-b);
+  (5) the map grid, `multiproxy.map_grid/1` (M8.5.14c); (6) plot fits and statistics, `plot.fits/1` (M8.5.14d); one timing card for (3)-(6)
+  (M8.5.14e) before their interface cards (M8.5.14f-i); the public functions (M8.5.14j); the gate (M8.5.15). Elsewhere: the ichnotaxa model
+  (`learn.js::TaxonModel`, which calls `geo.js::fitModel` for `rf` and `nb`) and nested model selection go to slice (c), which reuses (4)'s
+  kernels; age-model ensembles to M6.5; permutation importance and regression with intervals to M6.4; the record, catalogue and interval
+  readers stay the JavaScript import boundary (as Z16; M8.6's inventory). (b) Each path through its interface before the next starts (Z2
+  (c)); (c) the classifiers before the samples interface. *Recommended: (a)*: the pattern of slice (a); the samples interface comes early
+  because every later path reads samples, and the JavaScript classifiers keep working on the engine's samples meanwhile (W15).
+- **W4 - How the methods share samples.** Every method after samples needs them. (a) Each multiproxy method receives the same project inputs
+  (family `core<k>`, table `intervals`, `settings`) and builds the samples itself with one kernel (`kernels/samples.py`); the worker may keep
+  the last samples it built, keyed by the inputs key and the sample settings, within the session budget and dropped first when memory is
+  needed (invisible on the wire); the page receives samples only to draw and export them; (b) the page sends the samples it received back as
+  inputs (several MiB uploaded per request, limited by §4); (c) a protocol change: results kept resident in the engine and named as inputs
+  of later methods. *Recommended: (a)*: no protocol change; the core tables are already resident (M8.4.10) and an edit of one core sends one
+  table again.
+- **W5 - Dependencies (AGENTS §3.9).** *(Revised 9 Dec 2026 by the maintainer)*: bundle `scipy` and `scikit-learn` (plus `joblib` and `threadpoolctl`) in `desktop/runtime-lock.json` and `pyproject.toml` (card `M8.5.9b`), cited in documentation and the software paper, instead of hand-rolling algorithms in pure NumPy. *(Original 30 Nov note kept for reference: desktop runtime then held NumPy 2.2, pandas, Pillow, pyvips only.)*
+- **W6 - Bounds of hostile input and size of outputs.** (a) Settings: at most 64 variables (`features`), 64 ratios, 128 category columns,
+  each name at most 256 UTF-8 bytes; user text only in `settings`, never as table column names (Z12); a step that is a finite number > 0 and
+  at most 1,000,000 samples per request, counted before anything is allocated (W13); at most 256 rules of at most 16 conditions; classifier
+  parameters within what the program accepts on load (`mlsettings.js`: up to ten times the form's maximum) and a cost bound per method fixed
+  in its contract before measuring (as Z18), so that the worst accepted job sends progress at least every 60 s (§9.4) and stays within the
+  session byte budget; the map grid at most 400 × 400 cells and 128 points; fits at most 128 series, degree 1-6. Outputs: every table
+  within §4 (256 columns, 8 MiB, 1,048,576 rows), checked before computing when the size is known, so that the coordinator never answers
+  `INTERNAL` for it (as `core.columns/1`); a larger result is refused (`LIMIT_EXCEEDED`) and the page shows it; `summary` holds counts only
+  (confusion matrices and metrics are tables). (b) The same bounds in the engine only. *Recommended: (a).*
+- **W7 - Timing targets, fixed before measuring** (primary reference host, warm, from the request to the decoded result; the matched formula
+  still reported). (a) `multiproxy.samples/1` on the demo (15 cores, step 0.5 ka, 9 variables and the demo's layers) and on a generated
+  project of 20 cores × 1,000 rows × 10 variables: p95 ≤ 300 ms (Y9) for the first request, a changed step, one core changed and nothing
+  changed; `multiproxy.labels/1`, the demo with its example rule: p95 ≤ 300 ms; `multiproxy.predict/1`, the demo with a resident random
+  forest of 100 trees: p95 ≤ 300 ms; `multiproxy.map_grid/1`, 128 points: a 90-cell grid p95 ≤ 150 ms and a 400-cell grid p95 ≤ 500 ms for
+  every method; `plot.fits/1`, 10 series × 5,000 points with a polynomial of degree 6: p95 ≤ 150 ms; `multiproxy.train/1` (batch), the
+  demo's classifier (random forest, 100 trees, 9 variables, leaving one core out): median ≤ max(1.5 × the JavaScript median, the JavaScript
+  median + 2 s), progress at least once a second, cancellation acknowledged within 250 ms, and the samples target still met while it runs
+  (Y10). A failed target stops that path's interface card until the maintainer decides (Z14). (b) Other numbers. *Recommended: (a).*
+- **W8 - Saved fields.** (a) One optional field `geo.settings.resample` (W16): an absent field is `interpolate`; new projects get the default that W16 and card
+  M8.5.13a settle. On
+  load, in both modes and for malformed files only, with the existing reset toast (`load.mlReset`): a `step` that is not a finite number
+  > 0 becomes 1; a `maxGap` that is not a finite number ≥ 0 becomes `null` (automatic); `axis`, `scaling`, `missing` and `resample` outside
+  their values become their defaults. Older files open unchanged; nothing else in `geo` changes. (b) No new field (then W16 (a)).
+  *Recommended: (a).*
+- **W9 - Public functions of slice (d)** (Y7; additions, not in `sedcoretool.__all__`). (a) `sedcoretool.multiproxy`: `SampleSettings`
+  (frozen), `build_samples(cores: Mapping[str, DataFrame], settings, *, intervals=None, layers=None) -> DataFrame` (one row per sample:
+  `core`, `x`, `depth`, `age`, then `raw`, `t`, `zc`, `f` per variable and the 0/1 category columns), `label_samples(samples, *, intervals,
+  rules, layer, use_rules=True) -> DataFrame`, `Classifier` (frozen: method, params, seed), `fit(classifier, X, y) -> Model` (the frozen
+  arrays of W19), `predict(model, X, *, min_prob=0.0) -> DataFrame`, `cross_validate(...) -> CrossValidation` (Y6's metrics included);
+  `sedcoretool.maps.interpolate_grid(points, bbox, nx, ny, *, method="idw", **options) -> tuple[ndarray, dict]`;
+  `sedcoretool.fits.fit_curve(x, y, kind, *, degree=2, window=5)` and `series_statistics(y, x=None)`. Each calls the kernels and methods; no
+  second copy of a formula. (b) Only `build_samples` and `interpolate_grid`; (c) other names. *Recommended: (a).*
+- **W10 - What stays in JavaScript.** (a) Drawing and presentation: record and band columns, maps (SVG, display projections, zoom, frames,
+  colour ramps, contour lines, the land mask, scale bar, backgrounds), the plot SVG and the equation text; the per-core map summary
+  (`mapSummary`: window means and the dominant class of the engine's samples and predictions, a display aggregation that M8.6's inventory
+  decides, as Z3); interval editing (`tidyIntervals`, `orphanIntervals`, `segmentsFor`, accepting predictions as intervals: they write saved
+  intervals, not results); the import readers (W3); display conversions of intervals (`intervalsOnAxis` in `datatab.js`, `segmentsOnAxis`;
+  as Z3). `geo.js`, `interp.js` and `plot.js` stay as the engine-off path until M8.6. (b) As (a), with the map summary also in Python.
+  *Recommended: (a).*
+
+Samples (`geo.js::buildSamples` and its helpers; contract §9.9):
+
+- **W11 - Grid points by multiplication (*rare*).** `buildSamples` builds the grid by repeated `g += step` from `ceil(min/step)·step`,
+  tests `g ≤ max + 1e-9` on the unrounded sum, and stores `+g.toFixed(10)`. The accumulated rounding is removed by the 10 decimals for every
+  point but the end test, which can add or drop the last point next to the maximum after many steps. (a) Keep; (b) point i is
+  `(k0 + i) · step` with `k0 = ceil(min/step)`, kept while `(k0 + i) · step ≤ max + 1e-9`, then rounded to 10 decimals by `toFixed`'s rule
+  (half away from zero on the exact binary value). *Recommended: (b).*
+- **W12 - Values that are not finite (*rare*).** `resample` treats only `null` as missing, so NaN and ±Infinity are present values (sorted
+  with an inconsistent comparator), while `core.js::seriesSampler` (the core-column CSV) drops them; a ratio `v / d` can overflow to
+  ±Infinity, and `log10(+Infinity)` is +Infinity, which turns the mean and every z-score of that variable into NaN. (a) Keep; (b) a value
+  that is not a finite number is missing at every step (input cells, ratios, logarithms), as P17 decided for formulas. *Recommended: (b).*
+- **W13 - Step, grid size and settings read from a project file (bug, both).** `normalizeGeo` does not check `settings.step`: a file with a
+  step of 0 or a negative step makes the grid loop of `buildSamples` endless (the page hangs when Multiproxy computes samples); a tiny step
+  (the form accepts 1e-6) asks for millions of sample objects; a `maxGap` written as text disables the gap rule and a negative one empties
+  every interpolated value. (a) W8's load rules in both modes; W6's bound of 1,000,000 samples in both: the JavaScript builds no samples and
+  shows a message (`geo.tooManySamples`), the engine refuses with `LIMIT_EXCEEDED` naming `settings.step`; (b) only the engine. *Recommended:
+  (a).*
+- **W14 - Ages used by Multiproxy with the engine on (bug, engine mode).** `geo.js::coreAges` returns `core.age` or, when it is `null`,
+  parses `core.ageText` with `parseAgeModel` and interpolates in JavaScript. With the engine experiment on, `core.age` holds only imported
+  ages, `null` for a core without them, while `core.ages/1` is pending (`engineages.js::request`), so `buildSamples`, `geoFigureVars` and `buildGeoLog` (and `coreAges`'
+  callers in `figures.js` and `app.js`) compute ages in JavaScript at that moment: a silent second implementation (AGENTS §3.6), not covered
+  by a test. (a) With the engine on, Multiproxy waits while any core's ages, record depths or computed columns are pending
+  (`coreEnginePending`, as the classification CSV already does) and shows the pending state; the samples request carries the merged `age`
+  column, never `ageText`; the callers in `figures.js` and `app.js` follow the same rule; (b) remove the parse from `coreAges` in both modes
+  (the merged `core.age` already holds the model's ages when there is one). *Recommended: (a).*
+- **W15 - What the samples method returns.** JavaScript samples hold `raw`, `t`, `zc` and `f` for every variable plus the 0/1 columns; at 9
+  bytes a cell, a table of 4 + 4F + C columns reaches the 8 MiB of §4 at about 21,000 samples for 10 variables. (a) Output `samples`: `core`,
+  `x`, `depth`, `age`, `raw<j>`, `t<j>` only for the variables with a logarithm (otherwise t is raw), `cat<m>`; output `stats`: one row per
+  core and one global row with `mu<j>` and `sd<j>` (what `colStats` gives); the page rebuilds `zc` and `f` with the same operations
+  ((t − μ)/σ, 0 for a missing value; global, core or none), which gives the same doubles in both languages (one subtraction and one division
+  of identical operands); a result beyond §4 is refused visibly and card M8.5.12 measures where real projects stand (as Y8); (b) all four
+  copies (refused much earlier); (c) one output table per core (a contract change: output families). *Recommended: (a)*, and (c) if card
+  M8.5.12 shows plausible projects beyond the limit.
+
+Interval averaging (council card S5, Y5):
+
+- **W16 - Interval averaging, revisited (R** for projects that choose it and for new projects**).** Y5 (c) approved a setting and a method
+  `multiproxy.samples/2`. (a) As Y5 (c); (b) a setting `geo.settings.resample` with three values: `interpolate` (today; the value of an
+  absent field); `interval_mean` (the mean of the samples with g − step/2 ≤ x < g + step/2; a window without a sample takes the interpolated
+  value with the gap rule, so a record sparser than the step is not emptied); `auto` (per core and variable, `interval_mean` when the step
+  exceeds that series' median spacing, otherwise `interpolate`), the default of new projects. The method keeps `/1` (W2); Python only; with
+  the engine off the select is disabled with a note, and a project holding `auto` or `interval_mean` shows a notice that its samples are
+  interpolated. Before `auto` becomes the default for new projects, card M8.5.13a shows the maintainer the demo's comparison (classifier
+  accuracy and balanced accuracy leaving one core out, and one record drawn both ways); (c) as (b) without `auto`. *Recommended: (b).*
+
+Labels (`labelSamples`, `ruleMatches`):
+
+- **W17 - Labels and rules.** Read as documented (TECHNICAL §18.3): a described interval first, then the first enabled rule of the layer;
+  `z>`/`z<` compare `zc` unless the raw value is missing, `>`/`<` the raw value. Two quirks: a condition naming a variable that is not among
+  the chosen ones makes its rule never match, silently; a `z` condition on a 0/1 category column compares 0 or 1, not a z-score. (a)
+  `multiproxy.labels/1` (interactive; W4's inputs and the rules in `settings`) returns, per layer, the interval label and the first matching
+  rule (category indices), so the page composes "with or without rules" as `labelsFor` does; rules exact; the summary counts, per rule, the
+  conditions that name an absent variable and the page shows it (no result changes); the 0/1 comparison kept and documented; (b) labels
+  inside the samples result (one request, but every rule edit recomputes and sends all samples again). *Recommended: (a).*
+
+Classifiers (`geo.js` `rfFit`, `knnFit`, `nbFit`, `kmeansFit`, `mlpFitSteps`, `predictLabel`):
+
+- **W18 - The five classifiers (supersedes Y11) (R).** *(Revised 9 Dec 2026 by the maintainer)*: classifiers use `scikit-learn` (`RandomForestClassifier`, `KNeighborsClassifier`, `GaussianNB`, `MLPClassifier`, `KMeans`) directly instead of hand-rolled NumPy implementations; deterministic via `random_state=seed` (recorded in provenance §9.3), and cited in documentation and the software paper.
+- **W19 - Where a trained model lives.** *(Revised 9 Dec 2026 by the maintainer)*: trained `scikit-learn` models cross the engine boundary only as explicit numeric/JSON parameter tables (never pickle) or stay in a bounded worker cache with explicit invalidation, defined in `M8.5.11`; never saved to project files (retrained at opening, as today).
+- **W20 - Order of classes and ties (*rare*).** The order of classes differs per method (first appearance in the training labels for the
+  forest and naive Bayes; neighbour order for kNN's output; sorted for the network), and `predictLabel` keeps the first of equal
+  probabilities in that order; `mapSummary`'s dominant class likewise. (a) Keep per method; (b) classes in the target layer's category order
+  (`layer.cats`; groups G1…Gk for k-means), a tie going to the first in that order, in every method and in the map summary. *Recommended:
+  (b).*
+- **W21 - Small quirks of the JavaScript classifiers (*rare*).** Naive Bayes' largest variance uses `std(...) || 1`, so a constant column
+  counts as variance 1 in the smoothing term; kNN distances by `Math.hypot` and the network's means as Σ x/n (kind 1 noise); `mtry` is √d
+  rounded (documented); k-means picks duplicate centres when every point lies on a centre. (a) Keep all; (b) naive Bayes: a constant
+  column's variance is 0 in that maximum (the formula of §18.4); the others kept. *Recommended: (b).*
+
+Cross-validation and evaluation (`crossValidateSteps`, `trainClassifier`, `geoTestCore`):
+
+- **W22 - Scaling inside the folds (R, small).** With global scaling, the folds rescale numeric columns with the *sample* standard
+  deviation (n − 1), while the final model's transform (`fitSampleTransform` → `colStats`) uses the population one. (a) Keep; (b) the
+  population standard deviation in both, as TECHNICAL §18.2 states. *Recommended: (b)*: a fold's model then follows the final model's
+  procedure; metrics change in the last digits on most data.
+- **W23 - The core test leaks (bug, both) (R).** `geoTestCore` trains on the samples' `f`, scaled with the mean and standard deviation of all
+  samples (the tested core and reserved cores included), without the per-fold refit that training and cross-validation use; and with a
+  classifier not yet trained, `syncCurrent` takes `labelsFor`, which does not hide reserved cores, so their labels can train the test. (a)
+  In both: the test fits the transform on its training rows (`fitSampleTransform`, `transformSample`) and hides reserved cores' labels; the
+  engine's `multiproxy.core_test/1` does the same; (b) only the engine. *Recommended: (a).*
+- **W24 - What an evaluation reports.** Folds with fewer than two training classes or nothing to score are skipped silently (and still
+  counted in `folds`). (a) The result reports the folds used and the folds skipped with their reason, and Y6's metrics (n_eff per core and
+  summed, event recall, boundary error median and 90th percentile); the existing metrics are otherwise unchanged; (b) as today, plus Y6.
+  *Recommended: (a).*
+
+Maps and plots:
+
+- **W25 - The map grid (`interp.js::interpolate`) (*rare*).** *(Revised 9 Dec 2026 by the maintainer)*: `multiproxy.map_grid/1` uses `scipy.spatial` (`Delaunay`, `ConvexHull`, `cKDTree`) and `scipy.interpolate` (`RBFInterpolator`, `LinearNDInterpolator`, `NearestNDInterpolator`) plus compact ordinary kriging (`scipy.linalg`/`scipy.optimize`), keeping the Lambert equal-area projection in km, 10 m merge, IDW, nearest neighbour, moving average and convex-hull masking, within W25's declared tolerances and hull property test.
+- **W26 - Plot fits and statistics (`plot.js`) (R).** *(Revised 9 Dec 2026 by the maintainer)*: `plot.fits/1` (project scope, family `series<k>`) uses `numpy.polynomial.Polynomial.fit` (centred and scaled x, fixing JS's badly conditioned raw-power normal equations), `scipy.optimize.curve_fit` (exponential, power, logarithmic), moving average, and `scipy.stats` (`pearsonr`, descriptive statistics); the plot draws without its fit while pending and the equation text stays in JavaScript.
+
 #### M8.5 cards
 
 Written by design card A1 from [contract §9](roadmap-engine-contract.md#9-methods-of-section-core-and-project-scope-methodrun-card-a1).
 Every behaviour change is behind the existing engine experiment flag (no new flag); every card records the lines of `app.js` before and
-after. The order is the order of this list; cards written later take the next free number and go before the gate card of their slice.
+after. The order is the order of this list; cards written later go before the gate card of their slice and take the number of the card they follow with a letter suffix
+(M8.5.6b, M8.5.8a-o), so that numbers named elsewhere stay valid.
 
 - [x] **M8.5.1 - Operation table in the coordinator** (done 22 Nov 2026, development gate).
   - *Goal:* `Coordinator.dispatch` looks operations up in a table (contract §9.5) instead of a chain of conditions; nothing changes on the
@@ -761,79 +1192,664 @@ after. The order is the order of this list; cards written later take the next fr
     (691/691), `npm run typecheck`, `tools/build_standalone.py` (2.98 MB), `tests/e2e/desktop.mjs` off/on. `tests/e2e/smoke.mjs` stopped at
     unrelated `navigation-preview.mjs` (4/257,928 px off by 1 on Chrome 158 ANGLE RTX 4070 D3D11; verified in GitHub CI). Not measured
     locally: macOS, Linux (checked via GitHub CI on push).
-- [ ] **M8.5.9 - Milestone gate of slice (a).** Before it come the remaining cards of slice (a), written after M8.5.6: record axis
-  conversion (`log.js::toAxis`), computed columns (`sheet.js`, a restricted evaluator, never Python `eval`), age-model text and Bacon
-  tables (`parseAgeModelDetailed`, `baconToAgeText`), the record reader if Y2 asks for it, and the public functions of Y7.
-  - *Goal:* the milestone gate on one commit, with the desktop end-to-end steps of every slice (a) path, engine on and off.
+- [x] **M8.5.8a - Core requests wait in the page** (done 27 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (27 Nov 2026; most capable / medium sub-agent, every line reviewed by the director):* pure module `app/js/corejobs.js`
+    (`createCoreJobGate`: first in, first out, `limit` holders, an aborted waiter leaves the queue with an `AbortError`, a release frees one
+    place once); `engineages.js` option `gate`, held from after the snapshots through both uploads, the run and its retries, released in a
+    `finally`; one gate (limit 2) wired in `app.js`. **Before** (desktop step, 20 generated cores, engine on, unchanged code): 2 ready,
+    18 `error BUSY`. **After:** engine on 20 ready, engine off 20 in JavaScript; ages within 1e-9 and 159 missing rows identical in both.
+    Tests: `tests/app/corejobs.test.mjs` (4), `engine-ages.test.mjs` (+2, fail with the gate removed), `tests/e2e/desktop.mjs` step
+    `manyCoreAges(20)`. Checks (Windows): `npm test` 708/708, typecheck, `build_standalone.py`, `desktop.mjs` engine on and off, ruff.
+    `app.js` 4,602 → 4,602 lines.
+  - *Goal:* with the engine experiment on, a project with many cores never gets `BUSY` because the page sent too many core-scope jobs at
+    once: core jobs wait in the page, at most 2 in flight, so section analyses keep room in the engine's queue; results do not change.
+  - *Read first:* contract §9.4; `app/js/engineages.js` (`request`, `runCoreAges`, `restartAndRetry`, `releaseAll`); `app/js/engineclient.js::run`;
+    `desktop/engine-ipc.js` (`MAX_RUNS_PER_PAGE`); `engine/server.py::WaitingJobs`; `app/js/app.js` (where `createEngineAges` is wired);
+    `tests/app/engine-ages.test.mjs`.
+  - *Change:* new pure module `app/js/corejobs.js` (a first-in, first-out gate: `acquire(signal)` resolves to a release function, at most
+    `limit` holders; a waiter aborted before its turn leaves the queue); `engineages.js` holds the gate around `ensureTable` and `run`
+    (option `gate`, none by default); one gate created in `app.js` (wiring only) for every core-scope engine module; `ORDER` in
+    `tools/build_standalone.py`, `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL_DOCUMENTATION §1.4; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* engine queue sizes, `MAX_RUNS_PER_PAGE`, section analyses, the ages computed.
+  - *Model:* most capable, effort medium (concurrency, cancellation and publication that every later core path reuses).
+  - *Steps:* (1) Evidence first: a desktop step that builds a project of 20 generated cores (depth-only data and an age model each, made by
+    the test, no file committed), engine on, and records each core's age state; record the result before the change in *As built*.
+    (2) The gate and its Node tests. (3) `engineages.js` uses it. (4) The desktop step must now end with every core ready.
+  - *Tests:* Node: never more than `limit` holders; order kept; an aborted waiter never runs and frees its place; a superseded or failed job
+    releases; `engine-ages.test.mjs` with 20 cores and a fake engine that answers `BUSY` beyond 5 waiting jobs: all 20 ready. Desktop: the 20
+    cores ready, ages equal to engine off within 1e-9 and the missing pattern exact. `npm test`, `npm run typecheck`, `python
+    tools/build_standalone.py`, `tests/e2e/desktop.mjs` engine on and off.
+  - *Done when:* development gate; *As built* records the before/after evidence and the lines of `app.js`.
+- [x] **M8.5.8b - Contract and reference fixtures of `core.depths/1`** (done 27 Nov 2026, development gate).
+  - *As built (27 Nov 2026; fast / medium sub-agent, sampled review by the director):* contract §9.10 (and a §9.9 placeholder reserved for
+    M8.5.10); `tools/make_core_depths_fixtures.mjs` (seeded, `--check`, `--out`, calls the real `invertModel`/`toAxis`) writes 11 cases
+    (3.0 MB; the 100,000-age case as binary `f64le`/`u8`) to `tests/fixtures/core_depths/`: models of 2 and 1,000 rows, reversals, equal
+    ages (span 0), range; queries at knots, midpoints, ends, just outside, missing and random. The card's rule text matched the code (stable
+    sort since ES2019, bisection giving the last index ≤ the query and n − 2 at the largest age); `NaN` ages are the caller's to send as
+    missing. `tests/app/core-depths-fixtures.test.mjs` (4: determinism, `--out`, `Object.is` against `toAxis`, an independent scan of the
+    rule). Checks (Windows): `npm test` 712/712, typecheck. `app.js` unchanged.
+  - *Goal:* the contract describes `core.depths/1`, the depth of each age through the inverted age model (`log.js::invertModel` and
+    `toAxis(v, 'age', 'depth', …)`, used by `coredata.js::collectCoreParts` for age-axis records), and fixtures made by today's JavaScript fix
+    its results.
+  - *Read first:* contract §4 "Tables", §9.8; TECHNICAL_DOCUMENTATION §15.2, §17.1; `log.js` (`invertModel`, `toAxis`); `core.js::interpAge`;
+    `coredata.js::collectCoreParts`; `tools/make_core_ages_fixtures.mjs` (pattern).
+  - *Change:* contract §9.10 (new; §9.9 stays reserved for `multiproxy.samples/1`, card M8.5.10); `tools/make_core_depths_fixtures.mjs`;
+    `tests/fixtures/core_depths/`; `tests/app/core-depths-fixtures.test.mjs`.
+  - *Do not touch:* `log.js`, `core.js`, `coredata.js`.
+  - *Model:* fast, effort medium.
+  - *Steps:* (1) Contract: scope `core`, priority `interactive`; `settings` `{version:1}`; `age_model` exactly as §9.8 (the same resident
+    table that `core.ages/1` uses; range columns accepted and not used); table `query` (one column `age`, missing allowed); output table
+    `depths` (column `depth`), summary `{rows, outside}`, dimension `rows`. Rules stated exactly: the inverse is the (age, depth) pairs
+    sorted by age with a stable sort (equal ages keep depth order); a slot is missing where the age is missing or outside [first, last
+    inverse age]; otherwise `lo` = the last index whose inverse age ≤ the query, at most n − 2, `hi` = `lo` + 1, `span` = age[hi] − age[lo],
+    and depth = `span` ? depth[lo] + ((a − age[lo]) / span) × (depth[hi] − depth[lo]) : depth[lo], in this order of operations. Tolerance
+    Z4. Refusals as §9.8, plus `query.columns.name` without `age`. (2) Fixtures (seeded, `--check`, `--out`): models of 2 and 1,000 rows,
+    with reversals (the inverse is then not a function: the fixtures record what JavaScript gives), with equal neighbouring ages (span 0),
+    with a range; queries at every knot age, at both ends, just outside, missing, and 100,000 random ages.
+  - *Tests:* the generator gives the same bytes twice; the Node test re-checks every fixture with `toAxis`.
+  - *Done when:* contract entry and fixtures committed; development gate.
+- [x] **M8.5.8c - Method `core.depths/1`** (done 27 Nov 2026, development gate).
+  - *As built (27 Nov 2026; fast / medium sub-agent, sampled review by the director):* `kernels/ages.py::interpolate_depth` (stable
+    argsort by age, `searchsorted(side='right') - 1` clipped to [0, n − 2], `interpAge`'s operation order, span 0 gives depth[lo];
+    `interpolate_age` unchanged); `methods/core_depths.py` (reuses `core_ages._model`/`_settings`; an overflowing interpolation is refused
+    `UNSUPPORTED_INPUT`, `age_model`); registered and advertised (`registry.py`, `specs.py`, `engine.js`, `engine-ipc.js`). All 11 fixtures
+    bit-identical (float64 bit patterns; 0 mismatches over 111,690 present depths), also through the real coordinator and worker; the kernel
+    bit-identical to a transcription of `interpAge` on 40 seeded models with repeated ages. `tests/test_core_depths.py` (75). Checks
+    (Windows): pytest 1120/9 skipped, `npm test` 712/712, ruff, `desktop.mjs` engine off and on. `app.js` unchanged.
+  - *Goal:* the engine computes `core.depths/1` equal to the fixtures within Z4, through `method.run`.
+  - *Read first:* contract §9.10; ARCHITECTURE §5.1 steps 3-5; `methods/core_ages.py`, `methods/validation.py::table`, `methods/registry.py`,
+    `engine/specs.py`, `kernels/ages.py`.
+  - *Change:* `kernels/ages.py`: a new function with the lookup and operation order of `core.js::interpAge` for non-decreasing knots (the
+    existing `interpolate_age` unchanged); `methods/core_depths.py`; `registry.py`, `specs.py`, `desktop/engine.js` (`ADVERTISED_METHODS`),
+    the mirror in `engine-ipc.js`; `tests/test_core_depths.py`; TECHNICAL_DOCUMENTATION §15.2 (implementation line) and §1.4; ARCHITECTURE §2
+    and the kernels row of §3.1.
+  - *Do not touch:* `interpolate_age` and its tests; `core_ages.py`; `log.js`.
+  - *Model:* fast, effort medium.
+  - *Tests:* every fixture (bit-identical values when Z4 (a), else its tolerance; missing pattern and summary exact); the new kernel against a
+    plain-Python transcription of `interpAge` on seeded random models with repeated ages; refusals naming the field; transport through the
+    real coordinator and worker, with cancel and superseding. `pytest`, `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [x] **M8.5.8d - Contract and reference fixtures of `core.age_model/1` and `core.bacon/1`** (done 27 Nov 2026, development gate).
+  - *As built (27 Nov 2026; most capable / medium sub-agent, every line reviewed by the director):* contract §9.11 (text input as Z6,
+    whitespace set by code point, `StringToNumber` grammar, both readers' rules as the code has them, `toPrecision(8)` ties away from zero,
+    refusals); `tools/make_age_model_fixtures.mjs` writes 66 files (2.2 MiB) to `tests/fixtures/age_model/`: 41 age-model texts, 24 Bacon
+    tables (numbers and the text lines the program writes) and `js-numbers.json` (`Number()` and `toPrecision(8)` for the engine's port);
+    every file one line of printable ASCII JSON, so git cannot alter an input. Quirks found and recorded as they are: an absent and an empty
+    range cell are different rows (`5,10` / `5,10,` give `dupDepth`); first prefix match chooses the column (`age_min` before `age`); a first
+    line holding `Infinity` is a header; a lone `\r` and U+2028 do not end a line; in Bacon tables an empty cell reads 0 and a decimal comma
+    splits cells; metres are multiplied by the double 0.01. `core.bacon/1` summary `{rows}`. Open point moved to M8.5.8m (overflow).
+    `tests/app/age-model-fixtures.test.mjs` (6). Checks (Windows): `npm test` 718/718, typecheck. `app.js` unchanged.
+  - *Goal:* the contract describes the age-model text reader (`core.js::parseAgeModelDetailed`) and the Bacon table conversion (the numbers
+    of `core.js::baconToAgeText`), and fixtures made by today's JavaScript fix their results.
+  - *Read first:* contract §3 (buffer dtypes, metadata limits), §4 "Tables", §9.2, §9.8; TECHNICAL_DOCUMENTATION §5; `core.js`
+    (`parseAgeModelDetailed`, `baconToAgeText`, `UNIT_TO_CM`); `app.js` (`setAge`, the `ageFile` and `ageCenter` handlers, `makeCore`),
+    only to see what is sent and what is saved.
+  - *Change:* contract §9.11 (new); `tools/make_age_model_fixtures.mjs`; `tests/fixtures/age_model/`; `tests/app/age-model-fixtures.test.mjs`.
+  - *Do not touch:* `core.js`, `app.js`.
+  - *Model:* most capable, effort medium (text from project and imported files is hostile; the Bacon output becomes the saved `age.text`).
+  - *Steps:* (1) `core.age_model/1`: scope `core`, `interactive`; input `text` as Z6; `settings` `{version:1}`. State exactly: lines split
+    on `\r?\n`; the ECMAScript whitespace and line-terminator set used by `trim` and `\s` (listed by code point); `#` lines; cell splitting
+    (with `;` or tab: all whitespace inside a cell removed and its first comma made a point; else commas; else whitespace); header detection
+    and column choice by the regular expressions of the code; numbers read by ECMAScript `StringToNumber` (`0x`, `0b`, `0o`, `Infinity`,
+    ASCII digits only; no `_`, `nan` or `inf`; an empty cell is missing); sort by (depth, age); identical rows merged (missing range cells
+    equal) from the end; a depth with two different rows → issue `dupDepth`; fewer than 2 rows → no model; the range rule; `range_ignored`,
+    `bacon` and `reversals`. Output table `model` (`depth`, `age`, and `age_min`, `age_max` when the range is kept; 0 rows when there is no
+    model); summary `{rows, reversals, range_ignored, bacon, issue, issue_depth}` (`issue_depth`, the depth the interface names, is the only
+    cell value in the summary). `core.bacon/1`: input `table_text` as Z6; `settings` `{version:1, center: "median"|"mean", depth_unit:
+    "mm"|"cm"|"m", age_divisor: 1|1000|1000000}`; header and rows as the code (quotes removed, lower case, split on `[,;\t ]+`; the centre
+    column falls back to `median`, then `mean`); a row is kept when its four cells are finite; depth × (1 / cm per unit), the ages ÷ divisor,
+    each rounded as ECMAScript `toPrecision(8)` (Z7); output table `rows` (`depth`, `age`, `age_min`, `age_max`, file order); fewer than 2
+    rows or a missing column → 0 rows (the program then reads the file as plain age text, as today). Tolerance: exact (Y4), missing pattern
+    and summary exact. Refusals naming the field (invalid UTF-8, an empty or oversized text, unknown settings). (2) Fixtures (seeded,
+    `--check`, `--out`): headers in English and Spanish, no header, `;` and tab with decimal commas, Unicode spaces (U+00A0, U+FEFF, U+2028),
+    CRLF, comments, `0x1A`, `Infinity`, `1e3`, `.5`, `5.`, repeated identical rows, a depth with two ages, a range kept and ignored (named and
+    unnamed), minimum and maximum swapped, reversals, one row; generated Bacon tables (no real core's data) with median and mean, each unit
+    and divisor, a value whose 8-digit rounding is a tie (123456785), a row with `NA`, a table without the centre column; a 10,000-line text
+    and a 10,000-row Bacon table for M8.5.8i.
+  - *Tests:* the generator gives the same bytes twice; the Node test re-checks every fixture with `core.js`.
+  - *Done when:* contract entry and fixtures committed; development gate.
+- [x] **M8.5.8e - Methods `core.age_model/1` and `core.bacon/1`** (done 27 Nov 2026, development gate).
+  - *As built (27 Nov 2026; most capable / medium sub-agent, every production line reviewed by the director):* `kernels/jstext.py`
+    (standard library: ECMAScript whitespace and `trim`, A-Z lower-casing, `StringToNumber` checked against its grammar before `float()`,
+    `toPrecision(8)` with `decimal` `ROUND_HALF_UP` on the exact value, linear splitters); `methods/core_age_model.py` (streaming reader,
+    cancellation every 4,096 lines) and `methods/core_bacon.py`; registered, advertised and mirrored. All 41 age and 24 Bacon fixtures and
+    `js-numbers.json` (289 strings, 925 `toPrecision` triples) bit-identical; property tests against transcriptions of the JavaScript.
+    Hostile input (Windows): invalid UTF-8 and 4 MiB + 1 byte refused; one 4 MiB line read in at most 5.3 s, 4 MiB of NUL 0.12 s, 100,000
+    header-like lines 0.36 s (deadline 120 s); peak traced memory ≤ 44 MiB. Gap found and closed: an output beyond the §4 table limits
+    (more than 233,016 rows with four columns) is now `LIMIT_EXCEEDED` naming `text`/`table_text` instead of `INTERNAL`; Bacon settings
+    order written in §9.11. Tests: `tests/test_jstext.py`, `tests/test_core_age_model.py` (259). Checks (Windows): pytest 1382/9 skipped,
+    `npm test` 718/718, typecheck, ruff, `desktop.mjs` engine off and on (before the limit follow-up). `app.js` unchanged.
+  - *Goal:* the engine computes both methods equal to the fixtures, exactly, through `method.run`.
+  - *Read first:* contract §9.11 and §3 (metadata limits); ARCHITECTURE §5.1 steps 3-5; `methods/core_ages.py`, `methods/validation.py`,
+    `engine/specs.py`.
+  - *Change:* new `kernels/jstext.py` (standard library only: ECMAScript `StringToNumber`, its whitespace set and `trim`, `toPrecision`
+    rounding with `decimal`); `methods/core_age_model.py`, `methods/core_bacon.py`; `registry.py`, `specs.py` (inputs `text` and `table_text`,
+    `u8`, rank 1), `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §5 (implementation line) and §1.4; ARCHITECTURE §2 and §3.1.
+  - *Do not touch:* `depth.py::depth_to_age` and its tests; `core.js`.
+  - *Model:* most capable, effort medium (a parser of hostile text in the engine).
+  - *Tests:* every fixture exactly; `jstext` against a table of strings and their ECMAScript `Number()` and `toPrecision(8)` results written
+    by the fixture tool; hostile input: invalid UTF-8, 4 MiB + 1 byte, one 4 MiB line, NUL bytes, 100,000 header-like lines, each refused or
+    parsed within the interactive deadline (time recorded); transport with cancel and superseding. `pytest`, `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [x] **M8.5.8f - Formula language: fixes and bounds in JavaScript** (done 28 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (28 Nov 2026; most capable / medium sub-agent, every production line reviewed by the director):* `sheet.js`: own-property
+    lookups of functions and columns, a lone `.` → `badChar`, argument kinds → `argKind` (also `corr(a, 3)` and `round(x, 101)`, which
+    gave a silent missing result or a browser error), any other thrown error → `invalid` (shared `evaluate` wrapper, also for free cells),
+    text result cells → missing; `FORMULA_LIMITS` (Z10: 4,096 bytes, 1,024 tokens, depth 64, 64 arguments, 256 columns per core through
+    `checkComputedCount`, `movavg` rows × (2⌊n/2⌋+1) ≤ 10⁸) with keys `tooLong`, `tooManyTokens`, `tooDeep`, `tooManyArgs`, `tooManyCols`,
+    `tooCostly`; `cleanSheetColumns` (Z13) wired at load with message `load.sheetDropped` (`core: null` is dropped; only `name`,
+    `formula`, `core`, `interp` kept). Regression corpus made before any change (73 column formulas on 3 generated cores, 19 free cells;
+    `tests/fixtures/formula-corpus.json`) passes exactly before and after; 11 quirk/bound tests failed before the fix. TECHNICAL §17.3
+    states the rules, bounds and kept behaviours. Checks (Windows): `npm test` 732/732, typecheck, `build_standalone.py`, `smoke.mjs`.
+    `app.js` 4,602 → 4,602 lines. Not in the card's files, recorded: `COL("constructor")` in the free sheet resolves through
+    `datatab.js::cellResults` by a prototype lookup (no code runs; reads as missing).
+  - *Goal:* before fixtures are made, `sheet.js` behaves as the contract of M8.5.8g will say: the quirks of Z9 give named errors or missing
+    values, the bounds of Z10 apply, saved computed columns are checked on load (Z13); well-formed formulas give exactly the results they
+    give today.
+  - *Read first:* TECHNICAL_DOCUMENTATION §17.3-§17.4; `app/js/sheet.js`; `app.js::applyComputedColumns` and the project load that reads
+    `S.sheet`; the `fx.*` keys in `i18n.js`; `datatab.js` (where a typed formula is checked with `parseFormula`); `tests/app/sheet.test.mjs`.
+  - *Change:* `sheet.js` (own-property lookups of functions and columns; a lone `.` → `badChar`; argument kinds → `argKind`; any other thrown
+    error → `invalid`; non-numeric result cells → missing; the bounds of Z10 with their keys); a pure `sheet.js::cleanSheetColumns(value) →
+    {columns, dropped}` and one wiring line at load in `app.js`; `i18n.js` (new keys, Spanish and English); TECHNICAL_DOCUMENTATION §17.3 (the
+    rules and bounds; `log` is the natural logarithm; `mean` uses its first argument; `movavg` averages 2⌊n/2⌋+1 rows); tests.
+  - *Do not touch:* results of well-formed formulas; `evalCells` except through the shared evaluator; `applyCellEdits`; `fillLinear`.
+  - *Model:* most capable, effort medium (it changes what some user formulas give, and the text comes from project files).
+  - *Steps:* (1) A regression corpus first: about 60 well-formed formulas over generated cores with missing values, their results stored
+    before any change; it passes before and after. (2) One failing test per quirk and bound, then its fix. (3) The load check. (4) Documents.
+  - *Tests:* the corpus (exact); each quirk and bound (fails before, passes after); `cleanSheetColumns` with `__proto__`, non-text and
+    oversized fields; `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`.
+  - *Done when:* development gate; the director writes the CHANGELOG "For users" entry.
+- [x] **M8.5.8g - Contract and reference fixtures of `core.columns/1`** (done 28 Nov 2026, development gate; one open point for the maintainer).
+  - *As built (28 Nov 2026; most capable / high sub-agent, contract reviewed in full by the director):* contract §9.12 (settings, `data`
+    table and output as Z12; what the page decides itself: `tooManyCols`, `tooLong`, the core filter, names from `formulaRefs`; evaluation
+    environment and `fillLinear`; lexical rules and EBNF; every function with its tolerance class (Z11); 18 error keys; refusals including
+    `LIMIT_EXCEEDED` when formulas × rows × 9 > 8 MiB (at most 9 formulas at 100,000 rows); rules that differ from Python's defaults;
+    differences between today's page and the contract). `tools/make_core_columns_fixtures.mjs` (real `sheet.js`, a transcription of
+    `applyComputedColumns`) writes 66 files (6.9 MB) to `tests/fixtures/core_columns/`: 23 hand-written cases, 2,000 random formulas over 40
+    random cores, a 100,000-row case. Quirks recorded as the code has them: in five places the parser reads only a token's text (`2 "^" 3`
+    = 8); `movavg` with a negative `n` uses `slice` wrap-around; `round(-0.4)` = −0; scalar results are not filtered for finiteness.
+    TECHNICAL §17.3 corrected (`median` uses its first argument; overflow can leave ±Infinity/NaN cells). Bugs found outside the card moved
+    into M8.5.8j, M8.5.8l and M8.5.8n ("Also" items). `tests/app/core-columns-fixtures.test.mjs` (6). Checks (Windows): `npm test` 738/738,
+    typecheck. The summary of 256 errors could not fit in 8 KiB: decided 28 Nov 2026, errors travel as packed result buffers (M8.5.8h).
+  - *Goal:* the contract describes the formula language of computed columns and the method that evaluates a core's computed columns in
+    order; fixtures made by `sheet.js` (as fixed by M8.5.8f) fix their results.
+  - *Read first:* contract §3 (metadata limits), §4 "Tables", §9; TECHNICAL_DOCUMENTATION §17.1, §17.3; `sheet.js` (`tokenize`, `parseFormula`,
+    `evalAst`, `FUN`, `evalColumn`, `formulaRefs`, `fillLinear`); `app.js::applyComputedColumns` (order, the `core` filter, `interp`, the
+    error path).
+  - *Change:* contract §9.12 (new); `tools/make_core_columns_fixtures.mjs`; `tests/fixtures/core_columns/`; `tests/app/core-columns-fixtures.test.mjs`.
+  - *Do not touch:* `sheet.js`, `app.js`.
+  - *Model:* most capable, effort high (grammar and semantics of an evaluator of hostile text; parity rules).
+  - *Steps:* (1) Contract: scope `core`, `interactive`; inputs and outputs as Z12; `settings` `{version:1, formulas: [{name, formula,
+    interp}], columns: [{name}]}` (formulas in evaluation order, at most 256; the names of `c0…`). The grammar as EBNF (tokens, the
+    whitespace set, numbers, `[names]`, strings, identifiers with `.` and `$`, precedence: comparison < `+ −` < `× ÷` < unary minus < `^`
+    (right-associative), a minus in a primary binding to `^`); every function with its scalar and column behaviour, missing values,
+    division by 0, sums in row order, sample standard deviation, `median`, `movavg` windows, `round` ties away from zero on the exact
+    binary value, `if`, `corr` (at least 3 pairs), two-column `min`/`max`; each result visible to later formulas by its name; `depth` and
+    `age`; `interp` (`fillLinear`, its order of operations) on the named columns, earlier computed ones included; scalars broadcast; the
+    error keys with their arguments; a failed formula leaves its column absent for later formulas (`noCol`); the bounds of Z10. Tolerances
+    Z11. (2) Fixtures: every operator and function with scalars, columns, missing values, zero divisors, `round` ties, negative bases of
+    `^`, comparisons, chains of formulas, `interp` on and off across gaps, an age-only core, a column named `depth`, each error key, each
+    bound at and beyond its limit; a seeded generator of about 2,000 random well-formed formulas over random cores; one 100,000-row case.
+  - *Tests:* the generator gives the same bytes twice; the Node test re-checks every fixture with `sheet.js`.
+  - *Done when:* contract entry and fixtures committed; development gate.
+- [x] **M8.5.8h - Method `core.columns/1`** (done 28 Nov 2026, development gate).
+  - *As built (28 Nov 2026; most capable / high sub-agent, resumed once after a usage limit; director reviewed the method in full and the
+    evaluator's security-relevant parts, the arithmetic helpers being covered by the fixture parity):* `kernels/formula.py` (hand-written
+    tokenizer without `re`; recursive-descent parser with an explicit depth counter and an operator stack; evaluation with an explicit
+    work stack; fixed `FUNCTIONS` dictionary looked up only with `in`; ECMAScript number helpers; vectorised `round` bit-identical to the
+    exact rule); `methods/core_columns.py` (closed settings, strict `data.columns`, output limit, `interp`, publication, packed errors
+    `error_key` u8, `error_arg_offsets` u32le, `error_arg_bytes` u8, summary `{rows, errors}`; contract §9.12 updated). Fixtures: 0
+    mismatches (203,240 exact, 2,612 within 2 ulp, 154,544 within 1e-12 relative, 53 fragile exact, 84,231 missing slots and 103 errors
+    exact), also with the bundled runtime's NumPy 2.2.6. Bounds accepted at and refused beyond each limit; 10,000 nested parentheses give
+    `tooDeep` without `RecursionError`; `__class__`, `__import__`, `eval`… are plain names. Worst accepted formulas on 466,033 rows: up to
+    29 s (deadline 120 s); gaps found → decision Z18 and card M8.5.8h2. `tests/test_architecture.py` checks that `formula.py` names no
+    `eval`, `exec`, `compile`, `__import__`, `getattr`. Tests: `tests/test_core_columns.py` (140). Checks (Windows): pytest 1,525/9
+    skipped, `npm test` 738/738, typecheck, ruff, `desktop.mjs` engine off and on. `app.js` unchanged.
+- [x] **M8.5.8h2 - Cost bounds of the formula language** (done 28 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (28 Nov 2026; most capable / medium sub-agent, the JavaScript and the Python cost code reviewed by the director):* contract
+    §9.12 "Cost": one budget of 10⁸ cell operations per formula, charged before each operation (binary operator R or 1, unary minus R or
+    1, a function the cells of its arguments, `movavg` its real additions in closed form for every n), and at most 64 intermediate columns
+    alive (released when consumed); both give `tooCostly` with the operator or function as argument (`fx.tooCostly` reworded, `{n}` and
+    `{m}`). Same rules in `sheet.js` (`movavgAdditions`, `chargeCost`, `settleColumns`) and `kernels/formula.py` (`movavg_additions`,
+    `_Cost`). A `movavg` whose n far exceeds the rows is now accepted when its real cost fits. Fixtures: only bound cases changed (3
+    `movavg` values, 2 live-column cases, new `bounds-cost`); engine 0 mismatches on 63 fixtures; the M8.5.8f corpus unchanged. Worst
+    accepted formula on 466,033 rows: 21.2 s (engine); the M8.5.8h worst case is now refused. Checks (Windows): `npm test` 741/741,
+    typecheck, pytest 1,534/9 skipped, ruff, `build_standalone.py`, `desktop.mjs` engine off and on. `app.js` 4,602 lines.
+  - *Goal:* the three gaps of Z18 are closed in `sheet.js` and `kernels/formula.py` alike: `movavg` with any n, one cost budget per
+    formula, a bound on live intermediate columns; each gives `tooCostly`; well-formed formulas within the budgets give the same results.
+  - *Read first:* decision Z18; contract §9.12 (bounds, `movavg`); `sheet.js` (`FORMULA_LIMITS`, `FUN.movavg`, `evalAst`);
+    `kernels/formula.py` (`_movavg`, `evaluate`); `tools/make_core_columns_fixtures.mjs`; `tests/fixtures/formula-corpus.json`.
+  - *Change:* `sheet.js`, `kernels/formula.py`, contract §9.12, TECHNICAL §17.3, fixtures regenerated (only the bound cases may change),
+    tests in both languages.
+  - *Model:* most capable, effort medium (bounds of a hostile-input evaluator in two implementations that must agree).
+  - *Tests:* each new bound at its limit accepted and beyond it refused in both implementations; the M8.5.8f corpus unchanged; all
+    `core_columns` fixtures still matched by the engine; the worst accepted formula on the largest table timed again.
+  - *Done when:* development gate.
+  - *Goal:* the engine evaluates computed columns equal to the fixtures within Z11, through `method.run`, with a restricted evaluator:
+    never `eval`, `exec`, `compile`, `getattr` or any lookup of Python objects by a name taken from the formula.
+  - *Read first:* contract §9.12; ARCHITECTURE §3.1 and §5.1 steps 3-5; `methods/core_ages.py`, `methods/validation.py`, `engine/specs.py`.
+  - *Change:* new `kernels/formula.py` (tokenizer; recursive-descent parser with an explicit depth counter; an AST of plain tuples;
+    evaluator over NumPy arrays with row-order sums; a fixed table of the contract's functions; `fillLinear`); `methods/core_columns.py`;
+    `registry.py`, `specs.py`, `ADVERTISED_METHODS`, the mirror; tests; a check in `tests/test_architecture.py` that `kernels/formula.py`
+    names none of `eval`, `exec`, `compile`, `__import__`, `getattr`; TECHNICAL_DOCUMENTATION §17.3 (implementation line) and §1.4;
+    ARCHITECTURE §2 and §3.1.
+  - *Do not touch:* `sheet.js`; other methods.
+  - *Model:* most capable, effort high (hostile input evaluated in the engine; many interacting semantics).
+  - *Tests:* every fixture and the random corpus within Z11 (exact groups exact); each bound at its limit accepted and beyond it refused with
+    its key; 10,000 nested parentheses refused without `RecursionError`; names such as `__class__`, `__proto__`, `constructor` are plain
+    names (`noCol`, `unkFn`); the worst accepted formula finishes within the interactive deadline (time recorded); transport with cancel and
+    superseding. `pytest`, `ruff`, `npm test`.
+  - *Done when:* development gate.
+- [x] **M8.5.8i - Timing of the new paths of slice (a)** (done 28 Nov 2026, development gate; **`core.columns/1` at 100,000 rows failed
+  Z14**, M8.5.8n waits for the maintainer).
+  - *As built (28 Nov 2026; fast / medium sub-agent, sampled review by the director):* `tools/measure_engine_analysis.mjs` gains the phases
+    `depths`, `agemodel`, `bacon`, `columns`, `chain` (only when named in `--only`); one fresh process per run, 1 warm-up + 6 alternating
+    pairs, scenarios first / unchanged / one_changed, stages reported separately; texts (`u8`) uploaded through the bridge (no program
+    change). Result `docs/validation/M8.5.8i-slice-a-windows.json` (commit 568f16b; Ryzen 7 7700X, 31.1 GiB, Electron 45.2.2, runtime
+    3.12.16). Z14 p95 (maximum of 6): depths 100,000 ≤ 95.6 ms (target 150) pass; age text 10,000 ≤ 113.7 ms (150) pass; Bacon 10,000
+    ≤ 164.4 ms (300) pass; chain after one value changes 293.0 ms (300) pass by 7 ms; **columns 100,000 fails**: first 176.3 ms and
+    one_changed 185.1 ms (unchanged 143.1 ms) against 150. Of its ~168 ms median, ~41 ms is the table upload, ~62 ms the engine and
+    ~60 ms outside it (settings upload, IPC, result download and decode); narrowest next correction: profile and shorten the download and
+    decode of the packed result (card M8.5.8i2). Parity: 0 mismatches on every sample; the chain's engine ages differ from JavaScript in
+    the last bit in 4,602 slots, within §9.8's 1e-9. JavaScript medians (not gating): columns 100,000 67-71 ms. Windows only.
+- [x] **M8.5.8i2 - Faster round trip of `core.columns/1`** (done 28 Nov 2026, development gate; **Z14 met**).
+  - *As built (28 Nov 2026; most capable / medium sub-agent, every changed line of `engineclient.js` reviewed by the director):*
+    `app/js/engineclient.js` only, no engine or format change: (1) `run` decodes table cells as typed-array views read once by
+    `readTableResult` (the boxed copy was 22-25 ms of 4.5 MB); (2) `download` keeps two 1 MiB ranges in flight; (3) uploads keep at most
+    two chunks of the client in flight (`CHUNKS_IN_FLIGHT`, `putDerived` included), each buffer's chunks in offset order, the commit sent
+    behind the last chunk (refused by the engine if a chunk was), `uploadTable` sends its three buffers together and releases all on
+    failure. Contract §3 and TECHNICAL describe it. Profile before: upload 37-42 ms (engine commit ~20 ms, the first open of a fresh file
+    on Windows), download 16-20, unpack 22-25, engine 62-93. `docs/validation/M8.5.8i2-columns-windows.json`: columns 100,000 p95 first
+    110.2 / unchanged 82.7 / one_changed 114.2 ms (150) **pass**; chain one_changed 183.0 (300) pass; 0 parity mismatches; run-to-run spread
+    on this host large (an earlier full run 134.7 / 140.2). `core.ages/1` re-run (`M8.5.8i2-ages-windows.json`): all 12 cases pass Y9,
+    gen_100000 first 85.2 ms (was 120.1). Tests: 4 in `tests/app/engine-run.test.mjs` (3 fail against the old client). Checks (Windows):
+    `npm test` 745/745, typecheck, pytest 1,534/9 skipped, ruff, `build_standalone.py`, `desktop.mjs` engine off and on. `app.js` 4,602 lines.
+    Possible later gains recorded, not done: cache `fill_linear` per column in one evaluation (~2.6 ms), reuse the settings token (~4 ms).
+  - *Goal:* `core.columns/1` at 100,000 rows with the 5 formulas of M8.5.8i meets Z14 (p95 ≤ 150 ms first and one_changed) without
+    changing any result; the chain keeps its margin.
+  - *Read first:* the *As built* of M8.5.8i and M8.5.6b; `docs/validation/M8.5.8i-slice-a-windows.json`; `app/js/engineclient.js` (run,
+    result download and decode); `desktop/engine-ipc.js`; `src/sedcoretool/engine/server.py` and `worker.py` (result packing).
+  - *Steps:* (1) profile the ~60 ms outside the engine (settings upload, IPC, download, decode) and the 41 ms upload; (2) the narrowest
+    change that removes the largest share (for example decoding packed `f64le` columns without boxed copies, fewer IPC round trips);
+    (3) re-measure with the same tool and cases.
+  - *Model:* most capable, effort medium (protocol and transfer code shared by every method).
+  - *Tests:* existing engine transport tests; parity of every sample; `npm test`, `pytest`, `desktop.mjs` engine on and off.
+  - *Done when:* the new measurement passes Z14 for columns 100,000, or the measurement and the next correction are recorded for the
+    maintainer.
+  - *Goal:* the end-to-end times of `core.depths/1`, `core.age_model/1`, `core.bacon/1`, `core.columns/1` and of the chain `core.ages/1` →
+    `core.columns/1` are measured against Z14 before any of their interface cards (lesson of M8.3).
+  - *Read first:* contract §7; `tools/measure_engine_analysis.mjs` (phase `ages`); the *As built* of M8.5.6 and M8.5.6b.
+  - *Change:* `tools/measure_engine_analysis.mjs` (phases `depths`, `agemodel`, `bacon`, `columns`, `chain`); `docs/validation/M8.5.8i-slice-a-windows.json`;
+    the card's *As built*.
+  - *Do not touch:* the program's behaviour.
+  - *Model:* fast, effort medium.
+  - *Steps:* cases: 1,000, 10,000 and 100,000 ages on a 200-knot model with reversals; a 100-line and the 10,000-line age text; the
+    10,000-row Bacon table; 1,000, 10,000 and 100,000 rows with the 5 formulas of Z14 and `interp` on; the chain at 100,000 rows. First
+    request, the same again, one value changed; one warm-up and six alternating runs (§7); stages reported separately; JavaScript times with
+    the engine off reported (the matched formula reported, not gating); parity checked on every sample.
+  - *Done when:* the result is recorded with its host (development gate; macOS and Linux not measured); a failed target records the
+    measurement and the narrowest next correction, and that path's interface card waits for the maintainer.
+- [x] **M8.5.8j - Computed columns and cell edits out of `app.js`** (done 28 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (28 Nov 2026; most capable / medium sub-agent; two commits; the fix reviewed line by line by the director):* (move) pure
+    module `app/js/computedcolumns.js` with `applyCellEdits(c)` verbatim and `applyComputedColumns(c, columns, errorText)` (the sheet
+    columns and `fxText` passed in); `app.js` imports them directly (a same-named wrapper would clash in the single-file build); `ORDER`,
+    `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL §1.4, §17.2-§17.3; `tests/app/computedcolumns.test.mjs` (9). `app.js` 4,602 →
+    4,573 lines, `APP_JS_CEILING` 4573. (fix) the `onPublish` of `createEngineAges` calls `refreshCoreData(c)`: a fresh merge, so a
+    formula no longer sees the previous run's column and an edit keeps its true original `o`; no loop (the ages request finds its settled
+    job by its inputs). 4 tests in `engine-ages.test.mjs`, 3 failing before the fix (tests 2-4 use a copy of the wiring; test 1 reads
+    `app.js`). Checks (Windows, after each part): `npm test` 759/759 then 763/763, typecheck, `build_standalone.py`, `desktop.mjs` engine
+    off and on (20 cores ready), `smoke.mjs`.
+  - *Also (found in M8.5.8g, added 28 Nov 2026; a fix after the move, its own commit):* with the engine experiment on, `engineAges`'
+    `onPublish` calls `applyCellEdits` and `applyComputedColumns` again on a core whose `proxies` already hold the previous run's computed
+    columns and edited cells: a name used before its formula, or after its formula failed, finds the previous run's column instead of
+    `noCol`, and each edit's original value (`o`) is overwritten by the edited one (contract §9.12, "Differences" 2). Publish from a fresh
+    merge (`afterMerge`) instead; Node tests that fail before the fix (stale column, edit original kept). Because it touches saved cell
+    edits, this part is reviewed line by line and the card's tier becomes most capable, effort medium.
+  - *Read first:* ARCHITECTURE §5.2; `app.js` (`applyCellEdits`, `applyComputedColumns`, `refreshCoreData`, the `onPublish` of
+    `createEngineAges`); `coredata.js::mergeCoreData` (`afterMerge`); TECHNICAL_DOCUMENTATION §17.2-§17.3.
+  - *Change:* new `app/js/computedcolumns.js` (the sheet columns and the error-text function passed in; no import of `i18n.js`); one-line
+    wrappers in `app.js`; `ORDER`; `tsconfig.strict.json`; `APP_JS_CEILING`; ARCHITECTURE §3.2; TECHNICAL_DOCUMENTATION §1.4;
+    `tests/app/computedcolumns.test.mjs`.
+  - *Do not touch:* behaviour (except the "Also" fix above); saved fields; `sheet.js`.
+  - *Model:* most capable, effort medium (raised 28 Nov 2026 for the "Also" fix; the move alone would be fast, medium).
+  - *Tests:* Node: edits applied before formulas; formulas in order, a later one using an earlier one; an error keeps the others; `interp`
+    on and off; the `core` filter (`all`, an identifier); `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`.
+  - *Done when:* `app.js` is shorter and the checks pass; development gate.
+- [x] **M8.5.8k - The age-model workflow out of `app.js`** (done 29 Nov 2026, development gate).
+  - *As built (29 Nov 2026; fast / medium sub-agent, resumed once after a usage limit; sampled review by the director):* pure module
+    `app/js/agemodel.js` (`describeAgeModel(parsed, units)` → `{model, parts, warn}`, the status pieces as i18n keys and values;
+    `baconAgeText(raw, options, labels)` → `{text, count}` or `null`, the translated header passed in); `setAge` and the `ageFile`/`ageCenter`
+    handlers call it (DOM, `fmt`, `t` stay in `app.js`). `tests/app/agemodel.test.mjs` (10; the Bacon text byte-equal to the former text
+    for median, mean and metres). Checks (Windows): `npm test` 773/773, typecheck, `build_standalone.py`, `smoke.mjs`. `app.js` 4,573 →
+    4,572 lines (`APP_JS_CEILING` 4572).
+  - *Goal:* the non-DOM logic of `setAge` (the status of a parsed model: key, values, warning) and of the `ageFile` and `ageCenter` handlers
+    (a Bacon table turned into the age-box text with its comment header) moves to a pure module without changing behaviour, so that
+    M8.5.8m changes only where the model and the Bacon numbers come from.
+  - *Read first:* ARCHITECTURE §5.2; `app.js` (`setAge`, `renderAgeCenter`, the `ageFile` and `ageCenter` handlers, `makeCore`, `activateCore`).
+  - *Change:* new `app/js/agemodel.js` (`describeAgeModel(parsed)`, `baconAgeText(raw, options, labels)`); wrappers in `app.js` (the DOM stays);
+    `ORDER`; `tsconfig.strict.json`; `APP_JS_CEILING`; ARCHITECTURE §3.2; TECHNICAL_DOCUMENTATION §1.4; `tests/app/agemodel.test.mjs`.
+  - *Do not touch:* behaviour; saved fields; `core.js`.
+  - *Model:* fast, effort medium.
+  - *Tests:* Node: status for a model, reversals, a pasted Bacon table, an ignored range, a repeated depth, no model; the Bacon text byte-equal
+    to today's for median and mean; `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`.
+  - *Done when:* `app.js` is shorter and the checks pass; development gate.
+- [x] **M8.5.8l - Record depths from the engine** (done 29 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (29 Nov 2026; most capable / medium sub-agent; director reviewed the changes to `coredata.js`, `app.js`, `datatab.js`,
+    `multiproxy.js` and the structure of the new module):* pure module `app/js/enginedepths.js` (`createEngineDepths`: per-core
+    `depthAnalysis` pending/ready/error, one `core.depths/1` per core with all its age-axis series concatenated, cached by inputs,
+    superseded by revision, through `coreJobGate`, `INVALID_BUFFER` retry and one automatic restart, no JavaScript fallback; the model
+    shares the resident `age_model` table with `core.ages/1`; `coreEngineNotice`/`coreEnginePending` combine ages and depths for the Data
+    tab banner and the CSV waits in `datatab.js` and `multiproxy.js`, files outside the card's list). `coredata.js`: hooks
+    `resolveDepths`/`clearDepths`; while pending those series are absent; `setOwnColumn` makes every column name, `__proto__` included,
+    an own property (test failing before). Publication through a fresh merge (M8.5.8j), no loop. `tests/app/engine-depths.test.mjs` (7),
+    a `desktop.mjs` step (engine on equal to off bit for bit). Checks (Windows): `npm test` 780/780, typecheck, `build_standalone.py`,
+    `desktop.mjs` engine off and on. `app.js` 4,572 → 4,572 lines. The same `__proto__` pattern elsewhere → Q24 "Also".
+  - *Also (found in M8.5.8g, added 28 Nov 2026):* `coredata.js` sets `c.proxies[name]` for an imported column named `__proto__`, which
+    replaces the prototype of the core's `proxies` object (no code runs; later lookups are corrupted). Build `proxies` so that every name,
+    `__proto__` included, is an own property (or refuse that name visibly); a Node test that fails before the fix.
+  - *Goal:* with the engine experiment on, `coredata.js::collectCoreParts` takes the depths of age-axis record series from `core.depths/1`
+    (one request per core with all its age-axis series, through the M8.5.8a gate, cached by inputs, superseded by the core's revision);
+    while pending, those series are absent from the merged table and the core shows the pending state; a failure is visible; with the flag
+    off nothing changes; drawing sites keep `toAxis` (Z3).
+  - *Read first:* `coredata.js`; `engineages.js` (the pattern); `tablesnapshot.js`; contract §9.4, §9.10; `datatab.js` (the pending banner).
+  - *Change:* new pure module `app/js/enginedepths.js` (code shared with `engineages.js` may move into one tested helper, with no change of
+    `engineages.js` behaviour); a hook in `coredata.js::mergeCoreData` beside `resolveAges`; wiring in `app.js`; `i18n.js` if a message is
+    new; `ORDER`, `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL_DOCUMENTATION §1.4 and §17.1; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `log.js::toAxis`, `columns.js`, `figures.js`, `geo.js`; saved fields.
+  - *Model:* most capable, effort medium (asynchronous publication into the merged data that every analysis reads).
+  - *Tests:* Node: pending, ready, error, superseded, unchanged inputs not sent again, restart once; desktop: a core with an age-axis record,
+    merged table engine on equal to off within Z4. `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs` on and off.
+  - *Done when:* development gate; `app.js` lines before and after recorded.
+- [x] **M8.5.8m - Age model and Bacon tables from the engine** (done 29 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (29 Nov 2026; most capable / medium sub-agent; director reviewed the save/load path, the `app.js` wiring and the engine
+    refusal):* pure module `app/js/engineagemodel.js` (per-core `ageModelAnalysis`, a text equal to the last one not resent, superseding,
+    `coreJobGate`, retries, Z5: the last published model kept while pending, none at opening; `bacon()` for `core.bacon/1`; no JavaScript
+    fallback); `engineclient.js::runWithText` (text inputs as `u8`, 4 MiB, released on every exit); `agemodel.js` (`baconRowsText`,
+    `baconBoxText`, `savedAgeFields` for Z8, engine status parts); `app.js` split `setAge`/`showAge`; `multiproxy.js::addImported` uses
+    `readCoreAgeModel`; `enginedepths.js` notices include the age-model state (outside the card's list). `core_bacon.py` refuses a
+    non-finite conversion (`UNSUPPORTED_INPUT`, `table_text`; maintainer, 29 Nov 2026); contract §9.11. Tests:
+    `tests/app/engine-agemodel.test.mjs` (35: all 41 age fixtures and 23 Bacon fixtures through the page path, the overflow refused),
+    2 in `engine-run.test.mjs`, pytest refusal, a `desktop.mjs` step (typed model, Bacon median then mean, saved text byte-identical after a
+    restart). Checks (Windows): `npm test` 817/817, typecheck, `build_standalone.py`, pytest 1,534/9 skipped, ruff, `desktop.mjs` engine
+    off and on (with `verifyInterruptedSaves`). `app.js` 4,572 → 4,572 lines. Two bugs found → M8.5.8p "Also".
+  - *Open (from M8.5.8d, decide before this card):* a Bacon depth beyond about 1.8e307 mm overflows; JavaScript writes `Infinity` or
+    `-Infinity` into the saved text (the age-model reader then drops that row), while `core.bacon/1` returns a missing slot without the
+    sign (contract §9.11, fixture `bacon-depth-overflow-mm`). The saved text can then not be byte-identical for that hostile input only.
+    **Decided 29 Nov 2026 by the maintainer:** `core.bacon/1` refuses such a table visibly (a converted value that is not finite) and the
+    interface shows the refusal; nothing is written. The JavaScript keeps writing `Infinity` (a quirk for card M8.5.8p).
+  - *Goal:* with the engine experiment on, a core's `ageModel.model` comes from `core.age_model/1` (age box, project opening, imported cores
+    of `multiproxy.js::addImported`) and an opened Bacon table from `core.bacon/1`; the pending rule of Z5; the text written from a Bacon
+    table is byte-identical to today's, so the saved `age.text` does not change (Z7); the load rule of Z8; a failure is visible; with the
+    flag off nothing changes.
+  - *Read first:* `agemodel.js` (M8.5.8k); `engineages.js`; `app.js` (`setAge`, `makeCore`, the handlers); `multiproxy.js::addImported`;
+    contract §9.4, §9.11.
+  - *Change:* new pure module `app/js/engineagemodel.js`; `agemodel.js`; wiring in `app.js` and `multiproxy.js`; `i18n.js`; `ORDER`,
+    `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL_DOCUMENTATION §1.4 and §5; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `geo.js` (it parses `ageText` itself; slice d, card M8.5.10); `core.js`; the format of the saved text.
+  - *Model:* most capable, effort medium (it writes the saved age-model text and changes when a core has a model).
+  - *Tests:* Node: keystrokes superseding each other, the last published model kept while pending, an error, the Bacon text equal to
+    `baconToAgeText` on every M8.5.8d fixture; desktop: type a model, open a generated Bacon table (median, then mean), save, reopen: the saved
+    project text byte-identical engine on and off, ages equal within 1e-9. `npm test`, typecheck, standalone build, `tests/e2e/desktop.mjs`
+    on and off, `tests/e2e/interrupted-saves.mjs`.
+  - *Done when:* development gate; `app.js` lines before and after recorded.
+- [x] **M8.5.8n - Computed columns from the engine** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed `computedcolumns.js`, `datatab.js` and the `app.js` wiring):*
+    pure module `app/js/enginecolumns.js` (`columnsRequest` = the page request of §9.12, now also used by the fixture generator;
+    `decodeColumnErrors`; `createEngineColumns`: per-core `columnsAnalysis`, cache by settings and cells, waits for the core's age model,
+    record depths and, when a formula names `age`, row ages; publication through a fresh merge; failures shown with Retry; no fallback).
+    `computedcolumns.js`: engine path for cores with rows; a core without rows is evaluated in JavaScript on zero rows (empty columns, errors
+    shown; no request can be sent); computed columns written as own properties. Both modes: own-name lookups for `interp` and free-sheet
+    `COL()` (`noCol`), non-numeric cells of saved columns read as missing. Tests: `tests/app/engine-columns.test.mjs` (14; all non-binary
+    fixtures through the page path), a `desktop.mjs` step (5 formulas, one failing; values within Z11, same error texts, Data-tab CSV equal).
+    Checks (Windows): `npm test` 832/832, typecheck, `build_standalone.py`, fixtures `--check`, `desktop.mjs` engine off and on. `app.js`
+    4,572 → 4,572 lines. Findings → Q24 and M8.5.8p "Also".
+  - *Also (found in M8.5.8f, added 28 Nov 2026):* in the free sheet `COL("constructor")` (and other prototype names) resolves through
+    `datatab.js::cellResults` by a prototype lookup of `c.proxies[name]` (no code runs; reads as missing). Look the name up as an own
+    property and give `noCol`, as column formulas do since M8.5.8f; a test that fails before the fix.
+  - *Also (found in M8.5.8g, added 28 Nov 2026; contract §9.12 "Differences" 1, 4, 5, 6):* (1) with `interp` on, `applyComputedColumns`
+    looks referenced names up with `c.proxies[r]`, so `[constructor]`, `[toString]`… make `fillLinear` throw and its browser text is saved in
+    `col.error`; the JavaScript path must give `noCol` as the method does (a test that fails before the fix). (4) A core column holding NaN,
+    ±Infinity or a non-number is sent missing but is an anchor for JavaScript's `fillLinear`: check whether the program can produce such a
+    cell and make both paths agree. (5) A core without rows cannot be sent: decide and test what the page shows. (6) `badChar` on a
+    character outside the BMP: the page shows the whole character.
+  - *Goal:* with the engine experiment on, `computedcolumns.js` requests `core.columns/1` for each core (after the core's ages and record
+    depths are published when a formula names `age` or uses them), publishes by the rule of §9.4, writes each column's `error` text with
+    `fxText` from the summary's key and argument, and the Data tab, exports and Multiproxy wait while it is pending (as M8.5.8 did for
+    ages); a failure is visible; with the flag off nothing changes.
+  - *Read first:* `computedcolumns.js` (M8.5.8j); `engineages.js`; `datatab.js`; `multiproxy.js` (where samples read `proxies`); contract §9.4, §9.12.
+  - *Change:* new pure module `app/js/enginecolumns.js`; `computedcolumns.js`; wiring in `app.js`; `datatab.js`, `multiproxy.js` (waits);
+    `i18n.js`; `ORDER`, `tsconfig.strict.json`, ARCHITECTURE §3.2, TECHNICAL_DOCUMENTATION §1.4 and §17.3; tests; a `tests/e2e/desktop.mjs` step.
+  - *Do not touch:* `sheet.js` semantics; `evalCells`; saved fields other than the recomputed `error` text.
+  - *Model:* most capable, effort medium (asynchronous publication into data that Multiproxy and exports read).
+  - *Tests:* Node: pending, ready, error, a chain waiting for ages, superseded edits; desktop: a core with 5 formulas (one failing), values
+    engine on equal to off within Z11 and the same error texts; the Data-tab CSV equal. `npm test`, typecheck, standalone build,
+    `tests/e2e/desktop.mjs` on and off.
+  - *Done when:* development gate; `app.js` lines before and after recorded.
+- [x] **M8.5.8o - Public functions of slice (a)** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed both modules):* `sedcoretool.records` (`AgeModel` frozen,
+    validated, read-only arrays; `parse_age_model` on `read_age_model`; `bacon_age_model` on `read_bacon`, writing and re-reading the box
+    text as the page does, `age_unit` "a", "ka", "Ma" or "yr BP" = years (not the program's /1000 bug of M8.5.8p "Also" (1)); `ages_at`
+    and `depths_at` on the kernels with the methods' overflow refusal) and `sedcoretool.formulas` (`Formula`, `computed_columns` on
+    `core_columns.evaluate_formulas`); not in `__all__`; architecture test covers them. Tests: `tests/test_records.py` (107: every age,
+    Bacon, core_ages and core_depths fixture), `tests/test_formulas.py` (77: 62 of 63 core_columns fixtures within Z11; `column-named-depth`
+    cannot be expressed in one DataFrame). TECHNICAL §1.4 and §25.2, README, ARCHITECTURE §3.1. Checks (Windows): pytest 1,720/9 skipped,
+    ruff; Python 3.10 syntax checked.
+  - *Goal:* the functions of Z17 exist, are documented and tested, and call the kernels and methods (no second copy of a formula); nothing
+    existing changes.
+  - *Read first:* ARCHITECTURE §3.1 (public API layer); `depth.py`; `kernels/ages.py`, `kernels/jstext.py`, `kernels/formula.py`; contract
+    §9.8, §9.10-§9.12; TECHNICAL_DOCUMENTATION §25.
+  - *Change:* new `src/sedcoretool/records.py` and `src/sedcoretool/formulas.py`; tests; TECHNICAL_DOCUMENTATION §25 and §1.4; README (Python
+    section).
+  - *Do not touch:* `depth_to_age` and the other public functions; `sedcoretool.__all__`; the command line.
+  - *Model:* most capable, effort medium (a public interface is permanent).
+  - *Tests:* each function equals its method on the fixtures; argument errors (`ValueError`, `TypeError`) with their messages; the
+    architecture test; every existing test unchanged. `pytest`, `ruff`.
+  - *Done when:* development gate.
+- [ ] **M8.5.8p - Correct the JavaScript quirks ported in slice (a)** (asked by the maintainer on 28 Nov 2026). Parent card. *Design done
+  30 Nov 2026* (most capable, high): decisions P1-P23 ([A3](#decisions-for-card-m858p-a3)), **waiting for the maintainer**; implementation
+  cards M8.5.8p1-p4 below, in that order.
+  - *Goal:* the quirks that slice (a) recorded and ported exactly, and the bugs found since, are corrected in both implementations (the
+    JavaScript stays the default until the engine is), each by a decision of the maintainer, with fixtures regenerated and the CHANGELOG
+    "For users" entry.
+  - *Known quirks and bugs* (contract §9.11, §9.12; each verified at `c3d8a8d`): age-model text → P2-P6; Bacon tables → P7-P9; formulas →
+    P13-P20. The "Also" items added on 29-30 Nov 2026: (1) the «yr BP» Bacon divisor → P10 (with P11, P12); (2)
+    `multiproxy.js::addImported` merging with the previous age model → P23; (3) a computed column's `error` shared by every core → P22;
+    (4) `badChar` outside the BMP with the engine off → P21.
+  - *Steps:* (1) design block A3 (done); (2) M8.5.8p1-p4, each changing the JavaScript and the Python together where both exist,
+    regenerating fixtures and listing the changed results.
+  - *Model:* most capable, effort high for the design block; each implementation card states its own.
+  - *Done when:* P1-P23 are answered and M8.5.8p1-p4 are done; development gate.
+- [x] **M8.5.8p1 - Age-model text and Bacon tables read by the decided rules** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; fast / medium sub-agent, sampled review by the director):* `core.js` (shared `LINE_END`, `splitCells`,
+    `cellNumber`, name expressions) and `log.js::parseTable` (lines only, P2 (c)); `jstext.py` (`iter_lines` at CRLF, LF and a lone CR;
+    `lower_ascii` also Í/Á); `core_age_model.py` (header P4-P6, P3), `core_bacon.py` (P7, P8). P2-P9 each with a hand-written JavaScript
+    and Python test (`tests/app/age-model-rules.test.mjs` 11, `tests/test_age_model_rules.py` 9; all failed before, except Python P9, which
+    already refused). Fixtures: 11 changed (`age-absent-vs-empty-range-cell`, `age-crlf`, `age-header-age-min-first`, `age-header-infinity`,
+    `age-header-same-column`, `age-header-spanish`, `bacon-comment-first-line`, `bacon-decimal-comma-splits`, `bacon-empty-cell-is-zero`,
+    `bacon-depth-overflow-mm` → refused, one description), 8 new; 74 files. Contract §9.11, TECHNICAL §5 and §16. Checks (Windows):
+    `npm test` 845/845, typecheck, `build_standalone.py`, pytest 1,745/9 skipped, ruff, fixtures `--check`. `app.js` 4,572 lines.
+  - *Goal:* `parseAgeModelDetailed`/`core.age_model/1` and `baconToAgeText`/`core.bacon/1` follow P2-P9 in JavaScript and Python, the
+    record reader splits lines as P2 decides, the fixtures are regenerated, and every changed result is listed.
+  - *Read first:* decisions P1-P9; contract §9.11; `core.js` (`parseAgeModelDetailed`, `baconToAgeText`); `agemodel.js` (`baconAgeText`,
+    `baconBoxText`) and the `ageFile` handler and `baconText` in `app.js` (how a refusal is shown, for P9); `log.js::parseTable` (its line
+    split only); `methods/core_age_model.py` (`iter_cells`, `_header`, `read_age_model`, `_same_cells`, `_model`); `methods/core_bacon.py`
+    (`read_bacon`, `run`); `kernels/jstext.py` (`iter_lines`, `lower_ascii`); `tools/make_age_model_fixtures.mjs` and
+    `tests/fixtures/age_model/README.md`; TECHNICAL_DOCUMENTATION §5.
+  - *Change:* `core.js`; `log.js` (line split only, P2 (c)); `agemodel.js` (only if P9 needs it); `core_age_model.py`, `core_bacon.py`,
+    `jstext.py`; the generator's cases and descriptions ("Quirk:" texts become the rule) and the regenerated fixtures; tests
+    (`tests/app/age-model-fixtures.test.mjs`, `tests/app/agemodel.test.mjs`, the record-reader tests, `tests/test_core_age_model.py`,
+    `tests/test_jstext.py`, `tests/test_records.py`); contract §9.11 (lines, header, rows, Bacon lines and cells, lower case, the overflow);
+    TECHNICAL_DOCUMENTATION §5 and §16 (record lines); `records.py` docstrings (no code change).
+  - *Do not touch:* `interpAge`, `core.ages/1`, `core.depths/1`; the `toPrecision(8)` rounding and the page's text template of Z7; the saved
+    fields; age units (card M8.5.8p2); `app.js` beyond wiring.
+  - *Model:* fast, effort medium (bounded rules checked by exact fixtures and hand-written expectations; no saved format changes).
+  - *Steps:* (1) P2: lines end at `\r\n`, `\n` or a lone `\r` in both readers of `core.js`, in `jstext.py::iter_lines` and (if (c)) in
+    `log.js::parseTable`. (2) P3: a short line's range cell is NaN in JavaScript; Python drops the absent bookkeeping. (3) P4: a header
+    needs a cell whose `Number()` is NaN. (4) P5: range columns first, then age, then depth, then the fallbacks, as P5 states; in Python
+    the header pass collects every match before choosing. (5) P6: the added names and the lower-casing of `Í` and `Á` in both. (6) P7:
+    Bacon header and rows split with the age-model cell function (JavaScript: one shared `split`; Python: `iter_cells`); an empty cell
+    is not a number. (7) P8: `#` lines skipped. (8) P9: `baconToAgeText` throws `{code: 'UNSUPPORTED_INPUT', field: 'table_text'}` when a
+    converted value is not finite; the page shows it with `age.baconRefused` and writes nothing, as for the engine. (9) Regenerate the
+    fixtures; add cases: a lone-CR text and a lone-CR Bacon table, Clam's header, `Age, Tiefe`, `age min` with a space, `MÍN`/`mín`,
+    a Bacon table with decimal commas, a `#` first line, a leading separator. (10) Documents.
+  - *Tests:* for each of P2-P9 a JavaScript and a Python test with inputs and expected results written by hand, each failing before the
+    change; every age-model fixture in both implementations (Y4 exact); `node tools/make_age_model_fixtures.mjs --check`; `npm test`,
+    typecheck, `python tools/build_standalone.py`, `pytest`, `ruff`.
+  - *Done when:* development gate; *As built* lists each changed fixture (old → new) and the changed results for the director's
+    CHANGELOG ("For users": P2, P5, P6, P7; rare: P3, P8); `app.js` lines before and after.
+- [x] **M8.5.8p2 - The age unit «yr BP» counted in years** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed the load repair and its wiring):* `core.js::AGE_YEARS` with
+    `'yr BP': 1` as the one table of age units (`RECORD_UNITS`, `recordUnitOption`, `ageAxisDisplay`; `columns.js::AGE_TO_KA` removed);
+    `agemodel.js::baconBoxText` divides «yr BP» by 1 (engine `age_divisor` 1); `reconvertAge` re-converts a stored Bacon table on a unit
+    or centre change (P11); `repairYrBpBacon` (P12): a loaded «yr BP» core whose text is exactly the old ÷1000 conversion of its stored
+    table (data lines and both comment lines, in any interface language) is converted again in years, applied only if the project and
+    the text are unchanged meanwhile, named in a message (`age.yrBpRepaired`) and saved with the project; edited texts untouched;
+    idempotent. `i18n.js` `tIn`/`languages`. Tests: `tests/app/age-unit-yrbp.test.mjs` (8, failing before), `desktop.mjs` P11 and P12
+    steps (engine off and on, with `verifyInterruptedSaves`). Contract §9.11, TECHNICAL §5, §16, §1.4. Checks (Windows): `npm test`
+    853/853, typecheck, `build_standalone.py`, pytest 1,745/9 skipped, ruff, fixtures `--check`. `app.js` 4,572 lines.
+  - *Goal:* `yr BP` is years in every conversion of the program; an age-unit change converts a stored Bacon table again; projects saved
+    with the ÷1000 conversion are repaired on load as P12 decides.
+  - *Read first:* decisions P10-P12; `core.js` (`AGE_YEARS`, `unitFactor`, `baconToAgeText`); `agemodel.js` (`baconBoxText`,
+    `savedAgeFields`); `columns.js` (`AGE_TO_KA`, `logStyleOf`, `addRecordFromTable`, `recordAxisUnit`, the record unit select);
+    `app.js` (`setAge`, `baconText`, the `ageUnits` and `ageCenter` listeners, where a loaded core gets `savedAgeFields` and
+    `readCoreAgeModel`); `engineagemodel.js::bacon`; `methods/core_bacon.py` (`AGE_UNITS`); contract §9.11 (`core.bacon/1` inputs);
+    TECHNICAL_DOCUMENTATION §5 and §16.
+  - *Change:* `core.js` (`AGE_YEARS`); `agemodel.js` (the divisor from `AGE_YEARS`; a pure function that decides, from the saved text and
+    the old conversion's rows, whether a core is an unedited ÷1000 conversion); `columns.js`; wiring in `app.js` (the unit listener; the
+    repair after load); `i18n.js` (the message naming repaired cores, Spanish and English); tests; contract §9.11 (the page sends
+    `age_divisor` 1 for `a` and `yr BP`); TECHNICAL_DOCUMENTATION §5.
+  - *Do not touch:* the saved unit text `yr BP` and the stored `age.bacon`; `core.bacon/1` (settings and column units); the compatibility
+    identifiers of AGENTS §3 item 4; any age text that is not an unedited ÷1000 conversion.
+  - *Model:* most capable, effort medium (rewrites saved age text on load; a mistake changes users' ages).
+  - *Steps:* (1) `AGE_YEARS` gains `'yr BP': 1`; `columns.js::AGE_TO_KA` is derived from it; the record dialog preselects `a` for a core
+    in yr BP. (2) `baconBoxText` takes the divisor from `AGE_YEARS`. (3) P11: with a stored Bacon table, the `ageUnits` listener converts
+    it again through `baconText`, as the centre listener does. (4) P12 (c): after loading, for each core in yr BP with a stored table, the
+    table is converted with divisor 1000 (the same `convert` path: `baconToAgeText`, or `core.bacon/1` with the engine on); when the data
+    lines (the lines after the `#` lines) of the saved text equal that conversion's lines exactly, the table is converted with divisor 1
+    and the box text replaced; one message names the repaired cores; a refusal changes nothing and is shown. (5) Documents.
+  - *Tests:* Node: `baconBoxText` with `yr BP` gives years (fails before); `unitFactor('ka', 'yr BP', 'age')` = 1000 (fails before);
+    `logStyleOf` converts from yr BP; the repair replaces an unedited ÷1000 text, leaves an edited one, a `ka` core and a core without a
+    table, and works through a fake engine `convert`; an age-unit change re-converts a stored table; `npm test`, typecheck, standalone
+    build, `tests/e2e/desktop.mjs` engine off and on; `pytest -k bacon` (unchanged).
+  - *Done when:* development gate; the changed results listed for the CHANGELOG ("For users": P10, P11, P12); `app.js` lines before and
+    after.
+- [x] **M8.5.8p3 - The formula language corrected** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; fast / medium sub-agent, sampled review by the director):* `sheet.js` and `kernels/formula.py` together:
+    P13 only operator tokens act as operators; P14 `mean`, `average`, `std`, `stdev`, `median` pool every argument; P15 `round` digits and
+    `movavg` n must be present finite numbers (n ≥ 1), the negative-n cost branch removed; P17 a non-finite number is missing at every
+    step; P18 a scalar `if` condition that is not a present number gives missing; P21 `badChar` reports the whole code point; P16, P19,
+    P20 kept and pinned by tests. `fx.argKind` text reworded. Fixtures regenerated (11 of `core_columns`, each change listed in the
+    sub-agent's report and explained by a decision; engine 0 mismatches within Z11); corpus: only `mean(a, b)` on three cores (e.g.
+    8.59 → 4.795). Contract §9.12, TECHNICAL §17.3-§17.4. Checks (Windows): `npm test` 861/861, typecheck, `build_standalone.py`,
+    pytest 1,752/9 skipped, ruff, fixtures `--check`. `app.js` 4,572 lines.
+  - *Goal:* `sheet.js` and `kernels/formula.py` follow P13-P21 (the free sheet shares the JavaScript changes, Z15), the core_columns
+    fixtures are regenerated, the corpus changes only where a decision changes it, and every changed result is listed.
+  - *Read first:* decisions P13-P21; contract §9.12 (lexical rules, syntax and its five token-text places, values, functions, "Cost",
+    "Rules that differ from Python's defaults", "Differences" 3 and 6); `sheet.js` (`tokenize`, `parseFormula`, `FUN`, `movavgAdditions`,
+    `roundDigits`, `zip`, `map1`, `evalColumn`, `evalCells`); `kernels/formula.py` (`tokenize`, the parser, `_truthy`, `_if`, `_movavg`,
+    `movavg_additions`, `_round`, `_mean_function`, `_std_function`, `_median`, `_zip`, `_map1`, `_column`, `evaluate`);
+    `tools/make_core_columns_fixtures.mjs` and its README; `tests/app/formula-corpus.test.mjs`; TECHNICAL_DOCUMENTATION §17.3, §17.4.
+  - *Change:* `sheet.js`; `kernels/formula.py` (and `methods/core_columns.py` only if a rule needs it); the generator's cases and the
+    regenerated fixtures; the corpus entries a decision changes; tests (`tests/app/sheet.test.mjs`, `tests/app/core-columns-fixtures.test.mjs`,
+    `tests/test_core_columns.py` including `test_precedence_associativity_and_the_token_text_quirks`, `tests/test_formulas.py`); contract
+    §9.12; TECHNICAL_DOCUMENTATION §17.3, §17.4 and §25 (the note on `sedcoretool.formulas`); `formulas.py` docstring (no code change).
+  - *Do not touch:* the bounds of Z10 and Z18 other than the removed negative-n branch; the error keys and their codes (no new key);
+    `fillLinear`; the page's request (`enginecolumns.js`); the Z11 tolerances.
+  - *Model:* fast, effort medium (bounded rules checked by exact fixtures, Z11 and hand-written expectations).
+  - *Steps:* (1) P13: the five places test the token kind. (2) P14: `mean`, `average`, `std`, `stdev`, `median` pool every argument.
+    (3) P15: n and d checked as present numbers (`argKind`), n ≥ 1; the cost rule and `movavgAdditions`/`movavg_additions` lose the
+    negative branch. (4) P17: every scalar result and produced cell that is not finite becomes missing. (5) P18: a missing, text or absent
+    scalar condition gives missing. (6) P21: `tokenize` reports the whole code point. (7) P16, P19, P20 as decided (if kept, only the
+    contract's "quirk" wording becomes the rule). (8) Regenerate the fixtures; add cases for each change, including a non-BMP `badChar`
+    (the generator's lone-surrogate guard stays). (9) Documents.
+  - *Tests:* for each changed decision a JavaScript and a Python test with inputs and expected results written by hand, each failing
+    before the change; every core_columns fixture within Z11; `node tools/make_core_columns_fixtures.mjs --check`; the corpus test;
+    `npm test`, typecheck, standalone build, `pytest`, `ruff`.
+  - *Done when:* development gate; *As built* lists each changed fixture and corpus entry (old → new) and the changed results for the
+    CHANGELOG ("For users": P14, P18; P13, P15, P17 only for malformed or overflowing formulas).
+- [x] **M8.5.8p4 - Formula errors per core and imports merged with their own age model** (done 30 Nov 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased)).
+  - *As built (30 Nov 2026; most capable / medium sub-agent; director reviewed the import flow):* P22: errors live in `core.formulaErrors`
+    at run time (`computedcolumns.js::formulaErrorOf`, `formulaErrorCores`), never saved (an old saved `error` is dropped on load); the
+    formula form lists the failing cores (5, then "and n more"); equal with the engine on and off. P23: pure import planning in `geo.js`
+    (`planCoreImport`, `mergeCoreImport`, `importAgeModel`, `engineImportAgeModel`; file outside the card's list, `mergeMixedImports`
+    unchanged); `multiproxy.js::addImported` async, nothing written until the merge is known, engine refusal or interruption leaves the core
+    unchanged with a message; the import dialog imports core after core. Tests: 4 + 2 P22, `tests/app/import-age-model.test.mjs` (9),
+    `desktop.mjs` parity of per-core errors and no saved `error`; all failing before where behaviour changed. Checks (Windows): `npm test`
+    876/876, typecheck, `build_standalone.py`, `desktop.mjs` engine off and on, `smoke.mjs`. `app.js` 4,572 lines.
+  - *Goal:* the Data tab shows each core's formula error, the project file no longer holds the error text, and an import that brings an
+    age text merges with that text's model in both modes.
+  - *Read first:* decisions P22, P23; `computedcolumns.js` (`applyComputedColumns`, `applyEngineColumns`); `datatab.js` (where `fcol.error`
+    and the column-header error are shown); `enginecolumns.js` (outcome errors); `app.js` (the project's `sheet` on save, the caller of
+    `applyComputedColumns`, `readCoreAgeModel`); `multiproxy.js` (`addImported`, its demo and import callers); `geo.js::mergeMixedImports`;
+    `engineagemodel.js` (`request`, `all`); TECHNICAL_DOCUMENTATION §16 (age-only tables) and §17.3.
+  - *Change:* `computedcolumns.js` (errors kept per core, at run time); `datatab.js`; wiring in `app.js` (the saved `sheet` without
+    `error`); `multiproxy.js` (`addImported` and its callers asynchronous); `i18n.js` (the per-core list, Spanish and English); tests;
+    TECHNICAL_DOCUMENTATION §16 and §17.3.
+  - *Do not touch:* `sheet.js`; `mergeMixedImports`' algorithm; the format of `core.imp`; `cleanSheetColumns` (it already ignores
+    `error`); the engine methods.
+  - *Model:* most capable, effort medium (an asynchronous import writes `core.imp`, which is saved; errors move out of the saved sheet).
+  - *Steps:* (1) P22: each core keeps the errors of its formulas (JavaScript and engine paths, the pending engine state keeping the last
+    ones); the form lists the failing cores; the saved `sheet.columns` entries omit `error`. (2) P23: `addImported` uses the imported
+    text's model (JavaScript: `parseAgeModel` of it before merging; engine: request it, await `engineAgeModel.all([core])`, reject the
+    core visibly on failure); callers await it. (3) Documents.
+  - *Tests:* Node: a formula failing in one core and succeeding in a later one shows the failing core (fails before: the error is
+    cleared); two cores with different errors both listed; the saved project has no `error`; an import with an age text merges with the
+    new model (fails before) in JavaScript and through a fake engine, and an engine failure rejects that core; `npm test`, typecheck,
+    standalone build, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; the changed results listed for the CHANGELOG ("For users": P22, P23); `app.js` lines before and after.
+- [x] **M8.5.9 - Milestone gate of slice (a).** **Met 30 Nov 2026** on `be9c3db`: `tests` (`46479256209`) and *Desktop builds*
+  (`46479256156`, with the desktop end-to-end test engine off and on and the package check) green on Windows, macOS and Linux. Before it come cards M8.5.8a-M8.5.8o (written by design card A2, 27 Nov 2026; decisions
+  Z1-Z17) and M8.5.8p1-p4 (design A3, decisions P1-P23). The record reader is not part of slice (a) (Z16).
+  - *Goal:* the milestone gate on one commit, with the desktop end-to-end steps of every slice (a) path (`core.ages/1`, `core.depths/1`,
+    `core.age_model/1`, `core.bacon/1`, `core.columns/1`, the many-core step of M8.5.8a), engine on and off.
   - *Model:* fast, effort low (reading CI results).
   - *Done when:* `tests` and *Desktop builds* are green on Windows, macOS and Linux on one commit, or each failure is recorded with its
     message and a decision of the maintainer.
-- [ ] **M8.5.10 - Contract and reference fixtures of `multiproxy.samples/1`** (slice d; waits for Y1, Y3, Y4).
-  - *Goal:* the contract describes an exact port of `geo.js::buildSamples`, and fixtures made by it fix the expected samples.
-  - *Read first:* contract §9; TECHNICAL_DOCUMENTATION §18.1-§18.2; `app/js/geo.js` (`buildSamples`, `resample`, `featureSeries`,
-    `coreAges`, `coreConverter`, `intervalsOnAxis`, `createIntervalLookup`, `colStats`, `mean`, `std`); `core.js` (`seriesGap`,
-    `interpAge`); `multiproxy.js::geoComputeSamples` (what it passes).
-  - *Change:* contract §9.9 (new); `tools/make_multiproxy_samples_fixtures.mjs`; `tests/fixtures/multiproxy_samples/`.
-  - *Do not touch:* `geo.js`, `multiproxy.js`.
-  - *Model:* fast, effort medium.
-  - *Steps:* (1) Contract: scope `project`, priority `interactive`; `settings` (`axis` depth or age, `step` > 0, `features` and `logs` as
-    column names, `ratios` `[{a, b}]`, `scaling` global, core or none, `missing` drop or mean, `max_gap` a number or null for the automatic
-    rule, `layers` as category counts); family `core<k>` (one table per core, in the order `buildSamples` receives them: `depth` and `age`
-    as left by `refreshCoreData`, and one column per variable that the features and ratios name; an absent column is an absent variable);
-    optional table `intervals` (`core`, `layer`, `cat`, `axis` 0 depth or 1 age, `from`, `to`; non-automatic intervals in source order).
-    Output table `samples`: `core` (k), `x`, `depth`, `age`, then `raw<j>`, `t<j>`, `zc<j>`, `f<j>` per feature and `cat<m>` per layer
-    category; dimensions `samples`, `features`, `categories`. Rules to state exactly: grid from `ceil(min/step)·step`, `g += step` while
-    `g ≤ max + 1e-9`, each value `+g.toFixed(10)` (the exact binary value rounded to 10 decimals, ties away from zero); interpolation in the
-    operation order of `resample` and `interpAge`; the automatic gap of `seriesGap`; a ratio missing when its divisor is 0 or missing;
-    `log10` only for v > 0; means and population SDs summed in row order, an SD of 0 replaced by 1; z of a missing value 0; `scaling: none`
-    gives a missing value the mean; interval ends converted with clamping and dropped when missing or of zero width; what a missing end does
-    in `createIntervalLookup`, as the fixtures show. Tolerances: Y4. (2) Fixtures on `examples/geochem_demo/` (15 generated cores) with the
-    defaults and each option varied, and hand cases: a gap wider than `max_gap` with an exact observation at its edge, a core with one valid
-    position, a step whose grid ties at the 11th decimal (1/2048), an age-only core, a variable absent from one core, a zero divisor,
-    intervals partly and wholly outside the data, `missing: mean` with a core that lacks a variable.
-  - *Tests:* the generator gives the same bytes twice; a Node test re-checks the fixtures against `geo.js`.
-  - *Done when:* contract entry and fixtures committed; development gate.
-- [ ] **M8.5.11 - Method `multiproxy.samples/1`** (after M8.5.10 and, by Y1, the previous slice's gate).
-  - *Goal:* the engine computes `multiproxy.samples/1` equal to the fixtures within Y4, through `method.run` with a family of per-core tables.
-  - *Read first:* contract §9.9; ARCHITECTURE §5.1 steps 3-5; `methods/validation.py::table`; `kernels/ages.py`; `methods/core_ages.py`.
-  - *Change:* `kernels/resample.py` (linear resampling and depth-age conversion in the JavaScript operation order, automatic gap);
-    `methods/multiproxy_samples.py`; registry, specs, `ADVERTISED_METHODS`, the mirror; tests; TECHNICAL_DOCUMENTATION §18.2 (implementation
-    line) and §1.4; ARCHITECTURE §2.
-  - *Do not touch:* `geo.js`; `kernels/ages.py` behaviour.
-  - *Model:* fast, effort medium.
-  - *Tests:* every fixture (exact where Y4 says exact, its tolerances elsewhere); refusals naming the field; transport with 15 and 128
-    cores, cancel and superseding. `pytest`, `ruff`, `npm test`.
-  - *Done when:* development gate.
-- [ ] **M8.5.12 - Matched timing and table capacity of the first path of slice (d)** (after M8.5.11; waits for Y8, Y9).
-  - *Goal:* the end-to-end time of `multiproxy.samples/1` against Y9's target and the tables' memory against Y8, measured before any
-    interface card.
-  - *Read first:* as M8.5.6; contract §3 (budgets; the M8.4.10 paragraph).
-  - *Change:* `tools/measure_engine_analysis.mjs` (phase `samples`, and a seeded generator of a large project: 50 cores × 1,000 rows × 30
-    variables); `docs/validation/M8.5.12-samples-windows.json`; *As built*.
-  - *Do not touch:* the program's behaviour.
-  - *Model:* fast, effort medium.
-  - *Steps:* the demo (15 cores) and the generated project; first request, step changed (no table sent again), one core's value changed
-    (one table sent again), nothing changed; tables' engine charge and budget-full events; process-tree memory with the §7 sampler.
-  - *Done when:* recorded; a failed target or a project that does not fit stops M8.5.13 until the maintainer decides.
-- [ ] **M8.5.13 - Samples from the engine in Multiproxy** (engine experiment; blocked until M8.5.12 is accepted; its steps are written then).
-  - *Goal:* with the engine experiment on, `geoComputeSamples` requests `multiproxy.samples/1` (interactive, the project as target) and
-    publishes by the rule of §9.4; its callers (training, maps, figures, event shading) handle the pending state; a pure adapter rebuilds
-    today's sample objects (`core`, `x`, `depth`, `age`, `raw`, `t`, `zc`, `f`); a failure is visible; with the flag off nothing changes.
-  - *Read first:* `app/js/multiproxy.js` (`geoComputeSamples` and its callers); `app/js/engineanalysis.js`; contract §9.4.
-  - *Model:* most capable, effort medium.
-  - *Done when:* written with the steps; at least a desktop end-to-end comparison of the samples with the flag on and off on the demo, within Y4.
-- [ ] **M8.5.14 - Batch lane** (contract §9.4 stage 2; decision Y10; written with the first batch method of slice d).
-  - *Goal:* batch jobs run on a second worker at lower priority and interactive jobs never wait for them; process-tree memory measured
-    against §7.
-  - *Model:* most capable, effort high (process lifecycle on three systems).
-  - *Done when:* written with the card.
-- [ ] **M8.5.15 - Milestone gate of slice (d).** Before it come the remaining cards of slice (d), written after M8.5.12: labels and rules
-  (`labelSamples`, `ruleMatches`); each classifier (Y11); cross-validation and evaluation with S5's changes (Y5, Y6); training as a batch
-  method (M8.5.14); map interpolation and projections (`interp.js`, `geo.js::makeProjection`); plot fits and statistics (`plot.js`); the
-  public functions of Y7.
-  - *Goal, model and done when:* as M8.5.9, for slice (d).
+- Cards M8.5.9a-M8.5.15 of slice (d) were rewritten by design card A4 (30 Nov 2026) under the rule of 28 Nov 2026; the earlier text of
+  M8.5.10-M8.5.15 (exact ports, decisions Y3, Y4, Y11) is in the history of this file at `bd08d51`. Every card waits for the decisions it
+  names ([A4](#decisions-for-slice-d-a4)) and, by Y1, for the gate of slice (a) (met). Contract sections: §9.9 samples, §9.13 labels, §9.14
+  classifier models, training, core test and prediction, §9.15 map grid, §9.16 plot fits.
+- [x] **M8.5.9a - JavaScript bugs before slice (d)** (done 9 Dec 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased);
+  decisions W2, W8, W13, W23).
+  - *As built:* `app/js/geo.js`: exported `MAX_SAMPLE_GRID_POINTS` (`1,000,000`), `SAMPLE_SETTINGS_DEFAULTS`, `sampleSettingsOnLoad` (resets malformed `step`, `maxGap`, `axis`, `scaling`, `missing` on load while keeping absent/unknown fields unchanged), `countSampleGridPoints` + early pre-allocation check in `buildSamples` (refuses `invalidStep` or `> 1,000,000` grid points with `.reason = 'tooManySamples'`), and `testCoreClassification` (fits numeric transform on each split's training rows only via `fitSampleTransform`/`transformSample` and masks reserved cores' labels). `app/js/multiproxy.js` & `app/js/i18n.js`: wired `sampleSettingsOnLoad` into `normalizeGeo` (`load.mlReset` toast), bounded `geoStep`/`geoMaxGap` inputs, added `geo.tooManySamples` (ES/EN) across `geoComputeSamples`, `geoTrain` and `renderGeoModel`, masked `holdoutIds()` in `syncCurrent`, and delegated `geoTestCore` to `testCoreClassification`. Changed user results (for CHANGELOG "For users"): W23 (`geoTestCore` scaling and reserved-core leakage) and W13 (malformed sample settings reset and `> 1,000,000` grid bound). `app/js/app.js` 4,572 → 4,572 lines (untouched). Tests: `tests/app/geo-settings.test.mjs`. Checks (Windows): `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`. Not measured: macOS, Linux.
+- [x] **M8.5.9b - Bundle `scipy` and `scikit-learn` in the desktop runtime and package dependencies** (done 9 Dec 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased); revises W5, W18, W19, W25, W26).
+  *(Note: the earlier 17-card micro-split of slice (d) is preserved in git history at `94d3289`; compacted below into 5 functional-block cards.)*
+  - *As built:* pinned `scipy 1.18.1`, `scikit-learn 1.9.1`, `joblib 1.6.0`, `threadpoolctl 3.8.0`, `narwhals 2.31.0` and `cloudpickle 3.1.3` with SHA-256/sizes across `win32-x64`, `linux-x64`, `darwin-x64`, `darwin-arm64` (`wheel_platform` expanded to `["macosx_12_0_arm64", "macosx_11_0_arm64"]`) in `desktop/runtime-lock.json`; added `scipy>=1.13` and `scikit-learn>=1.3` to `pyproject.toml`; added `scipy` and `sklearn` test-suite pruning in `tools/prepare_engine_runtime.py`; added compiled-extension smoke checks in `tools/check_engine_runtime.py`; recorded licences in `THIRD_PARTY_NOTICES.md` and marked bundled in `docs/ARCHITECTURE.md` §3.1. Measured on Windows (`win32-x64`): prepared runtime 5,505 files (+1,871), 333.4 MiB (+109.8 MiB over 223.6 MiB), `manifest.json` 1,075,457 bytes; `tools/measure_engine_lifecycle.mjs --runs 3` (warm FS cache): `verify_ms` median 1,232.29 ms (max 1,636.87), `ready_ms` median 253.51 ms (max 299.23), `idle_engine_bytes` median 28.5 MiB, `failed_start_runs` 0, `leftover_runs` 0. `app/js/app.js` 4,572 → 4,572 lines (untouched). Checks (Windows): `prepare_engine_runtime.py --target win32-x64`, `pytest -q tests/test_runtime_bundle.py tests/test_architecture.py` (74 passed, 1 skipped), `ruff check`, `node --test tests/app/engine-ipc.test.mjs tests/app/engine-run.test.mjs` (48/48), `SEDCORETOOL_ENGINE_EXPERIMENT=1 node tests/e2e/desktop.mjs`. Not yet run natively on macOS/Linux (verified on push by *Desktop builds* CI).
+
+- [x] **M8.5.10 - Multiproxy samples and labels (`multiproxy.samples/1`, `multiproxy.labels/1`) end-to-end** (done 9 Dec 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased); W1-W4, W6, W8, W11-W17).
+  - *As built (9 Dec 2026; `flash` sub-agents per functional block, reviewed by director):* `src/sedcoretool/kernels/samples.py` (`count_grid_points`, W11 multiplication grid + `to_fixed_vector(..., 10)`, W12 non-finite = missing, W16 `interpolate`/`interval_mean`/`auto`, `convert_axis`, `build_samples`, `label_samples` with W17 `missing_var_counts`, bounded 4-entry / 16 MiB LRU samples cache keyed with `feature_intervals_fingerprint` per W4); `src/sedcoretool/methods/multiproxy_samples.py` & `multiproxy_labels.py` registered in `specs.py`, `registry.py`, `desktop/engine-ipc.js`, `desktop/engine.js`. Pure module `app/js/enginesamples.js` (`// @ts-check`, W8 `resampleSettingOnLoad`, W14 `coreRowAges`, W15 `rebuildSamples`, `composeLabels`, `createEngineSamples` with separate sample/label signatures) added to `ORDER`, `tsconfig.strict.json`, `ARCHITECTURE.md` §3.2; wired in `app/index.html`, `i18n.js`, `multiproxy.js` (`#geoResample`, rule absent-variable badge, `addImported` calling `syncCoreAgeBox`), `figures.js` (W14 guard), `app.js` (`4,572 -> 4,572` lines; W14 guard in `buildAllMap`). Docs: contract §9.9 & §9.13, `TECHNICAL_DOCUMENTATION.md` §1.4, §18.2, §18.3.
+  - *W16 demo comparison (`examples/geochem_demo/`, sklearn `RandomForestClassifier` LOCO across 6 labelled cores):* median spacing `0.5` ka. At `step = 0.5` ka (`auto` picks `interpolate`, 4,515 samples): `interpolate` vs `auto` identical (`0` series `interval_mean`, LOCO acc `0.999270`, balanced acc `0.994681`, `DEMO-09` `Ba/Al` `|Δ| = 0`). At `step = 2.0` ka (`1,140` samples, `auto` uses `interval_mean` on all `90` series): `interpolate` LOCO `1.000000`/`1.000000` vs `auto` `0.936232`/`0.905597` (`useRules=True`) and `0.936232`/`0.896142` (intervals only), `DEMO-09` `Ba/Al` `|Δ| max = 0.0078075`, `mean = 0.000743`. New projects keep `resample = 'interpolate'` pending maintainer W16 decision.
+  - *Checks (Windows):* `pytest -q` (1,767 passed, 9 skipped; `tests/test_multiproxy_samples.py`), `ruff check`, `npm test` (887 pass, 0 fail, 1 skipped; `tests/app/engine-samples.test.mjs`), `npm run typecheck`, `build_standalone.py`, `sync_version.py --check`, `prepare.js --with-examples` + `tests/e2e/desktop.mjs` engine off and `SEDCORETOOL_ENGINE_EXPERIMENT=1`. Not measured: macOS, Linux (verified on CI push).
+
+- [ ] **M8.5.11 - Batch lane and `scikit-learn` classifiers (`multiproxy.train/1`, `core_test/1`, `predict/1`) end-to-end** (after M8.5.10; W5, W6, W18-W24, Y6, Y10).
+  - *Goal:* enable the batch worker lane (contract §9.4 stage 2, low priority, progress <= 10/s, 60 s stall timeout, <= 250 ms cancel while interactive requests stay responsive) and implement `multiproxy.train/1`, `multiproxy.core_test/1` and `multiproxy.predict/1` using `scikit-learn` end-to-end in Multiproxy.
+  - *Read first:* W18-W24, Y6, Y10; contract §9.4, §9.9, §9.13; `engine/server.py`, `worker.py`, `method_worker.py`, `desktop/engine.js`; `app/js/multiproxy.js` (`geoTrain`, `trainClassifier`, `predictRun`, `geoTestCore`, `renderGeoModel`, `holdoutIds`).
+  - *Change:* batch lane in `server.py`/`worker.py`/`method_worker.py`/`desktop/engine.js`; `src/sedcoretool/kernels/classifiers.py` (`RandomForestClassifier`, `KNeighborsClassifier`, `GaussianNB`, `MLPClassifier`, `KMeans`, LOCO/blocked CV, Y6 metrics `n_eff`/event recall/boundary error, W20 class order, W23 leak-free core test); `methods/multiproxy_train.py`, `multiproxy_core_test.py`, `multiproxy_predict.py` (models exchanged as explicit numeric/JSON parameter tables or bounded cache, never pickle); contract §9.14; `app/js/engineclassifiers.js`; `multiproxy.js`, `i18n.js`, `ORDER`, `tsconfig.strict.json`, docs.
+  - *Do not touch:* `geo.js`, `learn.js`, `section.analyze`.
+  - *Model:* most capable, effort medium (batch worker lifecycle, cancellation, evaluation without leakage, hostile model tables).
+  - *Tests:* `pytest` (seed determinism, CV/core_test no leakage, reserved cores hidden, Y6 metrics, cancellation, batch+interactive concurrency, hostile model refusal); Node tests for `engineclassifiers.js`; `npm test`, `npm run typecheck`, `build_standalone.py`, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; *As built* records `app.js` lines and JS vs `scikit-learn` LOCO accuracies on the demo (W18).
+
+- [ ] **M8.5.12 - Map interpolation and plot fits with `scipy` (`multiproxy.map_grid/1`, `plot.fits/1`) end-to-end** (after M8.5.10; W6, W10, W25, W26).
+  - *Goal:* implement `multiproxy.map_grid/1` (using `scipy.spatial`/`scipy.interpolate` + ordinary kriging) and `plot.fits/1` (using `numpy.polynomial.Polynomial.fit` + `scipy.optimize`/`scipy.stats`), wiring both behind the engine flag.
+  - *Read first:* W10, W25, W26; TECHNICAL_DOCUMENTATION §17.5, §19.5; `app/js/interp.js`; `app/js/plot.js`; `app/js/geo.js::makeProjection`; `app/js/multiproxy.js::valueLayer`; `app/js/datatab.js`; `app/js/figures.js`.
+  - *Change:* short contracts §9.15 & §9.16; `src/sedcoretool/kernels/maps.py`, `kernels/fits.py`; `methods/multiproxy_map_grid.py`, `methods/plot_fits.py`; registry/specs/IPC; `app/js/enginemaps.js`, `app/js/enginefits.js`; `multiproxy.js`, `plot.js`, `datatab.js`, `figures.js`, `app.js` wiring; `i18n.js`, `ORDER`, `tsconfig.strict.json`, docs.
+  - *Do not touch:* `interp.js`, `plot.js` JS fallback path, map style/backgrounds/equation text formatting.
+  - *Model:* fast, effort medium (bounded scientific modules using `scipy` + UI wiring).
+  - *Tests:* `pytest` against analytical surfaces/curves, hull coverage property test, ill-conditioned polynomial test (degree 6 on years) and singular fallback; Node tests; `npm test`, `npm run typecheck`, `build_standalone.py`, `tests/e2e/desktop.mjs` engine off and on.
+  - *Done when:* development gate; *As built* records `app.js` lines before/after.
+
+- [ ] **M8.5.13 - Public Python API of slice (d), timing check and milestone gate** (after M8.5.11 and M8.5.12; W7, W9).
+  - *Goal:* expose W9's public Python modules (`sedcoretool.multiproxy`, `sedcoretool.maps`, `sedcoretool.fits`) calling the kernels/methods directly, run one consolidated timing/memory check against W7 targets on Windows, and pass the slice (d) milestone gate on Windows, macOS and Linux.
+  - *Read first:* W7, W9; `src/sedcoretool/records.py`, `formulas.py`; `tools/measure_engine_analysis.mjs`; `docs/roadmap-engine-contract.md §7`.
+  - *Change:* `src/sedcoretool/multiproxy.py`, `maps.py`, `fits.py`; tests; `docs/TECHNICAL_DOCUMENTATION.md` §25 & §1.4; `README.md`; `docs/validation/M8.5.13-slice-d-windows.json`.
+  - *Do not touch:* existing public functions, `sedcoretool.__all__`, CLI.
+  - *Model:* fast, effort medium (public API wrappers + scripted timing check + CI verification).
+  - *Done when:* W9 tests + `pytest` + `ruff` + `npm test` pass, W7 timing/memory verdict recorded, and `tests` and *Desktop builds* CI workflows are green on Windows, macOS and Linux on one commit (engine on and off).
 
 ## Council cards (audit of 19 November 2026)
+
+> **Frozen until M8 closes (maintainer, 9 Dec 2026):** backlog items below (`S1–S6`, `U1–U5`) wait until M8 finishes.
 
 Written from the council audit (status block). Each card names its model; the science cards change results only where a decision says so.
 
@@ -897,6 +1913,8 @@ Written from the council audit (status block). Each card names its model; the sc
       with a test).
 
 ### Cards of the second council (19 November 2026)
+
+> **Frozen until M8 closes (maintainer, 9 Dec 2026):** non-blocking cards (`Q5–Q8`, `P2–P5`, `F2–F4`, `U6`, `A2–A3`) wait until M8 finishes.
 
 - [x] **Q1 - Deleting an ichnotaxon (P0)** (done 19 Nov 2026; record: [history](roadmap-history.md#q1---deleting-an-ichnotaxon-p0)).
 - [x] **Q2 - The import panel and the readers** (done 20 Nov 2026; record: [history](roadmap-history.md#q2---the-import-panel-and-the-readers)).
@@ -1131,6 +2149,92 @@ web/frontend security, UI correctness and architecture cards sit here.
     a 10,000-row scroll and a Blob-URL PNG. Checks (Windows): `check_all --desktop --smoke` passed (pytest 1024/9 skipped, `npm test`
     667/667, typecheck, ruff, e2e desktop off/on, smoke). `app.js` 4,647 lines before and after.
 
+**Active before M8.6 (maintainer, 9 Dec 2026):** Q24, Q25, Q26, Q28 (security, data integrity, kernel crashes, LGPL packaging). Q27, Q29 and A4 are frozen until M8 closes.
+
+- [ ] **Q24 - Guard project load, cell edits, free-sheet formulas, tick loops and pyramid readers against hostile inputs** (council audit, 28 Nov 2026).
+  - *Goal:* close verified prototype-pollution, renderer-hang/OOM and pyramid-decompression-bomb defects on untrusted projects, tables and cached pyramid files.
+  - *Also (found in M8.5.8l, added 29 Nov 2026):* the same `__proto__` assignment remains in `geo.js::coreFromRows` (`proxies[headers[c]] = …`
+    for an imported header), `computedcolumns.js::applyComputedColumns` (`c.proxies[col.name]`, `c.src[col.name]` for a computed column
+    named `__proto__` typed in the interface; project load already drops it, Z13) and the code building `P` in `multiproxy.js::addImported`;
+    use `coredata.js::setOwnColumn` (or the same rule) with a test each that fails before the fix.
+  - *Also (found in M8.5.8n, added 30 Nov 2026):* `datatab.js` (`dsSave` handler, `ncAdd` in `renderDataCols`) accepts a computed-column
+    name of `__proto__` or longer than 256 UTF-8 bytes; `cleanSheetColumns` drops it on reload and, with the engine on, `core.columns/1`
+    refuses the whole request. Refuse such a name when it is typed, with the Z13 rule; a test that fails before the fix.
+  - *Read first:* `app/js/computedcolumns.js` (`applyCellEdits`, `applyComputedColumns`); `app/js/app.js` (`loadProject`, `renderTrain`); `app/js/datatab.js` (`cellResults`); `app/js/coredata.js` (`mergeCoreData`); `app/js/geo.js` (`coreFromRows`, `buildSamples`, `mapSummary`); `app/js/multiproxy.js` (`normalizeGeo`, `addImported`); `app/js/learn.js` (`Classifier.fit`); `app/js/sheet.js` (`evalCells`); `app/js/locmap.js` (`lmMultiples`, `buildLocMapSVG`); `app/js/log.js` (`niceTicks`, `mergedStyle`); `app/js/plot.js` (`ticksOf`); `src/sedcoretool/store/tiles.py`; `src/sedcoretool/store/format.py` (`read_description`); `desktop/tile-reader.js`; `desktop/trainer.js` (`Trainer.install`).
+  - *Change:*
+    1. Prototype pollution & `Object.prototype` collisions: use `Object.hasOwn` on `c.proxies`/`c.edits` lookups (`computedcolumns.js`, `datatab.js`), strip/reject `__proto__`/`constructor`/`prototype` when sanitizing loaded project objects before `Object.assign(S.settings, ...)` (`app.js`), and use `Map` or `Object.create(null)` for dynamic column/class/label dictionaries (`coredata.js`, `geo.js`, `multiproxy.js`, `learn.js`).
+    2. Free-sheet DoS: sanitize `S.sheet.cells` on project load (`cleanSheetCells`), bound cell-range expansion in `sheet.js::evalCells` while charging the formula cost budget, and add an explicit recursion-depth cap in `value()`.
+    3. Tick/grid loops: validate `geo.settings.step` (`> 0`, finite), `yDiv`, and `fig.loc.gridStep` at load/normalization, and add iteration caps plus float progress checks (`next <= cur`) in `buildSamples`, `lmMultiples`, `niceTicks`, and `ticksOf`.
+    4. Pixel pyramid readers: reject symlinks and oversized files via `lstat` before reading `pyramid.json`, `.tiles.sha256`, and tile blobs, and bound decompression output to the expected tile size (`zlib.decompressobj().decompress(raw, expected + 1)` + `.eof`/`unused_data` in `store/tiles.py`; `{ maxOutputLength: expected }` in `desktop/tile-reader.js`).
+    5. Minor hardening: create the staging folder in `desktop/trainer.js::Trainer.install` with `fs.mkdtempSync`; escape `TR.last.evaluation.cores` and `p.device` with `esc(...)` in `app/js/app.js::renderTrain`.
+  - *Do not touch:* scientific formulas on valid inputs, saved project compatibility (AGENTS §3.4), `app.js` ceiling.
+  - *Model:* most capable, effort high (security against hostile input).
+  - *Tests:* Node and Python regression tests for `__proto__` in `c.edits`/`p.settings`, `A1:ZZZZ999999` and deep chains in `evalCells`, hostile `step`/`gridStep`/`yDiv`/large-coordinate ticks, zlib-bomb and symlink refusal in `tiles.py` and `tile-reader.js`, and HTML escaping in `renderTrain`.
+  - *Done when:* all new regression tests fail before the fix and pass after, with `pytest`, `npm test`, and `npm run typecheck` green; development gate.
+
+- [ ] **Q25 - Tiled-section sync, backup, restore, undo and project-deletion integrity races** (council audit, 28 Nov 2026).
+  - *Goal:* eliminate verified data-loss, corrupt-backup-acceptance and store/IndexedDB desynchronisation races in tiled sections and project lifecycle.
+  - *Read first:* `app/js/tiledsync.js` (`MaskSync.settled`, `checkedTables`, `round`); `app/js/tiledtools.js` (`startTiledStroke`, `moveTiledStroke`, `finishTiledStroke`, `commitTiledOp`); `app/js/tiledbackup.js` (`writeChecked`, `backupVersion`, `backupSource`); `app/js/tiledproject.js` (`restoreTiledOf`, `settleTiledSections`); `app/js/app.js` (`replayEditHistory`, `sectionRecord`, `saveOnce`, `flushSave`, `desktopClose`, `saveFailDialog`, `onProjectListClick`, `restoreFiles`, `#classList`/`#addClass`, `acceptSuggestions`, `objCls.onchange`, `learnNow`, `#resAll`); `app/js/tiledstate.js` (`storeProject`); `app/js/storage.js` (`putProject`, `deleteProject`); `src/sedcoretool/store/masks.py` (`write_blob`, `retain`, `info`); `src/sedcoretool/store/format.py` (`write_json_atomically`).
+  - *Change:*
+    1. `MaskSync`: prevent `round()` from committing post-stroke tiles with pre-stroke tables (snapshot dirty tiles before building tables or re-check `changed()` before `commit` and retry on mismatch); make `settled` return `false` whenever `changed().length > 0` or a tiled stroke is active; call `maskSync(q).request(['objects'])` on class renames/additions.
+    2. Backup & restore: delete the written file (`dir.removeEntry(name)`) in `tiledbackup.js::writeChecked` and `backupSource` whenever read-back length/SHA-256 verification fails; in `tiledproject.js::restoreTiledOf`, verify referenced blobs or run `restoreVersion()` whenever `readFile` is available instead of skipping on `maskInfo()` alone.
+    3. Project deletion, replacement & close: in `onProjectListClick` `'del'` when `id === S.id`, call `resetState()` and await `saves.running` before `deleteProject(id)`; in `restoreFiles()` when replacing `p.id === S.id`, stop tiled workers before overwriting `storeProject(p.id)`/IndexedDB and validate the restored record; await `backupNow()`/`backupPromise` in `desktopClose()`; avoid stale `_tiledRecord` in `backupNow()`/`saveFailDialog`.
+    4. Grouped tiled undo & guards: preserve `op.group || ''` in `commitTiledOp()`; inspect all steps in the topmost group for `tiles.missing()` in `replayEditHistory()` before popping; guard `acceptSuggestions`, `objCls.onchange`, `learnNow`, and `#resAll` with `!s.frozen`.
+    5. Store durability & ID collisions: check `blob_path(sha256).is_file()` in `MaskStore.write_blob()` before skipping on RAM cache hit; sweep `*.tmp` in `manifests/` and `blobs/*/` during `retain()`; add `fsync` + transient-lock retry to `format.write_json_atomically()`; avoid collisions in `storeProject(id)` when normalized/truncated and escape `|` in `storage.js` section keys (keeping legacy reads intact).
+  - *Do not touch:* mask-store on-disk format, compatibility identifiers (AGENTS §3.4), D2 placeholder preservation.
+  - *Model:* most capable, effort high (saving, backup, recovery and editing that could lose user work).
+  - *Tests:* unit/integration tests for each race: mid-stroke `MaskSync.round()`, `BACKUP_MISMATCH` cleanup + retry, damaged-blob restore, `deleteProject` vs `saveOnce`, grouped tiled undo with evicted lower-step tile, class rename on settled tiled section, and `MaskStore.write_blob` after external blob deletion.
+  - *Done when:* all new regression tests plus `pytest`, `npm test`, `npm run typecheck`, and `tests/e2e/tiled-sections.mjs` pass; development gate.
+
+- [ ] **Q26 - Engine kernel edge cases and client concurrency/retry fixes** (council audit, 28 Nov 2026).
+  - *Goal:* fix two Python kernel crashes/hangs on edge inputs, a shared-`AbortSignal` upload deadlock in `engineclient.js`/`engineages.js`, a byte-counter leak in `tiledcounts.js`, and a missing `RESIDENT_LOST` retry in `engineanalysis.js`.
+  - *Read first:* `src/sedcoretool/kernels/counting.py` (`object_row_counts`); `src/sedcoretool/kernels/binning.py` (`bin_edges`); `app/js/engineclient.js` (`ensurePixels`, `ensureTable`, `analyze`); `app/js/engineages.js` (`request`, `runCoreAges`); `app/js/tiledcounts.js` (`TiledRowCounts.setArea`, `drop`, `commit`); `app/js/engineanalysis.js` (`analyseWithResidentInputs`).
+  - *Change:*
+    1. `counting.py`: compute `neg_mask = window & (block < 0)` and gate both the `has_stacks` check and `k.max() >= stacks` on `neg_mask.any()` / `k.size > 0` so excluded overlap pixels never raise `ValueError`.
+    2. `binning.py`: short-circuit `bin_edges` before casting to `int64` when `bin_edge(1, bin_px) >= n` (or evaluate the `>= n` bound in `float64`) so `bin_px >= 2**63` does not overflow to `INT64_MIN` and loop until `MemoryError`.
+    3. `engineclient.js` & `engineages.js`: never return another caller's abortable `running.promise` directly from `ensurePixels`/`ensureTable` (wait for completion and re-check cache/re-upload while this caller's `signal` is active), and in `engineages.js` suppress error publication on `AbortError` only when `job.controller.signal.aborted` is true.
+    4. `tiledcounts.js`: subtract `pending.bytes` from `this.bytes` before `this.fresh.delete(tile)` in `setArea()`.
+    5. `engineanalysis.js`: retry `attempt === 0` on `code === 'RESIDENT_LOST'` across all modes (`reuse`, `derive`, `full`).
+  - *Do not touch:* scientific formulas on normal inputs, engine wire protocol.
+  - *Model:* most capable, effort medium (scientific kernels and engine concurrency).
+  - *Tests:* Python tests for all-excluded negative-label block in `object_row_counts` and `bin_edges(100, 1e19)`; Node tests for superseding `engineAges.request` mid-upload, `TiledRowCounts.setArea` byte accounting on `fresh` tiles, and `RESIDENT_LOST` retry in `'full'`/`'derive'` modes.
+  - *Done when:* all new tests plus `pytest`, `npm test`, and `npm run typecheck` pass; development gate.
+
+- [ ] **Q27 - ZIP64 large-package directory cap and local extra-field check** (council audit, 28 Nov 2026).
+  - *Goal:* ensure large tiled `.sedcoretool` ZIP64 packages exported by the program can always be reopened, and support external deflated ZIP64 archives where only uncompressed size overflows 32 bits.
+  - *Read first:* `app/js/zip.js` (`ZIP_DIRECTORY_LIMIT`, `unzipBlob`).
+  - *Change:* raise `ZIP_DIRECTORY_LIMIT` to cover large multi-section tiled packages (bounded proportionally to `MAX_POSITIONS`), and parse local ZIP64 extra-field sizes whenever `localSize === MAX32 || localCsize === MAX32` (not only when both equal `MAX32`).
+  - *Do not touch:* ZIP64 writer format, path-traversal and CRC32 checks.
+  - *Model:* most capable, effort medium (permanent archive format).
+  - *Tests:* Node tests in `tests/app/zip.test.mjs` covering a synthetic deflated ZIP64 member where only uncompressed size is `0xFFFFFFFF` and the updated directory-size boundary.
+  - *Done when:* `npm test` and `npm run typecheck` pass; development gate.
+
+- [ ] **Q28 - Desktop packaging LGPL notices, runtime pruning and standalone/CI hardening** (council audit, 28 Nov 2026).
+  - *Goal:* ship the required LGPL license text for `libvips` with desktop packages, keep the bundled Linux/macOS runtimes lean, prevent silent standalone-HTML regressions, and close CI/version-script gaps.
+  - *Read first:* `THIRD_PARTY_NOTICES.md`; `desktop/scripts/prepare.js`; `desktop/scripts/build.js`; `desktop/scripts/check-package.js`; `tools/prepare_engine_runtime.py` (`UNUSED_INTERPRETER_PATHS`); `tools/build_standalone.py`; `tests/test_standalone_modules.py`; `tools/sync_version.py`; `tools/integrate_version.py`; `tools/typecheck.mjs`; `.github/workflows/desktop.yml`; `.github/workflows/tests.yml`; `eslint.config.js`.
+  - *Change:*
+    1. Update `THIRD_PARTY_NOTICES.md` (add `pyvips`, `pyvips-binary`/`libvips`, `cffi`; remove pruned `pip`), bundle `THIRD_PARTY_NOTICES.md` and the LGPL license text into desktop packages (`prepare.js`/`build.js`), and verify them in `check-package.js`.
+    2. Update `UNUSED_INTERPRETER_PATHS` in `tools/prepare_engine_runtime.py` from `tcl8.6`/`tk8.6` to CPython 3.12.16's `tcl9`/`tcl9.0`/`tk9.0`/`itcl4.3.8`/`thread3.0.6`, `python/share/terminfo` (~2,846 files on Linux), and `python/share/man`.
+    3. Harden `tools/build_standalone.py` (`ORDER` completeness check against `app/js/*.js`, destructuring names in `TOP_DECL`, explicit rejection of `export default`/`export *`/`import * as`) and add a startup smoke check booting the built `dist/SedCoreTool_V*.html` bundle.
+    4. Add `SEDCORETOOL_REQUIRE_PYVIPS: '1'` to `desktop.yml`'s `test` job, derive `strictFiles` in `tools/typecheck.mjs` from `tsconfig.strict.json`, align `sync_version.py`/`integrate_version.py` version regexes to `V\d+(?:\.\d+)*` (scoping `RELEASE_NOTES.md` replacement to heading/filenames), and evaluate extending ESLint/typecheck to `desktop/` and `tools/`.
+  - *Do not touch:* runtime lockfile hashes unless re-preparing runtimes, `app.js` ceiling.
+  - *Model:* most capable, effort medium (packaging on three systems and release integrity).
+  - *Tests:* `tests/test_standalone_modules.py` + standalone HTML boot test, `check_engine_runtime.py`, `desktop/scripts/check-package.js`, `tools/sync_version.py --check`, `npm test`, `pytest`.
+  - *Done when:* all checks pass on Windows and the next *Desktop builds* CI run passes on Windows, macOS and Linux with notices verified; development gate (packaging verified on CI at milestone gate).
+
+- [ ] **Q29 - Architecture test completeness, test blind spots, i18n copy and documentation refresh** (council audit, 28 Nov 2026).
+  - *Goal:* close architecture-enforcement and test-coverage blind spots, fix core-age error wording in the Data tab, and update stale "planned / not yet" statements across project docs.
+  - *Read first:* `tests/test_architecture.py`; `tests/app/architecture.test.mjs`; `tests/app/desktop-hardening.test.mjs`; `desktop/preload.js`; `src/sedcoretool/plotting.py`; `app/js/datatab.js`; `app/js/i18n.js`; `docs/ARCHITECTURE.md`; `docs/TECHNICAL_DOCUMENTATION.md`; `docs/roadmap-engine-contract.md`; `tests/e2e/desktop.mjs`.
+  - *Change:*
+    1. `tests/test_architecture.py`: add `identity.py` to `STORE_STANDARD_LIBRARY_ONLY` and forbid `sedcoretool.engine` imports in `src/sedcoretool/__init__.py`.
+    2. `docs/ARCHITECTURE.md §3.2` & `tests/app/architecture.test.mjs`: classify `tiff.js`, `vision.js`, `tiledsource.js`, `i18n.js`, and `worker.js`, assert that every `app/js/*.js` file appears in the §3.2 table, and match both quote styles and multiple imports per line.
+    3. Tests: remove the silent `try/catch -> t.skip` on engine handshake failure in `tests/app/desktop-hardening.test.mjs` (`line 313`), add a unit test for `desktop/preload.js` channel forwarding, add a functional test for `src/sedcoretool/plotting.py`, and update the stale assertion label in `tests/e2e/desktop.mjs` (`line 171`).
+    4. i18n & docs: make `engine.error.*` phrasing in `app/js/i18n.js` (or dedicated core-age keys in `datatab.js`) accurate for core age-model errors instead of referring to section edits; refresh stale "planned / not yet" labels and missing source-map entries in `docs/ARCHITECTURE.md`, `docs/TECHNICAL_DOCUMENTATION.md`, and `docs/roadmap-engine-contract.md`.
+  - *Do not touch:* scientific behaviour, normative engine contract limits/schemas.
+  - *Model:* fast, effort low (bounded test, i18n and documentation cleanup).
+  - *Tests:* `pytest tests/test_architecture.py`, `npm test`, `npm run typecheck`, `tools/sync_version.py --check`.
+  - *Done when:* all updated and new tests pass and documentation reflects current built state; development gate.
+
 - [ ] **A4 - Modular decomposition of remaining `app.js` workflows (post-M8.4.19).**
   - *Goal:* reduce `app.js` from 4,664 lines to wiring only by extracting the remaining cohesive controller workflows into dedicated modules, one
     per commit, lowering `APP_JS_CEILING` in `tests/app/architecture.test.mjs` with each step.
@@ -1145,6 +2249,8 @@ web/frontend security, UI correctness and architecture cards sit here.
   - *Done when:* `app.js` is under 1,500 lines and only wires modules, with all suites green; development gate.
 
 ## Small maintenance cards
+
+> **Frozen until M8 closes (maintainer, 9 Dec 2026).**
 
 Independent of M8; each can be done in under an hour when the maintainer asks.
 

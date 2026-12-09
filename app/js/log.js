@@ -73,7 +73,7 @@ const CENSORED_TEXT = /^(b\.?d\.?l\.?|n\.?d\.?|<\s*(d\.?l\.?|l\.?d\.?))$/i;
  * @param {{missing?: readonly number[], censored?: 'empty' | 'half' | 'limit'}} [options]
  */
 export function parseTable(text, { missing = MISSING_CODES, censored = 'empty' } = {}) {
-  const all = String(text || '').replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
+  const all = String(text || '').replace(/^﻿/, '').split(/\r\n|\r|\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
   const empty = { headers: [], rows: [], text: [], dropped: 0, droppedCols: [], short: 0, long: 0, preamble: 0, missingCodes: 0, censored: 0,
     renamed: [], ambiguousCols: [] };
   if (!all.length) return empty;

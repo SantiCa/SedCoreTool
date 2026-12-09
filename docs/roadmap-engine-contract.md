@@ -135,6 +135,11 @@ per direction. Both ends must continuously drain the opposite pipe, and schedule
 between pairs. A partial pair, unexpected binary frame, EOF or malformed frame invalidates the session; main
 cleans it up and reports failure without touching live data. Main applies the same bounded streaming policy
 at the renderer IPC boundary; reading a whole buffer to split it afterwards does not satisfy the contract.
+Within that bound a client may pipeline (card M8.5.8i2, `engineclient.js`): at most two `buffer.chunk` requests of the page unanswered at a
+time, whichever buffers they belong to, each buffer's chunks sent in order of offset; `buffer.commit` sent right behind its last chunk
+without waiting for the chunks' answers (requests are taken in the order sent, and the commit is refused if a chunk was); and at most two
+`buffer.read` ranges of one result in flight. Every check is unchanged: each chunk and range is validated, and the whole buffer's
+SHA-256 is verified at commit and after download.
 
 Reuse of inputs (card M8.4.2, client side): a client may keep the committed input buffers of a section between analyses and name them in later
 `section.analyze` requests, bounded by 16 sections and 256 MiB and valid only for the identity of the data they hold (masks) or the
@@ -763,3 +768,395 @@ and for a missing depth; `interpAgeRange` interpolates the minimum and the maxim
 range or the depth is outside it; with age reversals both still interpolate linearly between neighbouring rows. The program leaves a
 non-finite depth to the caller (`interpAge(model, NaN)` is `NaN`, not `null`): the client sends a missing depth as missing, and no fixture
 asks for `NaN`.
+
+### 9.9 Method `multiproxy.samples/1` (`multiproxy.samples/1`)
+
+**State: specified and implemented on 9 December 2026 (card M8.5.10, `kernels/samples.py`, `methods/multiproxy_samples.py`, `app/js/enginesamples.js`); used when the engine experiment is enabled.** It resamples every core onto a uniform grid on `depth` or `age`, computes user-defined ratios, optional base-10 logarithms, per-core and global population statistics, and 0/1 interval-layer feature columns (decisions W1–W4, W6, W8, W11–W16).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `multiproxy.samples/1`; scope `project` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| `settings` | `utf8json`, closed object. Required fields: `version` (`1`), `axis` (`"depth"` or `"age"`), `step` (finite number `> 0`), `scaling` (`"global"`, `"core"`, or `"none"`), `missing` (`"drop"` or `"mean"`), `max_gap` (`null` or finite number `≥ 0`), `features` (list of unique non-empty UTF-8 names, at most 64, each `≤ 256` bytes), `ratios` (list of `{a, b}`, at most 64, each name non-empty UTF-8 `≤ 256` bytes), `logs` (list of unique names present in `features`), `layers` (list of `{cats}` with integer `cats ≥ 0`, at most 128 layers, `sum(cats) ≤ 128` total categories), `cores` (list of `{table_index, has_age}` of length `K`, unique `table_index` in `0..K−1`, `0 ≤ K ≤ 128`). Optional: `resample` (`"interpolate"`, `"interval_mean"`, or `"auto"`, default `"interpolate"`). |
+| `core0..core<K-1>` (table family) | Contiguous `0..K−1` (`0 ≤ K ≤ 128`), each a §4 table (`core<k>`, `core<k>_values`, `core<k>_valid`). Columns: optional `depth`, `age` (present iff `cores[i].has_age` is true), and proxy columns. Non-finite or invalid cells are treated as missing (W12). |
+| `intervals` (optional table) | Sent all-or-none (`intervals`, `intervals_values`, `intervals_valid`). Exact columns `core, layer, cat, axis, from, to` in that order, no missing slots; integer `core` in `0..K−1`, integer `layer` in `0..len(layers)−1`, integer `cat` in `0..layers[layer].cats−1`, `axis` `0` (`depth`) or `1` (`age`), `from < to`. |
+| `resample` (decision W16) | `"interpolate"`: linear interpolation between neighbouring finite pairs separated by at most `max_gap` (`3 × median_spacing` when `max_gap` is `null`, or `+∞` when fewer than 2 distinct axis points); exact matches are kept across gaps. `"interval_mean"`: arithmetic mean of finite points in `[g − step/2, g + step/2)` (sequential window sum), falling back to `"interpolate"` (with the gap rule) for empty windows. `"auto"`: per core and series, `"interval_mean"` when `step > median_spacing` of that series, else `"interpolate"`. |
+| Bounds checked before allocation / return (W6, W13) | `max 64 features`, `64 ratios`, `128 layers`, `128 total cats`, `256`-byte names, finite `step > 0`. Total grid points across all cores counted without allocation (`count_grid_points`) must be `≤ 1,000,000`. Output table `samples` column count `4 + F + L + C ≤ 256` checked in `parse`; `samples.rows ≤ 1,048,576` and `cols × rows × 9 ≤ 8 MiB` (`8 × 1,048,576` bytes) checked before packing in `run`. |
+| Output table `samples` | Columns `core, x, depth, age`, followed by `raw0..raw<F−1>`, `t<j>` only for logged features `j` in `features` order, and `cat0..cat<C−1>` (0/1 membership in `[from, to)` after clamping conversion to `axis` when needed). `zc` and `f` are rebuilt by the client from `stats` as `(t − μ) / σ` (W15). |
+| Output table `stats` | Columns `core, mu0, sd0, ..., mu<F−1>, sd<F−1>`. Rows `0..K−1` hold per-core population mean and standard deviation (`0.0, 1.0` when empty or `sd = 0`); last row `core = −1` holds global mean and standard deviation across all kept samples. |
+| `dimensions` | `{"samples": N, "cores": K, "features": F, "categories": C}`. |
+| `summary` | `{"samples": N, "grid_points": G, "cores": K, "interval_mean_series": M}`. |
+| Worker sample cache (W4) | Bounded in-process LRU cache (`4` entries, `16 MiB` total) shared with `multiproxy.labels/1`, keyed by verified SHA-256 hashes of `core<k>` buffers, `feature_intervals_fingerprint` (SHA-256 over feature-layer intervals only), and canonical sample settings. |
+| Tolerance (decision Y4, W1) | For `"interpolate"` on matching finite inputs and grids: exact for `core`, `x`, `depth`, `age`, `raw<j>`, `cat<m>`, missing patterns, `dimensions` and `summary`; `≤ 2` ULP for `t<j>` (`log10`); `\|Δ\| ≤ 1e-12 · max(1, \|reference\|)` for `mu<j>`, `sd<j>`, and client-reconstructed `zc` and `f` (sums follow row order via `fold_sum`). |
+| Refusals | Names the field at fault: `INVALID_REQUEST` (malformed/missing/extra fields, non-contiguous `core` family, partial `intervals`, invalid `axis`/`step`/`scaling`/`missing`/`resample`/`max_gap`, duplicate names, `has_age` mismatch, invalid `intervals` values), `UNSUPPORTED_INPUT` (`settings.version ≠ 1`, invalid table version), `LIMIT_EXCEEDED` (limits on `features`, `ratios`, `layers`, total categories, name bytes, `> 256` output columns, `> 1,000,000` grid points, `> 1,048,576` rows, or `> 8 MiB` output table). |
+
+**Differences from the JavaScript (decision W2):**
+
+| Kind | Rule / Change | Notes |
+|---|---|---|
+| Kind 1 (numerical noise / ULP / order) | `log10` (`t<j>`) within 2 ULP; `mu`, `sd`, `zc`, `f` within `1e-12 · max(1, \|ref\|)` | Platform `log10` rounding and left-fold summation (`fold_sum`). |
+| Kind 2 (JS quirk not copied) | W11 multiplication grid `(k0 + i) · step` with `k0 = ceil(min/step)` and `toFixed(10)` rounding | Replaces JS repeated `g += step`, avoiding accumulated endpoint drift near `max + 1e-9`. |
+| Kind 2 (JS quirk not copied) | W12 non-finite values (`NaN`, `±Infinity`, ratio overflow) treated as missing everywhere | Replaces JS treating `NaN`/`±Infinity` as sortable present values. |
+| Kind 3 (new / improved algorithm) | W16 `resample` modes `"interval_mean"` and `"auto"` | Python-only; with the engine off, only `"interpolate"` is available (W8). |
+
+*(Note: W13 settings/grid bounds and W14 pending-age wait were bugs fixed in both JavaScript and Python.)*
+
+### 9.10 Method `core.depths/1`
+
+**State: specified on 27 November 2026 (card M8.5.8b); implemented in the engine (card M8.5.8c); with the engine experiment on, the interface requests it for each core's age-axis
+records (`enginedepths.js`, card M8.5.8l).** It gives
+the depth of each age through the inverted age model, as `log.js::invertModel` and `toAxis(v, 'age', 'depth', model)` do today (used by
+`coredata.js::collectCoreParts` for records on the age axis). Reference fixtures made by that JavaScript: `tests/fixtures/core_depths/`
+(generator `tools/make_core_depths_fixtures.mjs`).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `core.depths/1`; scope `core` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| `settings` | `utf8json` `{"version": 1}`, nothing else. |
+| `age_model` (table) | Exactly as §9.8 (the same resident table that `core.ages/1` uses). Range columns `age_min`, `age_max` are accepted and not used. |
+| `query` (table) | One column `age`, 1 or more rows; a missing age (`query_valid` 0) is allowed. |
+| The inverse | The pairs (`age`, `depth`) of the model sorted by age with a stable sort: ages that are equal keep the order of their depths (increasing). Ages need not increase downwards; where they do not, the inverse is not a function of the age and the result is what the rules below give, as JavaScript does. |
+| Output table `depths` | One row per `query` row, in the same order; one column `depth`. A slot is missing where the age is missing or lies outside `[first, last]` of the inverse ages (the smallest and the largest age of the model): there is no extrapolation. Otherwise `lo` is the last index of the inverse whose age is ≤ the query age, at most n − 2 (n = model rows), `hi` = `lo` + 1, `span` = age[`hi`] − age[`lo`], and `depth` = `span` ? depth[`lo`] + ((a − age[`lo`]) / span) × (depth[`hi`] − depth[`lo`]) : depth[`lo`], evaluated in exactly this order of operations. The largest age itself belongs to the model (`lo` = n − 2). |
+| `summary` | `{"rows": <query rows>, "outside": <query ages present and outside the model>}`; a missing age is not counted in `outside`. |
+| Dimensions | `rows` = the number of query rows (at least 1). |
+| Tolerance (decision Z4) | Exact: `depth` bit-identical to the JavaScript result (same IEEE-754 operations in the same order, no fused multiply-add) and the missing pattern and `summary` exact. |
+| Refusals | As §9.8 for `age_model` and `settings`, and §4 "Tables": the field is named. `INVALID_REQUEST`: `query.columns.name` (no `age` column or another column) and `query.columns` (none). |
+
+Behaviour of the JavaScript that the fixtures record: the inverse is built by `Array.prototype.sort` with the comparator `a - b` on the
+ages (stable since ES2019); `interpAge` finds `lo` by bisection, which on an inverse sorted by age gives the last index with age ≤ the
+query, and `n − 2` for the largest age; with two equal ages around the query `span` is 0 and the depth of `lo` is returned (the deeper
+of two equal-age rows is never returned by interpolation). A non-finite age is left to the caller (`NaN` is not treated as outside); the
+client sends a missing age as missing and no fixture asks for `NaN`.
+
+### 9.11 Methods `core.age_model/1` and `core.bacon/1`
+
+**State: specified on 27 November 2026 (card M8.5.8d); implemented in the engine (card M8.5.8e); with the engine experiment on, the interface requests them for the age box, project opening, imported cores and opened Bacon tables (`engineagemodel.js`, card M8.5.8m).** They read a
+core's age-model text, as `core.js::parseAgeModelDetailed` does today, and convert a Bacon age-depth table into the numbers of the
+age-model text, as `core.js::baconToAgeText` does (decisions Z5-Z8). Reference fixtures made by that JavaScript: `tests/fixtures/age_model/`
+(generator `tools/make_age_model_fixtures.mjs`; the reading rules of decisions P2-P9 of card M8.5.8p1, 30 November 2026, replace the quirks that the first fixtures recorded), which also record ECMAScript `Number()` and `toPrecision(8)` for the engine's port.
+
+**Text input (decision Z6).** A text reaches a method as an input of dtype `u8`, rank 1: the UTF-8 bytes of the string, 1 byte to
+4 MiB (4,194,304 bytes, the metadata cap of §3). It is decoded strictly: an invalid sequence, an encoded surrogate (U+D800-U+DFFF), an
+overlong form or a code point above U+10FFFF is refused. A leading U+FEFF is kept as a character, not removed as a byte-order mark (both
+readers then treat it as whitespace). The client encodes the string with `TextEncoder`, which writes a lone surrogate as U+FFFD; no rule
+below treats either as anything but an ordinary character, so the results are the same. An empty text is not sent (the program has no
+model, as today); a text larger than 4 MiB is refused, and the interface shows the refusal.
+
+**Character classes used by both readers.** *Whitespace* is the set of ECMAScript `String.prototype.trim`, of the regular-expression class
+`\s` and of `StringToNumber` (the same set): U+0009-U+000D, U+0020, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000
+and U+FEFF; not U+001C-U+001F, U+0085 or U+180E (unlike Python's `str.isspace` and `re` `\s`). *Lower case* is
+`String.prototype.toLowerCase`; for every decision below it is equivalent to mapping A-Z to a-z and Í, Á to í, á (the accents of the range names `mín` and `máx`, decision P6), because no other character lowercases to a
+string containing an ASCII letter or digit except U+0130 (to `i` U+0307) and U+212A (to `k`), and neither can form a name that is
+compared. *A number* is ECMAScript `StringToNumber` applied to a cell: whitespace at both ends removed, then an optionally signed decimal
+literal (ASCII digits with at most one `.` and digits on at least one side of it, then an optional `e`/`E` exponent with an optional
+sign), `Infinity` with an optional sign, or an unsigned `0x`/`0X`, `0b`/`0B`, `0o`/`0O` integer; nothing else (no `_`; no `nan`, `inf` or
+`infinity`; no non-ASCII digits; no sign before `0x`). The empty string is 0. Literals are rounded to the nearest double (ties to even);
+`1e400` is `Infinity`. *Finite* means neither NaN nor ±Infinity.
+
+#### `core.age_model/1`
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `core.age_model/1`; scope `core` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| Inputs | `settings` (`utf8json` `{"version": 1}`, nothing else) and `text` (`u8`, rank 1, required: the age-model text, as above). |
+| Lines | The text is split at every `\r\n`, every `\n` and every lone `\r` (decision P2; U+2028 and U+2029 do not end a line: they are whitespace inside it). Each line is trimmed of whitespace; empty lines and lines that then start with `#` are dropped. A `#` later in a line is an ordinary character. |
+| Cells | Chosen for each line. If the line contains `;` or a tab: it is split at the matches of the ECMAScript expression `/\s*[;\t]\s*/` found from the left, each as long as possible (so a run of tabs, or whitespace around one `;`, is one separator, while `;;` or `; ;` leaves an empty cell); in each cell every whitespace character is removed and then its first `,` becomes `.` (decimal comma: `1 000,5` is 1000.5; `6,1,2` is not a number). Otherwise, if the line contains `,`: split at the matches of `/\s*,\s*/` (whitespace inside a cell stays: `1 2` is not a number). Otherwise: split at runs of whitespace. |
+| Header | The first remaining line is a header when it has at least 2 cells and at least one of its cells, with every `"` removed and read as written (not lower-cased), is non-empty and not a number at all (`Number(cell)` is NaN; decision P4: a first line holding `Infinity` or `1e400` is data, while `infinity` is text). A header line is removed. Its cells, with every `"` removed and lower-cased, are matched by prefix, the first matching cell winning, in this order (decisions P5, P6): minimum `^(m[ií]n\|lower\|low\|(age\|edad)[_ ]?m[ií]n\|2\.5)` and maximum `^(m[aá]x\|upper\|high\|(age\|edad)[_ ]?m[aá]x\|97\.5)`, each absent when no cell matches (so `mín`, `age min` and `edad mín`, written with `_`, a space or nothing between the words, are range names; in a line with `;` or a tab the spaces are already removed); the age column `^(age\|edad\|median\|mean\|cal)` among the cells that are neither the minimum nor the maximum; the depth column `^(depth\|prof\|mcd\|mbsf\|cmcd\|ccsf\|z)` among the cells that are none of those three. A depth or age not found is then the first column that is not each of the others (the age, minimum and maximum for a missing depth; the depth, minimum and maximum for a missing age); if no column is left no row is read. So `depth,age_min,age,age_max` reads `age` as the age, `depth,min.95%,max.95%,best,accrate` reads `best` (the first column left over), and `Age, Tiefe` reads column 1 as the depth. Without a header the columns are 0 (depth), 1 (age), 2 (minimum) and 3 (maximum). The text is a *Bacon table* when the header's cells include exactly `depth`, `min`, `max`, `median` and `mean`. |
+| Rows | Each data line's cells are read as numbers, an empty cell being NaN (not 0); quotes are not removed (`"1"` is not a number). A line is a row when its depth and age cells are finite; other lines are dropped. Each row keeps its minimum and maximum cells as numbers: a number (possibly not finite) or *not a number* (the cell is empty or not a number, the header names no such column, or the line has fewer cells than that column's position; decision P3). |
+| Sort and merge | Rows are sorted by depth, then age (a stable sort: equal rows keep their order; `-0` equals `0`). Then, from the last row down to the second, a row whose depth equals the previous row's depth is removed when the two rows are *identical* (depth and age equal; each range cell equal as a number or both *not a number*, so `5,10` and `5,10,` are the same row); otherwise the method stops with issue `dupDepth` and that depth (the largest depth that has two different rows) and gives no model. Of identical rows the one earlier in the sorted order is kept (a `-0` written first stays `-0`). |
+| Model | Fewer than 2 rows left: no model and no issue. Otherwise the model is the rows' depths and ages. The range is kept when every row's two range cells are finite and its age lies within [min(minimum, maximum), max(minimum, maximum)]; each row's `age_min` is then that min and `age_max` that max (swapped cells are reordered; `Math.min(-0, 0)` is `-0`). Otherwise the range is dropped, and `range_ignored` is the number of rows that failed the test when there was a header that named both range columns, else 0. `reversals` counts the rows (after the first) whose age is less than the previous row's age. |
+| Output table `model` | Columns `depth` and `age`, and `age_min`, `age_max` when the range is kept; units `""` (the text carries none; the client knows the core's units). One row per model row, nothing missing; 0 rows (columns `depth` and `age`) when there is no model. Every value is finite and depth strictly increasing: a valid `age_model` for §9.8 and §9.10. |
+| `summary` | `{"rows", "reversals", "range_ignored", "bacon", "issue", "issue_depth"}`: model rows (0 without a model); `reversals`; `range_ignored`; `bacon`, true when a model exists and its header made the text a Bacon table; `issue`, `"dupDepth"` or `null`; `issue_depth`, the depth of the issue or `null`. Without a model `reversals` and `range_ignored` are 0 and `bacon` false. `issue_depth` is the only cell value in the summary (the interface names that depth); a `-0` depth is written `0` there (JSON). |
+| Dimensions | `rows` = model rows (0 allowed, §9.3). |
+
+#### `core.bacon/1`
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `core.bacon/1`; scope `core`; priority `interactive` only. |
+| Inputs | `settings` (`utf8json` `{"version": 1, "center": "median"\|"mean", "depth_unit": "mm"\|"cm"\|"m", "age_divisor": 1\|1000\|1000000}`, all four fields required, nothing else; `age_divisor` a JSON number) and `table_text` (`u8`, rank 1, required: the table's text, as above). The program sends the core's depth unit and the divisor of its age unit, its years in `core.js::AGE_YEARS` (`a` and `yr BP` 1, `ka` 1000, `Ma` 1,000,000; decision P10: `yr BP` was sent as 1000 before card M8.5.8p2). The output columns of `yr BP` are therefore labelled `a`. |
+| Lines | Split as the age-model reader splits (at `\r\n`, `\n` and a lone `\r`, decision P2) and trimmed; lines that are empty or start with `#` after trimming are dropped (decision P8: a `#` line before the header is skipped). No line left: no rows. |
+| Header | The first remaining line, split into cells as an age-model line is (the *Cells* rule above, decision P7), every `"` removed from each cell and lower-cased. The column of a name is the first cell exactly equal to it: depth `depth`, minimum `min`, maximum `max`; the centre is the column named by `center`, else `median`, else `mean`. Any of the four missing: no rows. |
+| Rows | Every later line, split as the header (quotes not removed), each cell read as a number, an empty cell being not a number (decision P7: a leading separator or an empty cell drops the row; with `;` or a tab a decimal comma is a decimal point). A line is kept, in file order, when its depth, centre, minimum and maximum cells are all finite (`NA`, a missing cell, an empty cell or `Infinity` drop it). |
+| Conversion (Z7) | depth × f with f = 1 / (cm per unit) evaluated as a double (mm: 1 / 0.1 = 10; cm: 1; m: 1 / 100 = 0.01, so metres are multiplied by the double 0.01, not divided by 100); each age ÷ `age_divisor`. Each result x is rounded as ECMAScript `Number(x.toPrecision(8))`: the sign is set apart, the integer n with 10^7 ≤ n < 10^8 and the exponent e that make n × 10^(e−7) − abs(x) closest to zero are taken from the exact binary value of x, a tie taking the larger n (away from zero: 123,456,785 gives 123,456,790, where Python's formatting rounds to even), and the decimal n × 10^(e−7) is read back to the nearest double; zero, also `-0`, gives `+0`. |
+| Output table `rows` | Columns `depth` (unit `depth_unit`), `age`, `age_min`, `age_max` (unit `a`, `ka` or `Ma` from `age_divisor`), in that order, from the centre, minimum and maximum columns without reordering. One row per kept line, in file order. Fewer than 2 kept lines, or a missing column: 0 rows (the program then reads the file as plain age-model text, as today). Nothing is missing (every `rows_valid` slot is 1): a converted value that is not finite (only a depth beyond about 1.8e307 mm) refuses the table (below; the engine since 29 November 2026 and `baconToAgeText` alike, decision P9). |
+| `summary` | `{"rows": <rows of the output table>}`. |
+| Dimensions | `rows` = output rows (0 allowed). |
+| The page's text (Z7) | The page writes each row as `${depth}, ${age}, ${age_min}, ${age_max}` (ECMAScript `Number::toString` of each double: the shortest form that reads back to it) after its two comment lines, as `app.js` does today; the fixtures record the lines (`text_lines`), so the saved `age.text` stays byte-identical. The one exception is a table whose conversion overflows (fixture `bacon-depth-overflow-mm`, which records the refusal): `baconToAgeText` throws an error with code `UNSUPPORTED_INPUT` and field `table_text`, as the engine answers, and the interface shows it with the message `age.baconRefused` and writes nothing, with the engine off as on (decision P9). |
+
+**Both methods.**
+
+| Item | Rule |
+|---|---|
+| Tolerance (decision Y4) | Exact: every output value bit-identical to the JavaScript result (`-0` included), the missing pattern and `summary` exactly; `baconToAgeText` and `core.bacon/1` both refuse the tables whose conversion overflows (fixture `bacon-depth-overflow-mm`, which records the refusal). |
+| Refusals | As §9.2: the field is named. `UNSUPPORTED_INPUT`: `text` or `table_text` not valid UTF-8; `settings` of another version (a `version` that is not the integer 1, a boolean included); `table_text` (`core.bacon/1`) when a converted value is not finite, checked after the table limits below. `LIMIT_EXCEEDED`: `text` or `table_text` longer than 4 MiB; `text` (`core.age_model/1`) or `table_text` (`core.bacon/1`) when the output table would exceed the §4 table limits (more than 1,048,576 rows, or more than 8 MiB of cells at 9 bytes per cell: at most 233,016 rows with four columns), checked before the result is built, so the coordinator never answers `INTERNAL` for it. `INVALID_REQUEST`: `settings` with another field, without `version`, or not an object; then, for `core.bacon/1` and in this order, `settings.center`, `settings.depth_unit` or `settings.age_divisor` missing or of another value (`age_divisor` a JSON number equal to 1, 1000 or 1000000, an integer or a float; a boolean is refused). A wrong dtype or rank of `text` or `table_text` is `INVALID_BUFFER` naming the input (§9.2); an empty buffer cannot be made (§3: shapes are positive). Malformed lines and cells are never refusals: they are dropped as above, as JavaScript does. |
+| Saved fields (decision Z8) | A malformed project can hold a non-text `age.text` or `age.bacon`, or a `center` other than `median`/`mean`; interface card M8.5.8m normalises them on load in both modes, so the methods never receive another `center`. |
+
+Behaviour of `core.js` that the fixtures record, so that the contract and the program agree: `parseAgeModelDetailed` returns
+`{model: {depth, age, min?, max?, rangeIgnored?, bacon?, reversals}, issue: null}`, `{model: null, issue: {kind: 'dupDepth', depth}}` or
+`{model: null, issue: null}` (`min` and `max` are `age_min` and `age_max`; `rangeIgnored` is `range_ignored`, absent when 0; `bacon` is
+absent when false). A range cell the line does not reach is `NaN`, like an empty one, so `5,10` and `5,10,` are the same row (decision P3).
+`baconToAgeText` returns the text lines or `null` (and throws `{code: 'UNSUPPORTED_INPUT', field: 'table_text'}` for an overflow, decision P9); its numbers are `+(+v).toPrecision(8)`, so the text is the shortest form of the rounded
+double. TECHNICAL_DOCUMENTATION §5 lists the header names in short; the regular expressions above are the complete rule.
+
+### 9.12 Method `core.columns/1`
+
+**State: specified on 28 November 2026 (card M8.5.8g); implemented in the engine (card M8.5.8h); requested by the interface with the engine
+experiment on (card M8.5.8n, `app/js/enginecolumns.js`); the language corrected by decisions P13-P21 (card M8.5.8p3, 30 November 2026
+in both implementations; this section states the corrected rules).** It evaluates
+the computed columns of one core (Data tab, TECHNICAL_DOCUMENTATION §17.3) in order, as `app.js::applyComputedColumns` does today with
+`sheet.js` (`parseFormula`, `evalColumn`, `formulaRefs`, `fillLinear`, `checkComputedCount`) as fixed by card M8.5.8f (decisions Z9-Z12).
+Reference fixtures made by that JavaScript: `tests/fixtures/core_columns/` (generator `tools/make_core_columns_fixtures.mjs`; its README
+gives the file format and the lines of `app.js` that the generator transcribes). Every rule below was checked against the code; where
+the code is surprising the rule says what the code does.
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `core.columns/1`; scope `core` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| `settings` | `utf8json` `{"version": 1, "formulas": [{"name", "formula", "interp"}], "columns": [{"name"}]}`, every object closed. `formulas`: 1 to 256 entries in evaluation order (the computed columns that apply to the core, minus those the page refuses itself, below); `name` text of 1-256 UTF-8 bytes other than `__proto__` (what `sheet.js::cleanSheetColumns` keeps; several entries may share a name); `formula` text of at most 4,096 UTF-8 bytes, possibly empty; `interp` a boolean. `columns`: one entry per positional data column `c0…`, in that order; `name` text of at most 4,096 UTF-8 bytes, possibly empty (a core column with an empty name is reached by `[]`); names unique. Column names and formulas are user text and appear only here, never as table column names (Z12). |
+| `data` (table, §4 "Tables") | Columns `x`, `c0` … `c<m−1>` (m = the number of `settings.columns`), then `depth` when a formula names it, then `age` when a formula names it, in this order and no other; units are not read (the page sends `""`). `x` is the axis of `fillLinear`: the core's depths, or its ages for a core without depths (age-only; some may be missing, and they need not increase). `c<j>` is the core column named `settings.columns[j].name`. `depth` holds the core's depths (all missing for an age-only core) and `age` the rows' ages (all missing when the core has none). At least 1 row (§4). |
+| Output table `columns` | One column `f<k>` (unit `""`) per entry k of `settings.formulas`, one row per `data` row. A formula with an error gives a column with every slot missing. A slot whose value is not a number (missing, text) is missing; no cell is ever ±Infinity or NaN (decision P17). |
+| Error columns (decision of 28 November 2026) | Three more columns of the packed `result` buffer (§9.3), F = the number of `settings.formulas`: `error_key` `u8[F]`, the code of formula k's error key (0: no error); `error_arg_offsets` `u32le[F + 1]`, non-decreasing from 0; `error_arg_bytes` `u8[B]` with B = `error_arg_offsets[F]` (B may be 0, an empty column), the arguments' UTF-8 texts one after another. Formula k's argument is `error_arg_bytes[error_arg_offsets[k] : error_arg_offsets[k + 1]]`, complete (no cut); it is `null` for a key without argument (its slice is empty) and may be the empty text for a key with one (`noCol` of `[]`). Keys with an argument: `badChar`, `expected`, `unexpected`, `extra`, `unkFn`, `noCol`, `argKind`, `tooManyArgs`, `tooCostly`. The numeric bounds that some messages show (`{n}`, and `{m}` for `tooCostly`) are fixed per key (`sheet.js::FORMULA_LIMITS`) and are not sent. |
+| `error_key` codes | 1 `noBracket`, 2 `noQuote`, 3 `badChar`, 4 `expected`, 5 `incomplete`, 6 `unexpected`, 7 `extra`, 8 `unkFn`, 9 `invalid`, 10 `colOnly`, 11 `noCol`, 12 `argKind`, 13 `tooManyTokens`, 14 `tooDeep`, 15 `tooManyArgs`, 16 `tooCostly` |
+| `summary` | `{"rows": <data rows>, "errors": <the number of failed formulas>}`, far below the 8 KiB of §9.3 whatever the errors. `tooLong` and `tooManyCols` are decided by the page and have no code. |
+| Dimensions | `rows` = the number of `data` rows. |
+| Tolerance (decision Z11) | Exact (bit-identical, `-0` included): `+ − × ÷`, comparisons, `abs`, `sqrt`, `round`, `min`, `max`, `min2`, `max2`, `count`, `sum`, `cumsum`, `diff`, `median`, `norm01`, `if`, the filling of `fillLinear`, the missing pattern, the error columns (keys and arguments) and `summary`. At most 2 units in the last place: `log10`, `ln`, `log`, `exp`, `pow`, `^` of exact operands (also negated or under `abs`). \|Δ\| ≤ 1e-12 · max(1, \|reference\|): `mean`, `average`, `std`, `stdev`, `zscore`, `movavg`, `corr`, and any value computed from a value of the last two groups. A comparison, `round` or `if` condition that depends on such a value must still agree exactly; a difference is shown to the maintainer with its inputs, never accepted (the fixtures name these columns `fragile`). Sums follow row order (no pairwise summation). Each fixture names the class of each output column. |
+| Refusals | As §9.2 and §4: the field is named. `UNSUPPORTED_INPUT`: `settings` of another version (a `version` that is not the integer 1, a boolean included). `INVALID_REQUEST`: `settings` with another field, a missing field or not an object; `settings.formulas` not a list or empty, or an entry that is not exactly `{name, formula, interp}` of the types above; `settings.formulas.name` empty, longer than 256 bytes or `__proto__`; `settings.columns` not a list, an entry that is not exactly `{name}` with a text, or a repeated name; `data.columns` other columns, another order, a number of `c` columns different from `settings.columns`, or `depth` (`age`) present when no formula that parses names it or absent when one does. `LIMIT_EXCEEDED`: `settings.formulas` with more than 256 entries, or when the output table would exceed the §4 limits (formulas × rows × 9 bytes > 8 MiB: at most 9 formulas at 100,000 rows, 256 formulas up to 3,640 rows), checked before any formula is evaluated, so the coordinator never answers `INTERNAL` for it; both name the field `settings.formulas`. An error of a formula is never a refusal. |
+
+**The page (what the interface sends: `enginecolumns.js::columnsRequest`, which the generator uses as `pageRequest`).**
+
+1. *Which formulas.* The page walks `S.sheet.columns` in order and keeps those whose `core` is absent, empty, `all` or the core's id
+   (`applyComputedColumns`). Each kept formula has a position p = 1, 2, … among them. A formula with p > 256 gets `tooManyCols`
+   (`checkComputedCount`) and one whose UTF-8 length (`TextEncoder`) exceeds 4,096 bytes gets `tooLong`; neither is sent (a `utf8json`
+   string cannot carry it) and neither changes any column, so the remaining formulas give the same results. The others are sent in
+   order; `index` refers to that list and the page maps it back.
+2. *Which columns.* The names of the sent formulas (`formulaRefs`: references only, in order of first mention; a formula that does not
+   parse names nothing) that are columns of the core (own properties of `c.proxies` after merging and cell edits, before any computed
+   column) become `c0…` in that order; a name that is not a column of the core (a computed column's name, `depth`, `age`, or a name
+   that exists nowhere) is not sent, and the method gives `noCol` where it is looked up and absent. `depth` and `age` are added when
+   named.
+3. *Values.* A finite number is present; anything else (missing, NaN, ±Infinity, a non-number) is sent missing.
+4. *Size.* A `data` table beyond the §4 limits (more than 256 columns or 8 MiB: x and 8 named columns at 100,000 rows, 9 × 100,000 × 9
+   bytes) is refused by `tablesnapshot.js::buildTableSnapshot` (`LIMIT_EXCEEDED`) and the interface shows it (Z12).
+5. *Results.* Column `f<k>` becomes the core column named `formulas[k].name`, in order, and an error's key is translated with
+   `fxText` (`fx.<key>`, the bounds `{n}` and `{m}` from `FORMULA_LIMITS`).
+
+**Evaluation of one request.** P maps names to columns; it starts with each `c<j>` under `settings.columns[j].name`. D is `data.depth`
+and A is `data.age` (all missing when not sent; they are then not named). For each formula k in order:
+
+1. *Environment.* The names of P with their columns, then `depth` → D and `age` → A (these replace a column of P with that name).
+2. *Interpolation.* When `interp` is true, every name r of the formula (`formulaRefs`) that is a name of P is replaced in the environment,
+   for this formula only, by `fillLinear(x, P[r])`. This includes earlier computed columns, and a column of P named `depth` or `age`,
+   which then replaces D or A. `depth` and `age` themselves are never filled.
+3. *Evaluation* of the formula (below) in that environment.
+4. *Publication.* On success P[`name`] becomes the result (its cells as computed: numbers or missing, decision P17), visible to every
+   later formula by that name (a repeated name replaces the earlier column, a computed column replaces a data column of the same name)
+   and `f<k>` is the result. On an error P does not change: a later formula finds the data column of that name, or
+   gets `noCol`; a name used before the formula that defines it runs is `noCol` unless a data column has it.
+
+**`fillLinear(x, v)`** (no gap limit is used). `out` = a copy of v; `prev` = none; for i = 0 … n−1: skip i when v[i] or x[i] is missing;
+when `prev` exists and i − `prev` > 1, for every k with `prev` < k < i whose x[k] is present, and only when x[i] ≠ x[`prev`],
+`out[k]` = v[`prev`] + ((v[i] − v[`prev`]) × (x[k] − x[`prev`])) / (x[i] − x[`prev`]), evaluated in exactly this order; then `prev` = i.
+So there is no extrapolation, gaps of any width are filled, nothing is filled between two equal x, a row whose x is missing is neither an
+anchor nor filled, a present cell never changes, and x is used in row order even when it does not increase (age-only cores are not
+sorted). Missing means missing: a cell of a computed column is a number or missing (decision P17), so no other value is an anchor.
+
+**Lexical rules.** The formula's UTF-8 length must not exceed 4,096 bytes (`tooLong`; refused by the page). One `=` after optional
+leading whitespace is removed. *Whitespace* is the set of §9.11 (U+0009-U+000D, U+0020, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029,
+U+202F, U+205F, U+3000, U+FEFF). Tokens are read from the left; at each position the first rule that applies decides:
+
+```
+whitespace  skipped
+number      a character 0-9 or "." starts it:  ( digit+ [ "." digit* ] | "." digit+ ) [ ("e" | "E") [ "+" | "-" ] digit+ ]   (longest)
+            no match (a "." without a digit after it, not after digits) -> badChar "."; value: the decimal read to the nearest
+            double (ties to even; 1e400 is Infinity)
+name        "[" any characters except "]" "]"            no "]" -> noBracket; the text between the brackets, nothing escaped
+string      '"' any except '"' '"'  |  "'" any except "'" "'"            no closing quote -> noQuote
+identifier  letter-or-_-or-$ { letter | digit | "_" | "." | "$" } [ ":" letter+ digit+ ]                                (longest)
+operator    "<=" | ">=" | "==" | "!=" | "-" | "+" | "*" | "/" | "^" | "(" | ")" | "," | "<" | ">"
+otherwise   badChar with that character
+```
+
+`digit` is 0-9 and `letter` A-Z or a-z (ASCII only). When a 1,025th token has been read the formula fails with `tooManyTokens` before
+anything after it (whitespace included) is examined; an error met while reading tokens 1 to 1,025 comes first. `a:b` is `a` then
+`badChar ":"`; `1.2.3` is 1.2 then 0.3; `0x10` is 0 then `x10`; there is no unary plus (`+3` is `unexpected`).
+
+**Syntax** (over tokens; ends with `extra` when tokens remain):
+
+```
+formula     = comparison ;
+comparison  = additive { ( "<" | ">" | "<=" | ">=" | "==" | "!=" ) additive } ;     left-associative
+additive    = term { ( "+" | "-" ) term } ;                                           left-associative
+term        = unary { ( "*" | "/" ) unary } ;                                         left-associative
+unary       = "-" unary | power ;
+power       = primary [ "^" power ] ;                                                 right-associative
+primary     = number | string | name
+            | identifier "(" [ comparison { "," comparison } ] ")"                    a call
+            | identifier                                                             a column name
+            | "(" comparison ")"
+            | "-" power ;                                                            only reached after "^"
+```
+
+So `-2^2` = −4, `2^-2^2` = 2^(−(2^2)), `2^3^2` = 512, `1 < 2 < 3` = (1 < 2) < 3. *Only an operator token acts as an operator*
+(decision P13, card M8.5.8p3): the `-` of `unary`, the `^` of `power`, the `(` after an identifier, the `,` and `)` of a call (including
+the test for an empty argument list) and the `)` closing a parenthesis are tokens of kind operator. A string or a bracketed name whose
+text is one of those characters is an operand: `2 "^" 3` is `extra` (argument `^`), `[-]5` is `extra` (argument `5`), `sum(1 "," 2)`
+and `(1 ")"` are `expected` (argument `)`), `sum"(" 1)` is `extra` (argument `(`), and `[-]` alone is the column named `-`.
+*Nesting:* a counter goes up on entering a parenthesis, a call's argument list, the operand of either unary minus and the right side of
+`^`; above 64 the formula fails with `tooDeep`. *Arguments:* a call with a 65th argument fails with `tooManyArgs` (argument: the function
+name, lower-cased) when the 64th comma is read, also for an unknown function (the name is checked when evaluated). Parse errors:
+`incomplete` (a primary is needed and no token is left), `expected` (argument `)`), `unexpected` (a primary starts with an operator
+other than `(` or `-`; argument: that operator), `extra` (argument: the next token's text; for a number, ECMAScript `Number::toString` of
+its value: `2`, `0.3`, `1e+21`, `1e-7`, `123456789012345680000`, `Infinity`; for a string or name its text without quotes or brackets).
+
+**Values.** A scalar is a double, a text, missing, or *absent* (an argument not given, or the result of `if` with a missing branch); a
+column has one cell per row, each a double, missing, a text or absent. *Present* means a finite double. *A value that is not a finite
+number is missing at every step* (decision P17): a literal that overflows (`1e400`), the result of an operator or function that
+overflows or has no value (`exp(1000)`, `0^-1`, `sqrt(-1)`, `ln(0)`, `sum(1e308, 1e308)`), a scalar, and every cell that a function
+produces (`movavg`, `diff`, `cumsum`, `if`) are missing, so a value is a finite double, a text, missing or absent and a column cell
+is never ±Infinity or NaN. Number literals are never negative (`-` is an operator).
+
+**Evaluation order and names.** Depth first, left to right: a binary operator evaluates its left then its right operand, a call its
+arguments from left to right and then the function; the first error ends the formula. A function name is lower-cased and looked up
+among the functions below only (own names: never `constructor`, `toString`, `__proto__`…): an unknown name gives `unkFn` before its
+arguments are evaluated. A column name (bracketed name or identifier, case-sensitive) is looked up among the environment's names only
+(never inherited names): absent gives `noCol`. Identifiers with `.` and `$` and the free sheet's references (`A1`, `A1:B2`, `$A`) are
+just column names here; cell references belong to the free sheet (TECHNICAL §17.4) only. `col(…)` (any case) is for free cells: in a
+column formula its first argument is evaluated (no argument: `invalid`), then its second if given (later arguments are neither
+evaluated nor checked), and then the formula fails with `colOnly`.
+
+**Element-wise rule** (operators, `pow`, `min2`, `max2`, two-column `min`/`max`). Two scalars: f(a, b) when both are present and the
+result is finite, else missing. Otherwise the result is a column; cell i takes cell i of a column operand or the scalar
+itself; it is f(aᵢ, bᵢ) when both are present and that value is finite, else missing. `+ − × ÷` are IEEE-754 double operations; a divisor
+of +0 or −0 gives missing; `^` and `pow` are ECMAScript `Math.pow` (a negative base with a non-integer exponent is NaN, 0 to a negative
+power +Infinity, −0 to a negative odd integer −Infinity, −0 to a positive odd integer −0); comparisons give 1 or 0, with `==` and `!=`
+comparing numbers (−0 equals 0); two texts are never compared (`"a" == "a"` is missing). Unary minus negates (0 ↔ −0) by the
+one-argument rule. *One-argument rule:* a scalar gives f(x) when x is present and f(x) is finite, else missing; a column gives
+f(xᵢ) per present cell, kept only when finite.
+
+| Function | Rule |
+|---|---|
+| `log10`, `ln`, `log`, `exp`, `sqrt`, `abs` | One-argument rule with ECMAScript `Math.log10`, `Math.log` (both `ln` and `log` are the natural logarithm), `Math.exp`, `Math.sqrt` (`sqrt(-0)` = −0), `Math.abs`. Further arguments are evaluated and ignored; a missing argument gives missing. |
+| `round(x, d)` | d absent means 0, otherwise it must be a present number (decision P15): a column, a text, a missing value, NaN or ±Infinity gives `argKind`; t = the integer part of d (toward zero); t outside 0-100 gives `argKind`. Then the one-argument rule with v ↦ ECMAScript `Number(v.toFixed(t))`: v itself when \|v\| ≥ 1e21; otherwise the integer N ≥ 0 for which N / 10^t − \|v\| is closest to zero on the exact binary value of v, a tie taking the larger N (away from zero), written with t decimals, preceded by `-` when v < 0, read back to the nearest double. So `round(2.5)` = 3, `round(-2.5)` = −3, `round(0.125, 2)` = 0.13, `round(1.005, 2)` = 1 (1.005 is below 1.005 in binary), `round(-0.4)` = −0 and `round(-0)` = +0 (−0 is not < 0). Checked against V8 on 4,000 rounded values of the fixtures by an exact integer implementation of this rule. |
+| `pow(x, y)`, `min2(x, y)`, `max2(x, y)` | Element-wise with `Math.pow`, `Math.min`, `Math.max` (`Math.min(0, −0)` and `Math.min(−0, 0)` are −0; `Math.max` of them is 0). |
+| `mean(…)`, `average(…)` | Every argument, pooled as `sum` does (decision P14): the present values of every argument in order (each column in row order, a scalar is one value), summed from +0 left to right, divided by their count; none (also no argument): missing; a non-finite mean is missing. A scalar. |
+| `std(…)`, `stdev(…)` | Every argument pooled as `mean`; fewer than 2 values: missing; else √(Σ (v − m)² / (count − 1)) with m their mean and the sum from +0 in row order. |
+| `median(…)` | Every argument pooled as `mean`: the present values sorted ascending by a stable sort on the difference (−0 and 0 keep their order); odd count: the middle one; even: (lower middle + upper middle) / 2 (missing when that is not finite); none: missing. |
+| `sum(…)`, `count(…)` | Every argument, in order, each column in row order: the present values summed from +0 left to right (none: 0), or counted. |
+| `min(…)`, `max(…)` | Exactly two arguments that are both columns: element-wise as `min2`/`max2`. Otherwise every present value of every argument folded with `Math.min` from +Infinity (`Math.max` from −Infinity); none: missing. |
+| `zscore(x)` | m = `mean(x)`, s = `std(x)` of the whole argument; one-argument rule with v ↦ (v − m) / s when s is a non-zero number, else +0 (s missing, 0 or NaN). |
+| `norm01(x)` | lo and hi folded over the present values of x as `min`/`max`; one-argument rule with q ↦ (q − lo) / (hi − lo) when hi > lo, else +0. |
+| `movavg(x, n)` | x must be a column (`argKind`, checked first); n absent means 3, otherwise n must be a present number of at least 1 (decision P15): a column, a text, a missing value, NaN, ±Infinity or a number below 1 gives `argKind`; h = ⌊n / 2⌋ ≥ 0, so an even n gives the window of n + 1 rows, the same as n + 1 (decision P16). After these checks its additions are charged to the formula's budget (*Cost* below). Cell i is the mean (as `mean`) of the present cells of the rows max(0, i − h) … min(rows − 1, i + h) (the ends are shorter); no present cell: missing; a non-finite mean (an overflow) is missing (decision P17). A one-row window turns −0 into +0. |
+| `diff(x)` | x a column (`argKind`); cell 0 missing; cell i = xᵢ − xᵢ₋₁ when both are present and the difference is finite, else missing. |
+| `cumsum(x)` | x a column (`argKind`); a running sum from +0 over the present cells in row order; cell i = the sum after adding xᵢ when xᵢ is present and the sum is finite, else missing (once the sum overflows, every later cell is missing; the sum itself continues in doubles). |
+| `if(c, a, b)` | All three evaluated. c a column: cell i is missing when cᵢ is missing or absent, else cell i (or the scalar) of a when cᵢ is true and of b otherwise; true and false are ECMAScript ToBoolean of the cell (a number is false only for ±0, a text only when empty). c a scalar (decision P18): it must be a present number, otherwise (missing, text, absent, not finite) the result is missing; a non-zero c gives the whole a and ±0 the whole b. A text or absent cell of the result is missing, and a non-finite cell is missing (decision P17). |
+| `corr(a, b)` | Both columns (`argKind`, a checked first); the pairs with both cells present in row order; fewer than 3: missing; ma and mb their means (as `mean`); one pass from +0: sab += (x − ma)(y − mb), saa += (x − ma)², sbb += (y − mb)²; when saa and sbb are both non-zero (NaN counts as zero) sab / √(saa · sbb), else missing. A scalar. |
+
+*Result of a formula* (`evalColumn`): a scalar fills every row when it is present, and every row is missing otherwise (text, missing,
+absent, not finite); a column keeps its cells, a text or absent cell becoming missing. A missing value gives a missing result everywhere
+except in `sum`/`count`/`mean`/`std`/`median`/`min`/`max` (skipped) and `if` (the rules above).
+
+**Errors** (the key is `fx.<key>` in `i18n.js`; "arg" is the argument the error columns carry):
+
+| Key | When | arg |
+|---|---|---|
+| `noBracket`, `noQuote` | `[` without `]`; a quote without its closing quote | `null` |
+| `badChar` | a character that starts no token (also a lone `.`, `=`, `!`, `:`, `#`, U+0085, U+001C, U+180E, any non-ASCII letter) | the character |
+| `expected` | a missing `)` | `)` |
+| `incomplete` | the formula ends where an operand is needed (also an empty formula) | `null` |
+| `unexpected` | an operand starts with an operator other than `(` or `-` | the operator |
+| `extra` | tokens after a complete formula | the token's text (numbers: `Number::toString`) |
+| `unkFn` | an unknown function | the name, lower-cased |
+| `invalid` | `col()` without arguments (the only case known in a column formula; any other unkeyed error would also give it) | `null` |
+| `colOnly` | `col(…)` in a column formula | `null` |
+| `noCol` | a column name absent from the environment | the name |
+| `argKind` | a column where a number is expected or the reverse (`round`, `movavg`, `diff`, `cumsum`, `corr`); a `round` digits or `movavg` n that is not a present number; `round` digits outside 0-100; `movavg` n below 1 | the function name |
+| `tooManyTokens` | more than 1,024 tokens | `null` |
+| `tooDeep` | nesting above 64 | `null` |
+| `tooManyArgs` | more than 64 arguments in one call | the function name, lower-cased |
+| `tooCostly` | the formula's budget of 10⁸ cell operations runs out, or more than 64 intermediate columns are alive (*Cost* below) | the operator (`-` also for unary minus) or the lower-cased function name at which it happens |
+| `tooLong`, `tooManyCols` | more than 4,096 bytes; position above 256 (decided by the page, never by the method) | `null` |
+
+`circular`, `badRef` and `noCore` belong to the free sheet only. The bounds (decisions Z10 and Z18, `sheet.js::FORMULA_LIMITS`): 4,096
+bytes, 1,024 tokens, depth 64, 64 arguments, 256 computed columns per core, 10⁸ cell operations per formula and 64 intermediate columns
+alive (*Cost*); each excess is an error of that formula only.
+
+**Cost** (decision Z18, card M8.5.8h2; `sheet.js::evalAst`, `kernels/formula.py::evaluate`). Each formula has a budget of 10⁸ cell
+operations (`FORMULA_LIMITS.operations`, `MAX_OPERATIONS`) and a count of live intermediate columns, both starting at 0 (each cell
+formula of the free sheet has its own). R is the number of cells of a column (the core's rows). Each operator and function is charged
+after its operands or arguments have been evaluated and before it runs:
+
+- a binary operator: R when either operand is a column, else 1; unary minus: R for a column operand, else 1;
+- a function other than `movavg` and `col`: the sum over its evaluated arguments of R for a column and 1 for anything else (a number,
+  a text, missing, absent), at least 1 (`sum()` costs 1). It is charged before the function checks its arguments, so beyond the budget
+  `round([a], [a])` is `tooCostly`, not `argKind`;
+- `movavg(x, n)`: after its argument checks (the order of the function row above), its additions A, the sum over the cells i of the
+  length of the window max(0, i − h) … min(R − 1, i + h), computed in closed form in doubles: with h = ⌊n / 2⌋ ≥ 0 (decision P15: n is
+  a present number of at least 1) and r = min(h, R − 1), A = R × (2r + 1) − r × (r + 1). So h ≥ R − 1 adds R²;
+- names, literals and `col(…)` cost nothing.
+
+The charge is added to the total spent (a double; every total up to the bound is an exact integer); when the total exceeds 10⁸ the
+formula fails with `tooCostly` before the operation runs, argument: the operator (`+`, `-`, `*`, `/`, `^`, `<`, `>`, `<=`, `>=`, `==`,
+`!=`; `-` also for unary minus) or the lower-cased function name. *Intermediate columns:* a column produced by an operator or a function
+(not by a name or `col`) is intermediate. When an operator or function has produced its result, the intermediate columns among its
+operands or arguments are released and, when the result is a column, it is alive (also when `if` returns one of its arguments); with
+more than 64 alive (`FORMULA_LIMITS.liveColumns`, `MAX_LIVE_COLUMNS`) the formula fails with `tooCostly`, argument: the operator or
+function that produced the 65th. So `sum([a]+0, …)` with 64 such arguments is accepted, and `[a]*1 + sum(…)` with them fails at the
+last `+` inside `sum`. On 466,033 rows (the largest table of one data column) a formula holds at most 214 element-wise operations of a
+column. Well-formed formulas within these bounds give the same results as without them. The method evaluates with an explicit depth counter and a fixed function table, never `eval`, `exec`, `compile` or a lookup of
+objects by a name taken from the formula (Z10).
+
+**Rules that differ from Python's defaults** (for card M8.5.8h). The character classes are those above, not `re`'s Unicode `\s`, `\d`,
+`\w`; `extra`'s number argument is `Number::toString` (`1e-7`, `1e+21`, `123456789012345680000`, not `repr`'s `1e-07`,
+`1.2345678901234568e+20`); `round` rounds ties away from zero on the exact binary value (not `round()`'s ties to even) with the `-0`
+rule above (`round(-0.4)` is −0, kept: decision P19); `Math.pow` returns NaN or ±Infinity where `**` and `math.pow` return a complex
+number or raise, and the element-wise rules then make it missing (decision P17); `Math.min`/`Math.max` prefer −0 and 0 as stated
+(Python's `min`/`max` return the first argument); sums and means are left folds from +0 in row order (not `sum` of NumPy, `math.fsum` or
+`statistics`); `median` needs a stable sort (NumPy's default sort is not); `log` is the natural logarithm and `sum()` of nothing is 0
+(decision P20); texts are never read as numbers (`round`'s digits and `movavg`'s n need a number, decision P15); an absent argument
+differs from a missing one: the default applies to the absent one and `argKind` to the missing one; a zero product saa · sbb in `corr`
+is a division by zero, which Python raises.
+
+**Differences between the page today and this contract** (recorded by card M8.5.8g, for the interface card):
+
+1. *(Fixed by card M8.5.8n: `computedcolumns.js::applyComputedColumns` looks names up as own properties.)* With `interp` on,
+   `applyComputedColumns` looked a referenced name up with `c.proxies[r]`, which also finds inherited names: a formula
+   naming `constructor`, `toString`, `valueOf`, `hasOwnProperty`, `__proto__`… made `fillLinear` throw a `TypeError` whose browser text
+   was shown and kept in `col.error`; the method gives `noCol`. The generator uses a null-prototype object.
+2. *(Fixed by card M8.5.8j: the publication now merges the core again from its sources.)* With the engine experiment on, `engineAges`
+   published ages by calling `applyCellEdits` and `applyComputedColumns` again on a core
+   whose `proxies` already hold the previous run's computed columns and edited cells: a name used before its formula, or after its
+   formula failed, then finds the previous run's column instead of `noCol`, and each edit's original value (`o`) is overwritten by the
+   edited one. This contract follows a fresh merge (`afterMerge`).
+3. *(Removed by card M8.5.8p3, decision P17: a value that is not a finite number is missing at every step in both implementations.)*
+4. *(Fixed by card M8.5.8n.)* A core column holding NaN, ±Infinity or a non-number is sent missing, whereas JavaScript's `fillLinear`
+   took it as an anchor. The interface itself writes only finite numbers or missing values (an edited cell must be a finite number), but
+   a project file can hold a text or a boolean in an imported, manual or record column or in a cell edit (JSON has no NaN or Infinity); the
+   JavaScript path now reads every such cell of a core column (and of the axis, `depth` and `age`) as missing, as the method receives it.
+5. *(Decided by card M8.5.8n.)* A core without rows cannot be sent (§4: a table has at least one row). The page sends nothing for it and
+   shows what it shows without the engine: every applying formula's column empty, and the formulas' errors (syntax, `noCol`, `argKind`…)
+   from `sheet.js` on zero rows; no numeric value is computed.
+6. *(Fixed by card M8.5.8p3, decision P21: `sheet.js::tokenize` reports the whole character in `badChar`, as the method does.)* A lone
+   surrogate in a formula or a name reaches the method as U+FFFD (§9.11, `TextEncoder`); no fixture contains one.
+
+**Errors travel as result columns** (decided by the maintainer on 28 November 2026, option (b); card M8.5.8h). Z12 first sent each
+error as `{index, key, arg}` in the summary with the argument cut to 128 bytes, but 256 errors cannot fit the 8 KiB of §9.3 (about 50
+entries with long arguments fit). The keys and the complete arguments are therefore the three error columns above and the summary holds
+only their number; the fixtures record each error's key and full argument (`full_args` where the cut changed it), so they serve this
+format. The parser's token-text quirks are ported as they are (same decision).
+
+### 9.13 Method `multiproxy.labels/1`
+
+**State: specified and implemented on 9 December 2026 (card M8.5.10, `kernels/samples.py`, `methods/multiproxy_labels.py`, `app/js/enginesamples.js`); used when the engine experiment is enabled.** It evaluates described-interval labels and rule-based labels for every target layer on the resampled sample matrix (decisions W4, W6, W17).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `multiproxy.labels/1`; scope `project` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| Inputs (`core0..core<K-1>`, `intervals`) | Same `core0..core<K-1>` table family (`0 ≤ K ≤ 128`) and optional `intervals` table (`core, layer, cat, axis, from, to`) as `multiproxy.samples/1` (§9.9). |
+| `settings` | `utf8json`, closed object. Includes all common sample fields of §9.9 (`version`, `axis`, `step`, `scaling`, `missing`, `max_gap`, `features`, `ratios`, `logs`, `cores`, optional `resample`), plus: `layers` (list of `{cats, as_feature, as_label}`, at most 128 layers, `sum(cats) ≤ 128`, at least 1 layer with `as_label: true` (`TL ≥ 1`), and `2 × TL ≤ 256`), optional `feature_names` (list of `≤ 256` non-empty UTF-8 strings each `≤ 256` bytes, length `len(features) + sum(feature_layer_cats)` starting with `features`; defaults to `features` followed by `"layer<orig_idx>: cat<cat_idx>"`), and `rules` (list of `≤ 256` objects `{layer, cat, enabled, conds}` with `layer` in `0..len(layers)−1`, `cat` in `0..layers[layer].cats−1`, boolean `enabled`, and `≤ 16` conditions `{feature, op, value}` where `feature` is non-empty UTF-8 `≤ 256` bytes, `op` is `"z>"`, `"z<"`, `">"`, or `"<"`, and `value` is a finite number). |
+| Worker sample cache (W4) | Shares the bounded LRU `SamplesResult` cache (`4` entries, `16 MiB`) with `multiproxy.samples/1`. Keyed by `core<k>` SHA-256 hashes, sample settings, and `feature_intervals_fingerprint` (SHA-256 over intervals whose layer has `as_feature: true` only), so target-only interval edits and rule edits hit the cached samples without recomputing `build_samples`. |
+| Output table `labels` | `2 × TL` columns `iv0, rule0, ..., iv<TL−1>, rule<TL−1>`, one row per sample (`N` rows). Each slot holds a category index (`0..cats−1`) or missing (`valid = 0`). `iv<m>` is the first described interval `[from, to)` in order matching the sample on target layer `m` (after clamped conversion to `axis` if needed); `rule<m>` is the category index of the first enabled rule for target layer `m` whose conditions all hold. |
+| Rule evaluation (W17) | For numerical features, `z>` / `z<` compare per-core `zc` when `raw_valid` is true and `>` / `<` compare `raw` when `raw_valid` is true (a missing value never matches). For 0/1 interval-layer feature columns, both `z` and raw operators compare the 0 or 1 value directly (no z-score). Rules with empty `conds` or at least one condition naming a variable absent from `feature_names` never match; absent-variable conditions are counted per rule rather than failing silently. |
+| `dimensions` | `{"samples": N, "layers": TL, "rules": R}`. |
+| `summary` | `{"samples": N, "rules": R, "missing_var_counts": [c_0, ..., c_{R-1}]}` where `c_r` is the number of conditions in rule `r` whose `feature` is absent from `feature_names`. |
+| Tolerance (decision Y4, W1) | Exact category indices (`iv<m>`, `rule<m>`), missing patterns, `dimensions` and `summary` (for `"interpolate"` on matching inputs). |
+| Refusals | `INVALID_REQUEST` (missing target layer `TL < 1`, malformed `layers`/`feature_names`/`rules`/conditions, or §9.9 input errors), `UNSUPPORTED_INPUT` (bad versions), `LIMIT_EXCEEDED` (`> 128` layers, `> 128` total categories, `2 × TL > 256`, `> 256` rules, `> 16` conditions per rule, `> 256`-byte names, `> 1,000,000` grid points, `> 1,048,576` rows, or `2 × TL × N × 9 > 8 MiB`). |

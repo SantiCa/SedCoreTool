@@ -165,7 +165,14 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `tiledit.js` | Editing the masks of tiled sections (card M8.4.16): the edit window (`EditWindow`: whole level-0 mask tiles as flat arrays, written back tile by tile; `windowRange`, `WINDOW_TILES`) and object statistics kept per tile and summed per object (`tileStats`, `TiledObjectStats` with its budget `STATS_BUDGET_BYTES`, card M8.4.37, `affectedTiles`, `tilesUnder`, `TiledStatsRunner`: published per object only when current, tiles prioritised for an operation, card M8.4.28) | Yes |
 | `coremerge.js` | Joining the tables of one core from several projects in the units of the first one, with disagreeing values counted (card Q3; moved out of `app.js`) | Yes |
 | `coredata.js` | Merging a core's image intervals, external records, imported data and manual columns onto the union of depths or ages (card M8.5.7; moved out of `app.js`) | Yes |
-| `engineages.js` | Per-core row-age state (`pending`, `ready`, `error`) and publication for `core.ages/1` when the engine experiment is on, preserving imported ages and superseding stale revisions without JavaScript fallback (card M8.5.8) | Yes |
+| `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns, the error-text function and, with the engine experiment on, `enginecolumns.js` passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`); each core's formula errors at run time (`formulaErrorOf`, `formulaErrorCores` for the column form; card M8.5.8p4); `freeCellColumn`, the column a free-sheet `COL()` reads (card M8.5.8n) | Yes |
+| `enginecolumns.js` | With the engine experiment on, the computed columns of a core from `core.columns/1`: `columnsRequest` (the formulas and columns the page sends, also used by the fixtures' generator), `decodeColumnErrors` (the packed error columns), per-core state `core.columnsAnalysis` (`pending`, `ready`, `error`), kept by inputs, superseded by revision, through the `corejobs.js` gate, waiting for the core's pending age model, record depths and (when named) ages and sending nothing while those depths or ages failed, without JavaScript fallback (card M8.5.8n) | Yes |
+| `enginesamples.js` | With the engine experiment on, project-scope Multiproxy samples, statistics and labels from `multiproxy.samples/1` and `multiproxy.labels/1` (`createEngineSamples`, `samplesRequest`, `labelsRequest`, `rebuildSamples`, `decodeLabels`, `composeLabels`), plus `coreRowAges` (W14 pending-age guard) and `resampleSettingOnLoad` (W8 validation); keeps core tables resident, caches samples separately from labels (W4), and uses no JavaScript fallback (card M8.5.10) | Yes |
+| `agemodel.js` | Status line of a parsed age model (`describeAgeModel`, with the engine's pending or error part when the experiment is on) and a Bacon table as the age-box text with its comment header (`baconAgeText`; `baconRowsText` from the numbers of `core.bacon/1` with the same template; `baconBoxText` builds the options and translated labels and converts by either path) (card M8.5.8k; moved out of `app.js`); the saved age fields normalised on load (`savedAgeFields`, decision Z8, card M8.5.8m); the repair of texts saved with the old ÷1000 «yr BP» conversion (`uneditedOldConversion`, `repairYrBpBacon`, decision P12, card M8.5.8p2) | Yes |
+| `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
+| `enginedepths.js` | Per-core state (`pending`, `ready`, `error`) and publication for `core.depths/1` when the engine experiment is on: the depths of a core's age-axis record series, one request per core through the `corejobs.js` gate, kept by inputs and superseded by revision, without JavaScript fallback; `coreEngineNotice` and `coreEnginePending` give the Data tab's banner and the CSV exports the state of age models, ages and depths together (cards M8.5.8l, M8.5.8m) | Yes |
+| `engineagemodel.js` | With the engine experiment on, a core's age model from `core.age_model/1` (per-core state `core.ageModelAnalysis`: `pending`, `ready`, `error`; the model last published is kept while a newer text is pending or after a failure, none at opening; an unchanged text is not sent again; superseded by revision; no JavaScript fallback) and an opened Bacon table's rows from `core.bacon/1`; texts sent through `engineclient.js::runWithText`, jobs through the `corejobs.js` gate (card M8.5.8m) | Yes |
+| `engineages.js` | Per-core row-age state (`pending`, `ready`, `error`) and publication for `core.ages/1` when the engine experiment is on, preserving imported ages and superseding stale revisions without JavaScript fallback (card M8.5.8); with a gate from `corejobs.js` each core's table uploads and `core.ages/1` run wait for a place (card M8.5.8a) | Yes |
 | `tiledview.js` | The viewer of tiled sections (card M8.4.30 step 4): working image from the pyramid, tile cache and schedulers, mask overlay, the dialog of a long build or copy; context object from `app.js` | No (controller) |
 | `tiledtools.js` | Editing tiled sections (card M8.4.30 step 3): strokes on edit windows, undo and redo of tiled edits, wand, lasso, scissors and object operations, the wait for objects' statistics; context object from `app.js` | No (controller) |
 | `tiledstate.js` | One tiled section's state behind the page (card M8.4.30 step 2): per-tile object statistics, row counts and interval table, reads of level-0 pixels and dropped mask tiles, mask sends to the engine's store; context object from `app.js` | No (controller) |
@@ -193,7 +200,7 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `learn.js` | Ichnotaxa classifier (k-NN with novelty rejection; Random Forest and Bayes wrappers), evaluation, final-test metrics | ✓ |
 | `mlsettings.js` | Load-time validation of classifier settings: `sanitizeIchnoMl`, `sanitizeGeoClassifier`, `GEO_PARAMS` | ✓ |
 | `log.js` | Core column: table parsing, axes, ticks, SVG and CSV of a window, distribution figure | ✓ |
-| `geo.js` | Multiproxy: samples, interval layers, labels, Random Forest, k-NN, Bayes, neural network, k-means, cross-validation, maps | ✓ |
+| `geo.js` | Multiproxy: imported tables merged into a core (`planCoreImport`, by the age model of an imported age text; card M8.5.8p4), samples, interval layers, labels, Random Forest, k-NN, Bayes, neural network, k-means, cross-validation, maps | ✓ |
 | `interp.js` | Gridding of scattered values for maps (inverse distance, triangulation, splines, kriging…) and map projections | ✓ |
 | `locmap.js` | Core location map: coordinate reference systems, frame, grid, scale | ✓ |
 | `plot.js` | Plots of the Data tab (stratigraphic log, XY, fits) | ✓ |
@@ -236,11 +243,11 @@ float32 NCHW tensors adapt to the existing tiling engine. The module has strict 
 import of app.js or access to browser globals; it is included after unet.js in the standalone build.
 
 Python package (`src/sedcoretool/`): `io.py` (images and masks), `segmentation.py` (masks from a threshold, a
-colour palette or a U-Net), `kernels/` (pure array primitives: intervals, counting, index tiers, age interpolation; §25.2),
-`methods/` (versioned scientific methods for the engine, for now `section.intervals/1` and `core.ages/1`, and in `validation.py` the strict input checks they
+colour palette or a U-Net), `kernels/` (pure array primitives: intervals, counting, index tiers, age interpolation and its inverse, in `jstext.py` the ECMAScript rules of `Number()`, `trim`, `split` and `toPrecision(8)`, and in `formula.py` the formula language of computed columns, §17.3; §25.2),
+`methods/` (versioned scientific methods for the engine, for now `section.intervals/1`, `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1`, and in `validation.py` the strict input checks they
 share, including `table`, the decoder of record tables of card M8.4.10; §25.2),
 `pipeline.py` (intervals, percentages, indices), `indices.py` (BI and ii schemes),
-`depth.py` (depth and age), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
+`depth.py` (depth and age), `records.py` (age models of records read from text and applied to depths and ages; §25.2), `formulas.py` (computed columns over a DataFrame; §25.2), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
 `unet/` (U-Net dataset, training, evaluation, prediction, tiling and metrics), `engine/` (experimental desktop
 engine process: framing, staged buffers, coordinator and isolated worker; §26.2), `store/` (the tile store's pixel pyramids:
 `format.py`, `tiles.py`, `source.py`, `pyramid.py`, `identity.py`; and its mask tiles: `masks.py`; §26.4).
@@ -251,7 +258,7 @@ client, page bridge, framing and bundled-runtime verification; §26.2–§26.3),
 §26.3), `trainer.js` and `model-store.js` (U-Net training and model generations; §9.3), `diagnostics.js` (§26.1)
 and `scripts/` (preparation, build and package checks).
 
-Tools (`tools/`): `check_all.py` runs the end-of-session checks of the development guide §3 one after another and prints one line per check; the full output of each goes to a log file, and the exit code is non-zero if a check failed or a tool is missing (tests: `tests/test_check_all.py`). `make_core_ages_fixtures.mjs` writes the reference fixtures of `core.ages/1` to `tests/fixtures/core_ages/` from `core.js` (§31.1).
+Tools (`tools/`): `check_all.py` runs the end-of-session checks of the development guide §3 one after another and prints one line per check; the full output of each goes to a log file, and the exit code is non-zero if a check failed or a tool is missing (tests: `tests/test_check_all.py`). `make_core_ages_fixtures.mjs` writes the reference fixtures of `core.ages/1` to `tests/fixtures/core_ages/` from `core.js` (§31.1); `make_core_depths_fixtures.mjs` writes those of `core.depths/1` to `tests/fixtures/core_depths/` from `log.js::invertModel` and `toAxis` (contract §9.10).
 
 ### 1.5 Names and compatibility
 
@@ -471,24 +478,51 @@ finite pairs. Age reversals remain flagged by the program rather than silently c
 
 Implementation: `depth.py::depth_to_age` (Python) and `core.js::parseAgeModel, interpAge, interpAgeRange,
 baconToAgeText` (program); engine method `core.ages/1` (`methods/core_ages.py`, [contract §9.8](roadmap-engine-contract.md)), which applies a
-validated model to a table of depths without extrapolation and matches the program's reference fixtures within 1e-9 age units. The interface does not request it yet.
+validated model to a table of depths without extrapolation and matches the program's reference fixtures within 1e-9 age units. With the engine experiment on, the interface requests it for each core (`engineages.js`, card M8.5.8).
+Engine methods `core.age_model/1` (`methods/core_age_model.py`) and `core.bacon/1` (`methods/core_bacon.py`, [contract §9.11](roadmap-engine-contract.md))
+read the age-model text and convert a Bacon table as `parseAgeModelDetailed` and `baconToAgeText` do, with the ECMAScript number, whitespace
+and `toPrecision(8)` rules of `kernels/jstext.py`; they reproduce the reference fixtures of `tests/fixtures/age_model/` bit for bit. A Bacon table whose
+converted value is not finite (a depth beyond about 1.8e307 mm) is refused by both `core.bacon/1` and `baconToAgeText`
+(`UNSUPPORTED_INPUT` on `table_text`; fixture `bacon-depth-overflow-mm`): the page shows the refusal and writes nothing, with the engine on
+or off. With the engine experiment on, the interface requests them (`engineagemodel.js`, card M8.5.8m):
+the age box, project opening and imported cores send the text to `core.age_model/1` (an empty text is not sent and means no model); while a
+parse is pending the core keeps the model last published for it (none at opening) and the age status says so; a failure is shown in the
+status and the Data tab, keeps the last model and computes nothing in JavaScript. An opened Bacon table goes to `core.bacon/1`, and the page
+writes the box text from its numbers with the same template, so the saved text is byte-identical; a refusal is shown and writes nothing.
+On load, in both modes, a saved `age.text` or `age.bacon` that is not text becomes empty and a `center` other than `median`/`mean`
+becomes `median` (decision Z8; malformed files only).
 
-- **Input:** pairs `(depth, age)`, sorted by depth. Separators may be comma, semicolon, tab or space; lines that
-  are not numeric and lines starting with `#` are ignored. If a line uses `;` or tab, the comma is the decimal
-  separator (`10,5;3,2`). If the first line is a header, columns are chosen by name (depth: `depth`, `prof…`,
-  `mcd`, `mbsf`, `ccsf`; age: `age`, `edad`, `median`, `mean`, `cal…`; range: `min`/`lower`/`2.5` and
-  `max`/`upper`/`97.5`).
+- **Input:** pairs `(depth, age)`, sorted by depth. A line ends at a line feed, a carriage return or both (so a file with old
+  Macintosh line ends is read). Separators may be comma, semicolon, tab or space; lines that are not numeric and lines starting
+  with `#` are ignored. If a line uses `;` or tab, the comma is the decimal separator (`10,5;3,2`). An empty cell is not a number.
+  A first line is a header when one of its cells is not a number at all (a line holding `Infinity` is data). Its columns are chosen
+  by name: range first (minimum: `min`, `mín`, `lower`, `low`, `age min`, `edad mín`, `2.5`; maximum: `max`, `máx`, `upper`, `high`,
+  `age max`, `edad máx`, `97.5`; `_`, a space or nothing may separate the words), then the age (`age`, `edad`, `median`, `mean`,
+  `cal…`; never a range column), then the depth (`depth`, `prof…`, `mcd`, `mbsf`, `cmcd`, `ccsf`, `z…`; none of those three). A depth
+  or age that no name gives is the first column that is not one of the others (so `Age, Tiefe` reads the second column as the depth,
+  and the `best` column of `depth,min.95%,max.95%,best,accrate` as the age).
 - **Age range (program):** each line may carry two more columns, minimum and maximum age (for example the 95 %
   range of Bacon). They are used only if every line has them. Without a header, the third and fourth columns are
-  taken as a range only if, in every row, they contain the age. They are interpolated like the central age, exported
+  taken as a range only if, in every row, they contain the age. A line with fewer cells than a range column counts as an empty cell
+  there, so `5,10` and `5,10,` are the same row. They are interpolated like the central age, exported
   as `age_min` and `age_max`, and drawn as an "Age uncertainty" column (max − min) in the core column and figures. The
   central age (median or mean) is the one used for the age axis.
 - **Bacon output (program):** the `*_ages.txt` table of rbacon (`depth min max median mean`; depth in cm, age in
-  cal yr BP) is converted to the depth units of the core (÷ cm per unit) and to the chosen age units (÷ 1, 1000 or
-  10⁶), with the median (or the mean) as the central age. The program does not run Bacon and does not use the MCMC
+  cal yr BP) is converted to the depth units of the core (÷ cm per unit) and to the chosen age units (÷ the years per unit of
+  `core.js::AGE_YEARS`: 1 for `a` and `yr BP`, 1000 for `ka`, 10⁶ for `Ma`), with the median (or the mean) as the central age. The lines and cells are read as in an age-model text (`;` or tab with
+  decimal commas, an empty cell drops its row, `#` lines are skipped before and after the header). The program does not run Bacon and does not use the MCMC
   iterations: age and range at each depth are **interpolated linearly between the rows** of the Bacon table, so
   between rows the range is an approximation. If a pasted table has the Bacon header, the program says it must be
   opened with the file button so that units are converted. The Python package does not read range columns.
+  Changing the centre or the age unit of a core with a stored table converts the table again (header included); a plain age text
+  is only relabelled when the unit changes. If the conversion is refused, nothing changes and the unit select goes back.
+- **Projects saved with ages ÷ 1000 in `yr BP`** (`agemodel.js::repairYrBpBacon`): before card M8.5.8p2 a Bacon table opened in
+  `yr BP` was divided by 1000. On load, for each core in `yr BP` with a stored table, the table is converted again with the divisor
+  1000 (by `baconToAgeText`, or `core.bacon/1` with the engine experiment on); only when the saved text is exactly that box text (the
+  two comment lines of the Spanish or English header, any file name, then exactly those data lines, joined by `\n`) is the table
+  converted with the divisor 1 and the text replaced under the same file name. A message names the corrected cores; the new text is
+  written at the next save. Any other text (edited by the user, or of another centre or depth unit) is left as it is; a refused
+  conversion changes nothing and is shown.
 - **Age of each interval:** **linear interpolation** between the two model points around the centre depth of the
   interval.
 - **Outside the model range:** no value in the program; in Python `NaN`, or linear extrapolation with the slope of
@@ -1228,6 +1262,9 @@ external records and interval bands, in depth or age.
   not drawn.
 - To go from age to depth the inverted model is used (age→depth pairs sorted by age), which **assumes that age
   increases with depth**.
+- The engine method `core.depths/1` ([contract §9.10](roadmap-engine-contract.md), `methods/core_depths.py`) implements this inverse
+  and reproduces the program's results bit for bit. With the engine experiment on, the interface requests it for the depths of
+  age-axis records in a core's merged table (`enginedepths.js`, §17.1); drawing still converts with `log.js::toAxis`.
 
 ### 15.3 Window
 The user chooses from–to on the active axis. Intervals overlapping the window are drawn and everything is clipped
@@ -1355,7 +1392,7 @@ the value at the centre suits a record sampled about as finely as the intervals 
 ## 16. External records
 
 When two imported tables for the same core contain ages but no depths, matching age rows retain both sets of variables. If their age axes differ, their rows are combined in age order, with missing values for variables absent from each source.
-When an age-only table is combined with a depth-based table, the core's age model (or the paired ages and depths in the tables) converts the age-only rows to depth. The relation must be strictly increasing and cover every age to be converted; otherwise the import for that core is refused and its existing data are kept. Values are not extrapolated.
+When an age-only table is combined with a depth-based table, the core's age model (or the paired ages and depths in the tables) converts the age-only rows to depth. When the import brings an age text for the core, the model of that text is used, not the core's previous one; without the engine experiment it is parsed in JavaScript, with it the import waits for `core.age_model/1` of that text, and if the engine refuses or fails the import of that core is refused with the engine's error and nothing is written for it (its text, imported data and model stay as they were). The relation must be strictly increasing and cover every age to be converted; otherwise the import for that core is refused and its existing data are kept. Values are not extrapolated. An import interrupted while it waits (the project closed or the core deleted) writes nothing. Implementation: `geo.js::planCoreImport, importAgeModel, engineImportAgeModel, mergeCoreImport, mergeMixedImports`, written into the core by `multiproxy.js::addImported`.
 
 Implementation: `log.js::parseTable, decodeText, guessAxisColumn`, `exportio.js::recordSeries` and `app.js` (records
 dialog). External records are any measured down-core series added to a core (XRF, colour, susceptibility…).
@@ -1377,6 +1414,7 @@ dialog). External records are any measured down-core series added to a core (XRF
     like `1,250` is ambiguous (1.25 or 1250): it is read with a decimal comma, as before, and named in the warning;
   - thousands separators: `1.234,5` with decimal comma, `1,234.5` without it, and `1 234,5`; * a first group of `0` is never a
     thousands group (`0.500` is 0.5);
+  - lines end at a line feed, a carriage return or both (a file with old Macintosh line ends is read);
   - header if the first row contains any non-numeric text; * repeated header names get ` (2)`, ` (3)`…;
   - lines starting with `#` are ignored;
   - * cells equal to a missing-value code (-999, -999.25, -9999; `MISSING_CODES`) are empty;
@@ -1396,7 +1434,8 @@ dialog). External records are any measured down-core series added to a core (XRF
   has a colour, visibility and an option to reverse its axis.
 - **Units** (card Q3): the dialog asks the unit of the axis column (mm, cm or m for depth; a, ka or Ma for age), proposed from its header
   (`core.js::guessRecordUnit`: `mbsf`, `mcd`, `CCSF`, `(m)` → m; `cm`; `mm`; `ka`, `kyr` → ka; `Ma` → Ma; `yr`, `BP` → a) or, when the header
-  does not say, the core's own unit. The axis is converted on adding (`unitFactor`) to the unit of the open core's uppermost section, or to
+  does not say, the core's own unit (`a` for a core in `yr BP`, which counts years as `a`; `core.js::recordUnitOption`). Age factors come
+  from `core.js::AGE_YEARS` (`a` and `yr BP` 1, `ka` 1000, `Ma` 10⁶), also for the age axis of the core column (`ageAxisDisplay`). The axis is converted on adding (`unitFactor`) to the unit of the open core's uppermost section, or to
   the age model's unit, and the chosen unit is kept with the record (`unit`). A record that then lies wholly outside the core's depths (or
   the age model's ages) is reported («check the unit»). Records added before card Q3 have no `unit` and are left as they were.
 
@@ -1409,17 +1448,28 @@ Implementation: `sheet.js::parseFormula, evalColumn, evalCells, fillLinear`, `pl
 ### 17.1 The data of a core
 All the data of a core are joined into one table, sorted by depth (`refreshCoreData`): (1) the bioturbation of the
 images per interval (%, BI, ii, % per ichnotaxon; in the units of the core), (2) external records (those in age are
-converted to depth with the inverted age model), (3) imported data and (4) manual columns; then computed columns are
+converted to depth with the inverted age model; with the engine experiment on, by `core.depths/1`, contract §9.10, with
+bit-identical depths), (3) imported data and (4) manual columns; then computed columns are
 applied. Each row carries the depth of its value; the age is that of the imported data if present, otherwise that
 of the age model. A core without any depth (age only) is stored by age only. Each column remembers its origin (`src`:
-imported, record, from images, manual, computed), which the Data tab shows as a coloured tag.
+imported, record, from images, manual, computed), which the Data tab shows as a coloured tag. A column name read from a
+file is always an own column of the core (a column called `__proto__` included).
+
+With the engine experiment on (`enginedepths.js`), all age-axis series of a core go in one `core.depths/1` request (their ages
+concatenated into one `age` column, split back per series). Until it answers, those series are left out of the merged table and
+the Data tab shows the pending note; a failure shows the translated error with **Retry** (which restarts the engine once and runs the
+failed age and depth requests again), and nothing is computed in JavaScript. When the depths arrive the core is merged again from its
+sources, and its row ages are then requested for the new rows. Without an age model, or with no age-axis series, nothing is sent.
+CSV exports wait for pending ages and depths.
 
 ### 17.2 Table and editing
 The table shows the active core or all cores: depth, age, columns ordered by origin and, if asked, the category of
 each interval layer at that row; it exports to CSV. Manual columns (`core.user`) are edited directly. With **Allow
 editing values**, any value that is not in a computed column can be changed; the change is stored apart from the
 original in `core.edits[column][depth] = {v, o, at}` (new value, original value, date), applied to the combined data
-before computed columns (`applyCellEdits`), marked in the table and listed in the CSV header (`# edited by hand: …`).
+before computed columns (`computedcolumns.js::applyCellEdits`), marked in the table and listed in the CSV header (`# edited by hand: …`).
+With the engine experiment on, a core is merged again from its sources when its engine ages arrive, so edits and computed columns
+always run once on freshly merged data and `o` is the merged value before the edit.
 
 `datatab.js::tableModel(limit)` prepares numeric row values and interval labels only for the displayed prefix,
 initially 400 rows across the selected cores. **Show more** raises the limit by 1,000. The total count still
@@ -1468,17 +1518,62 @@ and validation. Changing the default and removing the flag requires the maintain
 ### 17.3 Computed columns
 One formula per column (`sheet.js::evalColumn`), evaluated row by row over the core. Operators `+ − * / ^` and
 comparisons (`< > <= >= == !=`, giving 1/0); names without spaces or in brackets (`[XRF Ba/Ti]`), `depth`, `age`.
-Functions: `log10, ln, exp, sqrt, abs, round, pow, min, max` (element-wise with two columns), `mean, std` (sample
-standard deviation, n − 1), `median, sum, count, zscore` ((x − mean) / sample standard deviation), `norm01`,
-`movavg(x, n)` (centred mean of n rows), `diff, cumsum, if(c, a, b)`, `corr`. A missing value gives a missing
-result; so does division by 0. By default (`interp`), each column used is interpolated linearly to the depth of each
-row between its neighbouring values, without extrapolating (`sheet.js::fillLinear`), because each record is measured
-at its own depths. Computed columns can apply to all cores or to one, are recalculated automatically and are
-available as variables in Multiproxy.
+Functions: `log10, ln` and `log` (both the natural logarithm), `exp, sqrt, abs, round(x, d)` (0 to 100 decimals),
+`pow, min, max` (element-wise with two columns), `mean` (also `average`), `std` (also `stdev`; sample standard deviation,
+n − 1) and `median` (each takes every argument and pools their present values, as `sum` does; `sum` and `count` also take
+all arguments, and `sum()` of nothing is 0), `zscore` ((x − mean) / sample standard deviation), `norm01`, `movavg(x, n)`
+(centred mean of the 2⌊n/2⌋ + 1 rows around each row, fewer at the ends, so an even n gives the window of n + 1 rows; n = 3
+by default, otherwise a number of at least 1), `diff, cumsum, if(c, a, b)` (a column condition picks row by row and a
+missing condition gives a missing value; a single condition picks the whole argument `a` when it is a non-zero number and `b`
+when it is 0, and gives a missing value when it is missing, text or not a finite number), `corr`. A missing value gives a
+missing result; so does division by 0, and so does a text result (`if(c, "a", "b")`). A value that is not a finite number (an
+overflow such as `exp(1000)` or a sum beyond 1.8e308, a domain error such as `sqrt(-1)` or `ln(0)`, the literal `1e400`) is
+missing at every step, in a single value as in every cell a function produces, so a computed column holds only numbers and
+missing values. Only operator tokens act as operators: a string or a bracketed name such as `"^"` or `[-]` is an operand
+(`2 "^" 3` is a syntax error; `[-]` is the column named `-`). `round(-0.4)` is −0, written `0`. Function and
+column names are looked up only among the defined functions and the core's columns (never `constructor`,
+`toString`…: `noCol`, with `interp` on or off). A cell of a core's column that is not a finite number (a text or a boolean
+from a project file) is read by formulas as a missing value, also by `fillLinear`. A column given where a number is expected (`round(x, d)` with a column `d`, `movavg(x, n)` with a column
+`n`), a number where a column is expected (`movavg`, `diff`, `cumsum`, `corr`), a `d` or `n` that is not a present number
+(text, missing, NaN or infinite), `round` decimals (their integer part) outside 0-100 or a `movavg` n below 1 give
+the error `argKind`; any other failure gives `invalid`. Because formulas are read from project files, they are bounded
+(`sheet.js::FORMULA_LIMITS`): at most 4,096 UTF-8 bytes and 1,024 tokens, nesting (parentheses, calls, unary minus,
+`^`) at most 64 deep, at most 64 arguments per call and at most 256 computed columns per core. Each formula also has a
+budget of 10⁸ cell operations: an operator costs the rows of its column (1 for two single values), a function the cells of
+its arguments and `movavg` its additions (the sum of its window lengths, ends included); and at most 64
+computed intermediate columns may wait at once for the operator or function that uses them. Each excess (error
+`tooCostly`) is an error of that column only; the engine contract §9.12 "Cost" gives the exact counting. On opening a project, saved
+computed columns are kept only when the name is non-empty text of at most 256 UTF-8 bytes and not `__proto__`, the
+formula is text, the core is text or absent and `interp` is true, false or absent (`sheet.js::cleanSheetColumns`); the
+others are dropped and a message says how many. A formula's errors belong to each core: each core keeps, while the program runs, the
+error text of every column that fails in it (`core.formulaErrors`), and the column's form lists the cores where it fails with their
+errors (the first five, then how many more). These errors are never saved; an `error` field of a column in a project saved by an
+earlier version is ignored on opening. By default
+(`interp`), each column used is interpolated linearly to the depth of each row between its neighbouring values, without
+extrapolating (`sheet.js::fillLinear`), because each record is measured at its own depths. Computed columns can apply
+to all cores or to one, are recalculated automatically and are available as variables in Multiproxy.
+
+Implementation: `sheet.js::parseFormula, evalColumn, formulaRefs, fillLinear` with `computedcolumns.js::applyComputedColumns` (program);
+engine method `core.columns/1` (`methods/core_columns.py`, with the tokenizer, parser, evaluator and `fillLinear` in
+`kernels/formula.py`; [contract §9.12](roadmap-engine-contract.md)), which evaluates one core's formulas in order without `eval` or
+any lookup of Python objects by a name taken from a formula, returns each error's key and full argument in result columns, and
+reproduces the 62 reference fixtures of `tests/fixtures/core_columns/` within decision Z11. With the engine experiment on, the interface
+requests it for each core with at least one row (`enginecolumns.js`; the request is `enginecolumns.js::columnsRequest`): formulas beyond
+the 256th of a core (`tooManyCols`) or longer than 4,096 bytes (`tooLong`) are refused by the page and not sent; the core's columns the
+formulas name are sent with every value that is not a finite number missing. A core waits while its age model or record depths are
+being computed, and while its row ages are when a formula names `age`; while its record depths (or its named ages) failed it sends
+nothing and the Data tab shows that error. While the request is pending or after it failed, each sent
+formula's column is shown empty (unless a core column has its name) and the core keeps that column's last error text, and the Data tab shows the pending state
+or the error with Retry; the Data tab's CSV, the plot CSV and the Multiproxy CSV wait for it. The result's columns replace the
+columns by name in order, as in JavaScript; each error's key and argument are written with the same text as in JavaScript (a
+character outside the BMP in `badChar` is shown whole in both), so each core shows the same errors with the engine on and off. A core without rows is not sent: its columns are
+empty and its formulas' errors are shown as without the engine. Nothing is computed in JavaScript instead of a pending or failed request.
 
 ### 17.4 Free sheet
 `sheet.js::evalCells`: cells A1… with a number, text or a formula starting with `=`; references, ranges `A1:B5`, the
-same functions and `COL("column", "core")`, which returns a column of a core (by default the active one); a cell
+same functions (with the rules of §17.3: `MEAN`, `STD` and `MEDIAN` take every argument, as a spreadsheet's `AVERAGE`,
+`STDEV` and `MEDIAN` do) and `COL("column", "core")`, which returns an own column of a core (by default the active one; `depth`
+and `age` are its axes; any other name, `constructor` and `toString` included, that is not a column gives `noCol`); a cell
 receiving a column shows its mean. Circular references give an error.
 
 ### 17.5 Plots
@@ -1538,11 +1633,11 @@ comes from the age model. In this way the ichnological interpretation becomes da
 `buildSamples(cores, cfg)`:
 1. **Axis** (`axis`): age or depth. The age of a core is its age column or, if there is none, its age model applied to
    depth (`coreAges`).
-2. **Common grid** per core: from `ceil(min/step)·step` to the maximum, every `step` (1 by default).
-3. **Linear resampling** (`resample`): interpolation between the two neighbouring samples; empty outside the core's
-   range (no extrapolation) or if the two neighbours are farther apart than `maxGap` (by default `autoGap` =
-   3 × the median spacing of the real samples of that series, also used when the interface field is blank). Exact
-   observations are retained even when an adjacent gap exceeds that limit.
+2. **Common grid** per core: from `ceil(min/step)·step` to the maximum, every `step` (1 by default). Sample settings read from a project file are validated on load (`geo.js::sampleSettingsOnLoad`, card M8.5.9a; `enginesamples.js::resampleSettingOnLoad`, card M8.5.10): a non-finite or non-positive `step` resets to `1`, a non-finite or negative `maxGap` (other than `null`) resets to `null`, and invalid `axis`, `scaling`, `missing` or `resample` values reset to their defaults (`load.mlReset` toast). Before allocating grids or samples, the sample builder counts the grid points across all cores (`countSampleGridPoints` in JS; `count_grid_points` in Python) and refuses any request above **1,000,000** points (`geo.tooManySamples` / `LIMIT_EXCEEDED`).
+3. **Resampling** (`resample`, optional `geo.settings.resample`, default `interpolate`):
+   - `interpolate`: linear interpolation between the two neighbouring samples; empty outside the core's range (no extrapolation) or if the two neighbours are farther apart than `maxGap` (by default `autoGap` = `3 ×` the median spacing of the real samples of that series, also used when the interface field is blank). Exact observations are retained even when an adjacent gap exceeds that limit.
+   - `interval_mean` (engine experiment only, W16): arithmetic mean of finite points in `[g − step/2, g + step/2)`, falling back to `interpolate` (with the gap rule) for empty windows.
+   - `auto` (engine experiment only, W16): per core and series, `interval_mean` when `step` exceeds that series' median spacing, otherwise `interpolate`. With the engine off, only `interpolate` is available (W8), and a project saved with `auto` or `interval_mean` notifies the user that samples are interpolated.
 4. **Ratios** A/B created by the user are computed row by row on the original data (empty if the divisor is 0 or
    missing) before resampling.
 5. **Logarithm**, optional per variable: `t = log10(v)` if `v > 0`; otherwise empty.
@@ -1594,7 +1689,10 @@ horizontally.
 - **Described intervals:** a sample lies in an interval if `from ≤ x < to`.
 - **Rules** (associations of variables): `{layer, cat, enabled, conds:[{feature, op, value}]}`. Conditions can use
   numerical variables or the 0/1 columns of other layers; a rule is met if **all** its conditions are met. `op`: `z>`
-  / `z<` compare `zc` (z-score within the core); `>` / `<` compare the original resampled value (without log).
+  / `z<` compare `zc` (z-score within the core) on numerical variables and compare the 0 or 1 value directly on 0/1
+  layer columns (W17); `>` / `<` compare the original resampled value (without log). Conditions naming a variable
+  absent from the current features prevent the rule from matching, are counted per rule (`missing_var_counts`, W17),
+  and are shown as a warning in the Multiproxy rule list.
 - Priority: manual interval → first active rule that is met (if "Also use the rules" is on) → no label.
 - **Automatic** intervals (`auto: true`) are never training labels.
 
@@ -1684,9 +1782,10 @@ every 60 ms. "Cancel" stops training and keeps the previous models of the interr
   variables) are used for training but not for evaluation; otherwise the evaluation would be circular.
 
 ### 18.9 Testing the classification on one core
-`geoTestCore` ("Test automatic classification on this core"), with the chosen method and parameters (k-means is
+`geoTestCore` / `geo.js::testCoreClassification` ("Test automatic classification on this core"), with the chosen method and parameters (k-means is
 replaced by Random Forest):
-- if the labelled samples of **other cores** cover at least two classes, the model is trained with them and predicts
+- each split fits its numeric standardisation/imputation (`fitSampleTransform` / `transformSample`) on its training rows only (card M8.5.9a), and hides the labels of reserved cores (§18.10) regardless of whether a classifier has been trained;
+- if the labelled samples of **other non-reserved cores** cover at least two classes, the model is trained with them and predicts
   the current core;
 - otherwise the core is divided into **5 contiguous blocks** along the axis and each block is predicted by a model
   trained without that block's labels.
@@ -2637,6 +2736,8 @@ any interval with at least one valid pixel is eligible. At 1, every pixel in the
 | `CoreSection` | `pipeline.py` | Result of one section: `name, top, bottom, units, bin_px, class_names, data` (pandas DataFrame) and `metadata` (`image_rows`, `image_cols`, `px_per_unit`, `excluded_pct`). `add_age(model_depth, model_age, extrapolate=False)` adds an `age` column (§5). |
 | `IndexScheme(name, tiers, reference)` | `indices.py` | An index defined as data: tiers `(lower, upper, value)`, half-open `[lower, upper)`. `BI_TAYLOR_GOLDRING` and `II_DROSER_BOTTJER` are the defaults. |
 | `pixel_depths(n_rows, top, bottom)`, `depth_to_age(depth, model_depth, model_age, extrapolate=False)` | `depth.py` | Depth of each row centre (§2.3) and linear age model (§5). |
+| `AgeModel`, `parse_age_model(text)`, `bacon_age_model(text, *, center="median", depth_unit="cm", age_unit="ka")`, `ages_at(model, depths)`, `depths_at(model, ages)` | `records.py` | Age models as the program reads them ([below](#age-models-and-computed-columns-in-python)). |
+| `Formula(name, text, interpolate=True)`, `computed_columns(data, formulas, *, axis="depth")` | `formulas.py` | Computed columns of the Data tab (§17.3) over a pandas DataFrame ([below](#age-models-and-computed-columns-in-python)). |
 | `to_csv(sections, path)`, `to_excel(sections, path)` | `export.py` | All sections in one table; Excel adds one sheet per section (needs `openpyxl`). |
 | `join_sections(sections, units=None, overlap="keep")` | `export.py` | Sections of one core as one series sorted by depth (§25.6). |
 | `to_las(sections, path, well="", units=None, overlap="upper", *, overwrite=True)` | `export.py` | LAS 2.0 file of one core (§25.6). Use `overwrite=False` for exclusive creation. |
@@ -2662,6 +2763,27 @@ section = analyze_mask(mask, top=0, bottom=150, units="cm", bin_cm=1, class_name
 section.add_age(model_depth=[0, 150], model_age=[0, 12.5])
 to_csv([section], "S1_bioturbation.csv")
 ```
+
+#### Age models and computed columns in Python
+
+`sedcoretool.records` and `sedcoretool.formulas` (card M8.5.8o) give scripts the age models and computed columns of the program.
+They are imported from their modules (`from sedcoretool.records import parse_age_model`), not from `sedcoretool` itself. They call
+the readers and kernels of the engine methods `core.age_model/1`, `core.bacon/1`, `core.ages/1`, `core.depths/1` and `core.columns/1`
+([contract §9.8, §9.10-§9.12](roadmap-engine-contract.md)), so they give the program's results: bit-identical for reading texts, for
+`depths_at` and for the exact formula operations, `ages_at` within 1e-9 age units, the other formula functions within decision Z11
+(`tests/test_records.py`, `tests/test_formulas.py`, on the reference fixtures of those methods). The text readers and the formula
+language follow the program's rules (the formula language as corrected by decisions P13-P21 of card M8.5.8p3: `mean`, `std` and
+`median` pool every argument, a value that is not finite is missing, a missing or text condition of `if` gives missing).
+
+| Name | Behaviour |
+|---|---|
+| `AgeModel` | Frozen dataclass: `depth`, `age` and, with a range, `age_min` and `age_max` (read-only float64 arrays; the range both `None` without one); `reversals` (rows whose age is smaller than the age above, computed), `range_ignored` and `bacon` (how a text was read; 0 and `False` for a model built by hand). At least 2 rows, finite values, `depth` strictly increasing and `age_min <= age <= age_max`; otherwise `ValueError` (`TypeError` for a column that is not numbers). Compared by identity. |
+| `parse_age_model(text)` | The age-box text read as in §5 (headers in English or Spanish, `;`/tab/comma/space separators, `#` comments, sorting, merging of identical rows, the range kept only when every row has a finite range around its age). `ValueError` naming the depth when one depth has two different rows, or when fewer than two rows remain; `TypeError` when `text` is not a `str`. |
+| `bacon_age_model(text, *, center, depth_unit, age_unit)` | A Bacon `*_ages.txt` table converted as the program converts it when opened in the age box (depth from cm to `depth_unit` `mm`, `cm` or `m`; ages from calendar years divided by 1 for `a` and `yr BP`, 1,000 for `ka`, 1,000,000 for `Ma`; the `center` column `median` or `mean`; 8 significant digits), then read by `parse_age_model`. `ValueError` for another option, a text that is not a Bacon table with two complete rows, or an overflow. |
+| `ages_at(model, depths)` | DataFrame with one row per depth (a Series keeps its index): `age`, and `age_min`, `age_max` with a range, interpolated linearly; NaN outside `[first, last]` model depth and for NaN. `ValueError` for depths that are not one-dimensional or an interpolation that overflows. |
+| `depths_at(model, ages)` | Array of the shape of `ages`: the depth through the inverted model (§5, the rule of `core.depths/1`); NaN outside `[smallest, largest]` age and for NaN; the range is not used. |
+| `Formula(name, text, interpolate=True)` | One computed column (§17.3). `name` a non-empty `str`, `text` a `str`, `interpolate` a `bool`. |
+| `computed_columns(data, formulas, *, axis="depth")` | Evaluates the formulas in order over the columns of `data` (string column names, unique). A cell is present when it is a finite real number (not a `bool` or text). `depth` and `age` always name those columns (missing when absent) and are never interpolated; with `interpolate`, every other column a formula names is first filled linearly along the column `axis`. Returns a DataFrame with the index of `data` and one float64 column per formula name (the last formula of a repeated name gives it; NaN where missing), and a dict from each failed column's name to its error key (`noCol`, `unkFn`, `tooLong`, ...). A formula's error is never raised; `ValueError` when a formula interpolates and `axis` is not a column. |
 
 #### Palette colour inputs
 
@@ -2710,6 +2832,8 @@ needed. See [validation and measured scope](#311-automated-tests).
 `methods/section_intervals.py` implements engine method `section.intervals/1` (inputs and results: [engine contract](roadmap-engine-contract.md) §4–§5) on the kernels: `parse` validates every input, naming the field, before any calculation; `run` counts in blocks of 256 rows (checking for cancellation between blocks), forms the intervals, applies the minimum-valid rule and the no-data padding (strict comparisons with a 1e-9 depth tolerance, as in the program), classifies the indices, interpolates ages and attaches manual indices. It reproduces all 44 reference fixtures of the JavaScript calculation: row bounds, counts, indices, no-data flags and every missing-value pattern exactly, floating-point columns within 1e-9. It is not yet reachable from the desktop program; the engine process does not advertise it.
 
 `methods/core_ages.py` implements `core.ages/1` ([contract §9.8](roadmap-engine-contract.md)): `parse` refuses, naming the field, a model that is not strictly increasing in depth, has fewer than two rows, a missing value, one range column without the other or a range that does not contain the age; `run` interpolates linearly with `kernels/ages.py::interpolate_age` (no extrapolation) and returns the table `ages` (`age`, plus `age_min` and `age_max` with a range) and the summary `{rows, outside}`. It reproduces the 8 reference fixtures: missing patterns and summary exactly, ages within 1e-9 (largest measured 2.3e-13).
+
+`methods/core_depths.py` implements `core.depths/1` ([contract §9.10](roadmap-engine-contract.md)): `parse` validates the age model exactly as `core.ages/1` does (it reuses its checks; a range is accepted and not used) and the query (one column `age`); `run` calls `kernels/ages.py::interpolate_depth`, which inverts the model with a stable sort by age and then follows `core.js::interpAge` operation by operation (last knot with age <= query by `searchsorted`, at most n - 2; `span` = x[hi] - x[lo]; `y[lo] + ((q - x[lo]) / span) * (y[hi] - y[lo])`, or `y[lo]` when `span` is 0; `np.interp` is not used because it is undefined for equal knots), and returns the table `depths` (one column `depth`, in the unit of the model's depth) and the summary `{rows, outside}`. It reproduces the 11 reference fixtures of `tests/fixtures/core_depths/` bit for bit (decision Z4): depths compared as float64 bit patterns, missing patterns and summary exactly (`tests/test_core_depths.py`, which also compares the kernel with a plain-Python transcription of `interpAge` on seeded random models with equal ages and reversals).
 
 #### Image loading budget
 
@@ -3022,7 +3146,7 @@ outputs, deadline). The coordinator checks the request's fields in the contract'
 method and target (a waiting one is answered `cancelled`, a running one is asked to cancel), and answers with `inputs_key` (SHA-256 of
 the method, scope and verified input hashes), the declared dimensions (0 allowed), one packed result buffer (none when every column
 is empty), the descriptions of the table outputs, whose cells are the columns `<name>_values` and `<name>_valid` (the table format of
-contract §4), and a summary of at most 8 KiB (larger is `INTERNAL`). `section.intervals/1` (still requested through `section.analyze` by the interface) and `core.ages/1` (not yet requested by the interface) are in the table.
+contract §4), and a summary of at most 8 KiB (larger is `INTERNAL`). `section.intervals/1` (still requested through `section.analyze` by the interface), `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1` and `core.columns/1` (the latter three not yet requested by the interface) are in the table.
 
 From the page (card M8.5.3), `desktop/engine-ipc.js::runMethod` takes `{requestKey, method, scope, target, revision, priority,
 settings_hash, inputs}` and nothing else, and checks every field against `METHODS`, the main process's mirror of `METHOD_SPECS` (a test
@@ -3036,11 +3160,18 @@ result buffer is released; the page receives a token for the packed result (none
 `desktop/engine.js` allows `method.run` with a client backstop of 10 min for `interactive` (as `section.analyze`) and 20 min for `batch`
 (nine jobs of at most 120 s ahead of it). `app/js/engineclient.js::run(method, {scope, target, revision, priority, inputs}, {signal})` sends
 `inputs.settings` (a plain object) itself as `utf8json`, whose SHA-256 is the settings hash; every other input is a token the caller
-holds. It downloads and checks the packed result, cuts it by its layout (empty columns allowed), decodes each table output with
+holds. It downloads and checks the packed result (two 1 MiB ranges in flight; uploads keep at most two chunks of the page in flight and
+send each commit behind its last chunk, contract §3; the three buffers of a table travel together; the main process holds at most two
+requests with a binary frame unanswered in the whole program, shared with the tile store's mask tiles and derived files, and a chunk
+from either side waits in order of arrival for one of them, `desktop/engine.js` option `waitForSlot`, instead of being refused with
+`BUSY`), cuts it by its layout (empty columns
+allowed; table cells as typed-array views, read once without a boxed copy, card M8.5.8i2), decodes each table output with
 `tablesnapshot.js::readTableResult` (`null` where a value is missing; the inverse of `buildTableSnapshot`; a validity other than 0 or 1,
 a present value that is not finite or cells whose shape is not `[columns, rows]` are `INTERNAL`) and returns `{dimensions, columns,
 tables, summary, provenance, inputsKey}`; an abort cancels the job, and a cancelled (or superseded) job rejects with an `AbortError`.
-No interface calls `run` yet.
+`runWithText(method, {..., inputs, texts}, {signal})` (card M8.5.8m) first sends each entry of `texts` as a `u8` rank-1 buffer of its
+`TextEncoder` bytes (1 byte to 4 MiB, `MAX_TEXT_BYTES`; an empty text is `INVALID_REQUEST` and a longer one `LIMIT_EXCEEDED`, naming the
+input, before anything is sent) and releases those buffers when the call ends, whatever its outcome.
 
 `buffer.begin`, `chunk`, `commit` and `release` stage data in private temporary files. Validate shape/dtype/
 declared size before allocation; enforce exact offsets, length, SHA-256, finite f64 data and strict metadata
@@ -3712,6 +3843,10 @@ models of 2 and 1,000 rows, with and without age reversals and range, and querie
 100,000 random depths. `tests/app/core-ages-fixtures.test.mjs` requires every committed file to be byte-identical to a regeneration by
 `tools/make_core_ages_fixtures.mjs` (also through its command line) and re-checks each row against `core.js`. The engine method `core.ages/1` reproduces them
 (`tests/test_core_ages.py`; largest age error measured 2.3e-13).
+
+**Formula regression corpus.** `tests/fixtures/formula-corpus.json` holds three generated cores with missing values (40, 7 and 1 rows), 73
+well-formed column formulas and 19 free-sheet cells, with the results `sheet.js` gave before the fixes of card M8.5.8f;
+`tests/app/formula-corpus.test.mjs` requires every result cell to be identical (`Object.is`, so −0 and missing values count), except that cells of class `ulp2` (log10, ln, log, exp, pow, `^`) may differ by 2 units in the last place and cells of class `rel` (statistics and anything computed from them) by |Δ| ≤ 1e-12 · max(1, |reference|) (decision Z11, `tests/app/z11.mjs`), because V8 on macOS rounds `Math.log` differently in the last bit.
 
 **Temporary diagnostics.** Node tests cover default-off activation, persisted expiry, redaction, two-file
 rotation, queue overflow, independent write failure, bounded reads and atomic export failure. The real
