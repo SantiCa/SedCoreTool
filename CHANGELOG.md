@@ -14,6 +14,7 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### For users
 
+- **Imported cores and figures:** re-importing a core that carries an age model now updates the Age tab text box and status when that core is open (`addImported`); Multiproxy and proxy records in Figures wait for pending engine row ages instead of falling back to a separate parse (W14, card M8.5.10).
 - **Multiproxy:** testing the automatic classification on one core no longer leaks the tested core's global scale or uses the labels of
   reserved cores when no classifier has been trained yet. Malformed resampling settings in a saved project file are reset with a notice
   instead of hanging, and sample grids larger than 1,000,000 points are refused with a clear message (card M8.5.9a).
@@ -64,6 +65,10 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### Internal
 
+- Card M8.5.10: implemented `multiproxy.samples/1` and `multiproxy.labels/1` (`src/sedcoretool/kernels/samples.py`,
+  `src/sedcoretool/methods/multiproxy_samples.py`, `src/sedcoretool/methods/multiproxy_labels.py`), pure client module
+  `app/js/enginesamples.js`, Multiproxy panel/log wiring behind the engine experiment flag, contracts §9.9 and §9.13, and
+  Python/Node/E2E parity tests.
 - Card M8.5.9b: bundled `scipy 1.18.1` and `scikit-learn 1.9.1` (plus `joblib`, `threadpoolctl`, `narwhals`, `cloudpickle`) in
   `desktop/runtime-lock.json` and `pyproject.toml` (`win32-x64` prepared runtime: 5,505 files, 333.4 MiB; warm verify 1.23 s, ready 0.25 s).
 - Policy & roadmap restructuring (9 Dec 2026): bundle `scipy` and `scikit-learn` in the desktop Python runtime (revising W5/W18/W19/W25/W26), compact remaining M8.5 work into one card per functional block (`M8.5.9b`, `M8.5.10`–`M8.5.13` for slice d), freeze non-critical backlog until M8 closes, and enforce strict orchestrator delegation (`AGENTS.md`, `ARCHITECTURE.md`, `tests/test_architecture.py`).

@@ -2307,3 +2307,31 @@ Object.assign(D.en, {
   'age.yrBpRepaired': 'Age model corrected in {c}: its Bacon table had been converted to «yr BP» with the ages divided by 1000 (a bug now fixed) and it was converted again in years. The change is saved with the project.',
   'age.yrBpRefused': 'The Bacon table of {c} could not be checked ({e}); nothing was changed.',
 });
+
+// Card M8.5.10: multiproxy samples and labels from the scientific engine
+Object.assign(D.es, {
+  'geo.resample': 'Remuestreo',
+  'geo.rs.interpolate': 'Interpolación lineal',
+  'geo.rs.interval_mean': 'Media por intervalo',
+  'geo.rs.auto': 'Automático (media si paso > espaciado)',
+  'geo.rs.engineOnly': 'La media por intervalo y el modo automático solo están disponibles con el motor científico.',
+  'geo.rs.offNotice': 'Este proyecto usa remuestreo «{m}», pero el motor científico está desactivado; se muestra con interpolación lineal.',
+  'gx.tip.resample': 'Cómo resumir cada serie sobre la malla: interpolación lineal, media en la ventana ± paso/2 o automático.',
+  'geo.enginePending': 'Calculando muestras y etiquetas con el motor científico…',
+  'geo.engineError': 'Error del motor científico al calcular muestras o etiquetas ({e}). No se usa ningún cálculo alternativo.',
+  'geo.ruleMissingVars': '⚠ {n} condición(es) usan una variable que no está seleccionada o no existe; la regla no se aplicará.',
+  'h.geo.resample': 'Elige entre interpolar valores puntuales o promediar las muestras dentro de cada paso de la malla (requiere el motor científico).',
+});
+Object.assign(D.en, {
+  'geo.resample': 'Resampling',
+  'geo.rs.interpolate': 'Linear interpolation',
+  'geo.rs.interval_mean': 'Interval mean',
+  'geo.rs.auto': 'Auto (mean if step > spacing)',
+  'geo.rs.engineOnly': 'Interval mean and auto resampling are only available with the scientific engine.',
+  'geo.rs.offNotice': 'This project uses “{m}” resampling, but the scientific engine is off; showing linear interpolation.',
+  'gx.tip.resample': 'How each series is resampled onto the grid: linear interpolation, mean over ± step/2, or automatic.',
+  'geo.enginePending': 'Calculating samples and labels with the scientific engine…',
+  'geo.engineError': 'Scientific engine error while calculating samples or labels ({e}). No fallback calculation is used.',
+  'geo.ruleMissingVars': '⚠ {n} condition(s) name a variable that is not selected or missing; the rule will not apply.',
+  'h.geo.resample': 'Choose between interpolating point values or averaging points inside each grid step (requires the scientific engine).',
+});

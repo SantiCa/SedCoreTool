@@ -201,7 +201,7 @@ try {
     const engine = await p.evaluate(() => window.corantoolDesktop.engine.status());
     assert.equal(engine.state, 'ready', 'experimental engine must start from the selected runtime');
     assert.equal(engine.protocol, 1);
-    assert.deepEqual(engine.methods, ['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1'], 'the engine advertises its diagnostic and the first scientific method; the interface does not call it yet');
+    assert.deepEqual(engine.methods, ['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1'], 'the engine advertises its diagnostic and scientific methods');
     assert.equal(engine.runtime, process.env.SEDCORETOOL_ENGINE_PYTHON ? 'unverified-development' : 'bundled-verified');
     const outcome = await p.evaluate(bridgeRoundTrip, fixture);
     assert.deepEqual(outcome.operations, BRIDGE_OPERATIONS, 'the page sees exactly the documented engine bridge');
@@ -445,6 +445,99 @@ try {
   assert.deepEqual(many.mismatches, [], 'M8.5.8a: the ages of 20 cores equal the JavaScript reference within 1e-9, missing values exactly');
   assert.deepEqual(many.states, engineOn ? { ready: 20 } : { none: 20 }, 'M8.5.8a: every generated core has its ages');
   assert.ok(many.missing > 0, 'M8.5.8a: rows below the age model stay missing');
+  // Card M8.5.10: Multiproxy demo (`multiproxy.samples/1`, `multiproxy.labels/1`), `#geoResample`, rule missing-var notice, and `addImported` sync.
+  const multiproxyParity = await p.evaluate(async (isEngineOn) => {
+    const I = window.ichantool;
+    const { buildSamples, labelSamples } = await import('app://corantool/app/js/geo.js');
+    const { addImported, geoMarkDirty } = await import('app://corantool/app/js/multiproxy.js');
+    const keepMode = document.querySelector('.mode button.active')?.dataset.mode || 'section';
+    const keepCur = I.S.curCore;
+    try {
+      I.setMode('geo');
+      await I.loadGeoDemo();
+      await I.settleCoreAges();
+      await I.settleEngineSamples();
+      I.renderGeo();
+      const initialSamples = I.geoRT.samples.length;
+
+      const rsSelect = document.getElementById('geoResample');
+      const rsDisabled = !!rsSelect?.disabled;
+      const g = I.S.geo, st = g.settings;
+      const featLayers = g.layers.filter((l) => l.cats.length && g.intervals.some((q) => q.layer === l.id && !q.auto));
+      const refSamples = buildSamples(I.S.cores, { axis: st.axis, step: st.step, features: st.features, ratios: g.ratios, logs: st.logs, scaling: st.scaling, maxGap: st.maxGap, layers: featLayers, intervals: g.intervals, missing: st.missing });
+      const refLabels = labelSamples(refSamples, { intervals: g.intervals, rules: g.rules, useRules: true, features: I.geoRT.featNames, axis: st.axis, cores: I.S.cores, layer: st.target });
+
+      const mismatches = [];
+      if (I.geoRT.samples.length !== refSamples.length) mismatches.push(`len ${I.geoRT.samples.length} vs ${refSamples.length}`);
+      const near = (a, b) => (a == null && b == null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 1e-11 * Math.max(1, Math.abs(b)));
+      for (let i = 0; i < Math.min(I.geoRT.samples.length, refSamples.length); i++) {
+        const a = I.geoRT.samples[i], e = refSamples[i];
+        if (a.core !== e.core || !near(a.x, e.x) || !near(a.depth, e.depth) || !near(a.age, e.age)) { mismatches.push(`coord[${i}]`); break; }
+        for (const k of ['raw', 'zc', 'f']) {
+          if (a[k].length !== e[k].length || a[k].some((v, j) => !near(v, e[k][j]))) { mismatches.push(`${k}[${i}]`); break; }
+        }
+        const la = I.geoRT.labels[i], le = refLabels[i];
+        if (la?.label !== le?.label || la?.source !== le?.source) { mismatches.push(`label[${i}]: ${JSON.stringify(la)} vs ${JSON.stringify(le)}`); break; }
+      }
+
+      let modeCounts = {};
+      if (isEngineOn && rsSelect) {
+        for (const m of ['interval_mean', 'auto', 'interpolate']) {
+          rsSelect.value = m;
+          rsSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          I.renderGeo();
+          await I.settleEngineSamples();
+          I.renderGeo();
+          modeCounts[m] = I.geoRT.samples.length;
+        }
+      }
+
+      // Rule with missing variable triggers `.note.warn` badge
+      const badRule = { id: 'e2e-missing-rule', layer: g.activeLayer, cat: g.activeCat, enabled: true, conds: [{ feature: 'NoSuchVar', op: 'z>', value: 1 }] };
+      g.rules.push(badRule);
+      geoMarkDirty();
+      I.renderGeo();
+      await I.settleEngineSamples();
+      I.renderGeo();
+      const missingBadge = document.querySelector('#geoRules .rule .note.warn')?.textContent || '';
+      g.rules = g.rules.filter((r) => r.id !== 'e2e-missing-rule');
+      geoMarkDirty();
+      I.renderGeo();
+      await I.settleEngineSamples();
+      I.renderGeo();
+
+      // `addImported` updates `#ageText` and `#ageStatus` when imported core is the open core
+      const { makeCore } = await import('app://corantool/app/js/app.js');
+      const impCore = makeCore({ name: 'M8.5.10-imp', imp: { depth: [0, 1, 2], age: [null, null, null], proxies: { Ca: [1, 2, 3] } }, age: { text: '0,0\n1,10' } });
+      I.S.cores.push(impCore);
+      let ageBoxVal = '', ageStatusVal = '';
+      try {
+        I.S.curCore = impCore.id;
+        await addImported({ name: impCore.name, depth: [0, 1, 2], age: [null, null, null], proxies: { Ca: [4, 5, 6] }, ageText: '0,0\n2,40' }, 'import');
+        await I.settleCoreAges([impCore]);
+        ageBoxVal = document.getElementById('ageText').value;
+        ageStatusVal = document.getElementById('ageStatus').textContent;
+      } finally {
+        I.S.cores.splice(I.S.cores.indexOf(impCore), 1);
+      }
+
+      return { samples: initialSamples, rsDisabled, modeCounts, missingBadge, ageBoxVal, ageStatusVal, mismatches: mismatches.slice(0, 10) };
+    } finally {
+      I.S.curCore = keepCur;
+      I.setMode(keepMode);
+    }
+  }, engineOn);
+  console.log('M8.5.10: multiproxy demo:', JSON.stringify(multiproxyParity));
+  assert.deepEqual(multiproxyParity.mismatches, [], 'M8.5.10: samples and labels match JS reference');
+  assert.ok(multiproxyParity.samples > 50, `M8.5.10: demo produced samples (${multiproxyParity.samples})`);
+  assert.equal(multiproxyParity.rsDisabled, !engineOn, 'M8.5.10: #geoResample disabled when engine off, enabled when engine on');
+  if (engineOn) {
+    assert.ok(multiproxyParity.modeCounts.interval_mean > 50 && multiproxyParity.modeCounts.auto > 50, 'M8.5.10: interval_mean and auto resampling produced samples');
+  }
+  assert.ok(multiproxyParity.missingBadge.length > 0, 'M8.5.10: rule with absent variable shows missing-var warning badge');
+  assert.equal(multiproxyParity.ageBoxVal, '0,0\n2,40', 'M8.5.10: addImported refreshes #ageText for open core');
+  assert.ok(!multiproxyParity.ageStatusVal.includes('—') && multiproxyParity.ageStatusVal.length > 0, 'M8.5.10: addImported refreshes #ageStatus for open core');
+
   // An edit immediately followed by close exercises the desktop's deferred beforeunload save.
   const deleted = await p.evaluate(() => {
     const I = window.ichantool, s = I.S.sections[I.S.cur], id = s.objects.keys().next().value;

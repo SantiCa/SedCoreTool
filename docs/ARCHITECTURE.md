@@ -102,7 +102,7 @@ matching tier and the Python API the **last**; the kernel takes `precedence="fir
 
 | Kind | Rule | Examples |
 |---|---|---|
-| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `enginecolumns.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
+| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `enginecolumns.js`, `enginesamples.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
 | State | The shared project state `S` and small helpers | `state.js` |
 | Controllers and views | Read and change `S`, call pure modules, build DOM/SVG, wire events | `app.js`, `columns.js`, `datatab.js`, `figures.js`, `multiproxy.js`, `panels.js`, `diagnostics.js`, `folderversion.js`, `tiledproject.js`, `tiledsplitui.js`, `tiledstate.js`, `tiledtools.js`, `tiledview.js`, `tableview.js` |
 | Storage | IndexedDB project library | `storage.js` |
@@ -156,6 +156,11 @@ Pure modules for M8.3:
   superseded by revision, published through a fresh merge of the core; a core waits while its age model, record depths or (when a
   formula names `age`) row ages are pending, and sends nothing while its record depths or named ages failed; no JavaScript fallback. `computedcolumns.js::applyComputedColumns` asks it during the
   merge (`afterMerge`) and writes the columns and their error texts.
+- `enginesamples.js` — with the engine experiment on, project-scope Multiproxy samples, statistics and interval/rule labels from
+  `multiproxy.samples/1` and `multiproxy.labels/1` (M8.5.10, contract §9.9 & §9.13): keeps per-core tables resident (`multiproxy_core`),
+  separates sample and label input signatures so rule or target-only interval edits skip re-running `multiproxy.samples/1`, rebuilds
+  `zc`/`f` (`rebuildSamples`) and `{label, source}` arrays (`composeLabels`) without JavaScript calculation fallback, enforces `coreRowAges`
+  pending-age waits (W14) and `resampleSettingOnLoad` validation (W8).
 
 ### 3.3 Electron main process (`desktop/`)
 

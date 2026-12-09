@@ -23,6 +23,7 @@
     "app/js/enginedepths.js",
     "app/js/engineagemodel.js",
     "app/js/enginecolumns.js",
+    "app/js/enginesamples.js",
     "app/js/unetmodel.js",
     "app/js/state.js",
     "app/js/imageproc.js",

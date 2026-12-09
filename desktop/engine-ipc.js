@@ -43,6 +43,16 @@ const METHODS = deepFreeze({
     scope: 'core', required: ['settings', 'data', 'data_values', 'data_valid'], optional: [], families: [], priorities: ['interactive'], dimensions: ['rows'],
     tables: ['columns'],
   },
+  'multiproxy.samples/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['samples', 'cores', 'features', 'categories'], tables: ['samples', 'stats'],
+  },
+  'multiproxy.labels/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['samples', 'layers', 'rules'], tables: ['labels'],
+  },
 });
 // Mirrors FAMILY_KINDS, MAX_FAMILY_MEMBERS and MAX_REQUEST_INPUTS of specs.py: a member `<prefix><k>` of kind `table` brings three buffers.
 const FAMILY_BUFFERS = deepFreeze({ table: ['', '_values', '_valid'] });

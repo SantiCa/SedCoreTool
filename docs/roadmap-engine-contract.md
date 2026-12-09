@@ -769,7 +769,36 @@ range or the depth is outside it; with age reversals both still interpolate line
 non-finite depth to the caller (`interpAge(model, NaN)` is `NaN`, not `null`): the client sends a missing depth as missing, and no fixture
 asks for `NaN`.
 
-### 9.9 Reserved: `multiproxy.samples/1` (card M8.5.10)
+### 9.9 Method `multiproxy.samples/1` (`multiproxy.samples/1`)
+
+**State: specified and implemented on 9 December 2026 (card M8.5.10, `kernels/samples.py`, `methods/multiproxy_samples.py`, `app/js/enginesamples.js`); used when the engine experiment is enabled.** It resamples every core onto a uniform grid on `depth` or `age`, computes user-defined ratios, optional base-10 logarithms, per-core and global population statistics, and 0/1 interval-layer feature columns (decisions W1–W4, W6, W8, W11–W16).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `multiproxy.samples/1`; scope `project` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| `settings` | `utf8json`, closed object. Required fields: `version` (`1`), `axis` (`"depth"` or `"age"`), `step` (finite number `> 0`), `scaling` (`"global"`, `"core"`, or `"none"`), `missing` (`"drop"` or `"mean"`), `max_gap` (`null` or finite number `≥ 0`), `features` (list of unique non-empty UTF-8 names, at most 64, each `≤ 256` bytes), `ratios` (list of `{a, b}`, at most 64, each name non-empty UTF-8 `≤ 256` bytes), `logs` (list of unique names present in `features`), `layers` (list of `{cats}` with integer `cats ≥ 0`, at most 128 layers, `sum(cats) ≤ 128` total categories), `cores` (list of `{table_index, has_age}` of length `K`, unique `table_index` in `0..K−1`, `0 ≤ K ≤ 128`). Optional: `resample` (`"interpolate"`, `"interval_mean"`, or `"auto"`, default `"interpolate"`). |
+| `core0..core<K-1>` (table family) | Contiguous `0..K−1` (`0 ≤ K ≤ 128`), each a §4 table (`core<k>`, `core<k>_values`, `core<k>_valid`). Columns: optional `depth`, `age` (present iff `cores[i].has_age` is true), and proxy columns. Non-finite or invalid cells are treated as missing (W12). |
+| `intervals` (optional table) | Sent all-or-none (`intervals`, `intervals_values`, `intervals_valid`). Exact columns `core, layer, cat, axis, from, to` in that order, no missing slots; integer `core` in `0..K−1`, integer `layer` in `0..len(layers)−1`, integer `cat` in `0..layers[layer].cats−1`, `axis` `0` (`depth`) or `1` (`age`), `from < to`. |
+| `resample` (decision W16) | `"interpolate"`: linear interpolation between neighbouring finite pairs separated by at most `max_gap` (`3 × median_spacing` when `max_gap` is `null`, or `+∞` when fewer than 2 distinct axis points); exact matches are kept across gaps. `"interval_mean"`: arithmetic mean of finite points in `[g − step/2, g + step/2)` (sequential window sum), falling back to `"interpolate"` (with the gap rule) for empty windows. `"auto"`: per core and series, `"interval_mean"` when `step > median_spacing` of that series, else `"interpolate"`. |
+| Bounds checked before allocation / return (W6, W13) | `max 64 features`, `64 ratios`, `128 layers`, `128 total cats`, `256`-byte names, finite `step > 0`. Total grid points across all cores counted without allocation (`count_grid_points`) must be `≤ 1,000,000`. Output table `samples` column count `4 + F + L + C ≤ 256` checked in `parse`; `samples.rows ≤ 1,048,576` and `cols × rows × 9 ≤ 8 MiB` (`8 × 1,048,576` bytes) checked before packing in `run`. |
+| Output table `samples` | Columns `core, x, depth, age`, followed by `raw0..raw<F−1>`, `t<j>` only for logged features `j` in `features` order, and `cat0..cat<C−1>` (0/1 membership in `[from, to)` after clamping conversion to `axis` when needed). `zc` and `f` are rebuilt by the client from `stats` as `(t − μ) / σ` (W15). |
+| Output table `stats` | Columns `core, mu0, sd0, ..., mu<F−1>, sd<F−1>`. Rows `0..K−1` hold per-core population mean and standard deviation (`0.0, 1.0` when empty or `sd = 0`); last row `core = −1` holds global mean and standard deviation across all kept samples. |
+| `dimensions` | `{"samples": N, "cores": K, "features": F, "categories": C}`. |
+| `summary` | `{"samples": N, "grid_points": G, "cores": K, "interval_mean_series": M}`. |
+| Worker sample cache (W4) | Bounded in-process LRU cache (`4` entries, `16 MiB` total) shared with `multiproxy.labels/1`, keyed by verified SHA-256 hashes of `core<k>` buffers, `feature_intervals_fingerprint` (SHA-256 over feature-layer intervals only), and canonical sample settings. |
+| Tolerance (decision Y4, W1) | For `"interpolate"` on matching finite inputs and grids: exact for `core`, `x`, `depth`, `age`, `raw<j>`, `cat<m>`, missing patterns, `dimensions` and `summary`; `≤ 2` ULP for `t<j>` (`log10`); `\|Δ\| ≤ 1e-12 · max(1, \|reference\|)` for `mu<j>`, `sd<j>`, and client-reconstructed `zc` and `f` (sums follow row order via `fold_sum`). |
+| Refusals | Names the field at fault: `INVALID_REQUEST` (malformed/missing/extra fields, non-contiguous `core` family, partial `intervals`, invalid `axis`/`step`/`scaling`/`missing`/`resample`/`max_gap`, duplicate names, `has_age` mismatch, invalid `intervals` values), `UNSUPPORTED_INPUT` (`settings.version ≠ 1`, invalid table version), `LIMIT_EXCEEDED` (limits on `features`, `ratios`, `layers`, total categories, name bytes, `> 256` output columns, `> 1,000,000` grid points, `> 1,048,576` rows, or `> 8 MiB` output table). |
+
+**Differences from the JavaScript (decision W2):**
+
+| Kind | Rule / Change | Notes |
+|---|---|---|
+| Kind 1 (numerical noise / ULP / order) | `log10` (`t<j>`) within 2 ULP; `mu`, `sd`, `zc`, `f` within `1e-12 · max(1, \|ref\|)` | Platform `log10` rounding and left-fold summation (`fold_sum`). |
+| Kind 2 (JS quirk not copied) | W11 multiplication grid `(k0 + i) · step` with `k0 = ceil(min/step)` and `toFixed(10)` rounding | Replaces JS repeated `g += step`, avoiding accumulated endpoint drift near `max + 1e-9`. |
+| Kind 2 (JS quirk not copied) | W12 non-finite values (`NaN`, `±Infinity`, ratio overflow) treated as missing everywhere | Replaces JS treating `NaN`/`±Infinity` as sortable present values. |
+| Kind 3 (new / improved algorithm) | W16 `resample` modes `"interval_mean"` and `"auto"` | Python-only; with the engine off, only `"interpolate"` is available (W8). |
+
+*(Note: W13 settings/grid bounds and W14 pending-age wait were bugs fixed in both JavaScript and Python.)*
 
 ### 9.10 Method `core.depths/1`
 
@@ -1114,3 +1143,20 @@ error as `{index, key, arg}` in the summary with the argument cut to 128 bytes, 
 entries with long arguments fit). The keys and the complete arguments are therefore the three error columns above and the summary holds
 only their number; the fixtures record each error's key and full argument (`full_args` where the cut changed it), so they serve this
 format. The parser's token-text quirks are ported as they are (same decision).
+
+### 9.13 Method `multiproxy.labels/1`
+
+**State: specified and implemented on 9 December 2026 (card M8.5.10, `kernels/samples.py`, `methods/multiproxy_labels.py`, `app/js/enginesamples.js`); used when the engine experiment is enabled.** It evaluates described-interval labels and rule-based labels for every target layer on the resampled sample matrix (decisions W4, W6, W17).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `multiproxy.labels/1`; scope `project` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| Inputs (`core0..core<K-1>`, `intervals`) | Same `core0..core<K-1>` table family (`0 ≤ K ≤ 128`) and optional `intervals` table (`core, layer, cat, axis, from, to`) as `multiproxy.samples/1` (§9.9). |
+| `settings` | `utf8json`, closed object. Includes all common sample fields of §9.9 (`version`, `axis`, `step`, `scaling`, `missing`, `max_gap`, `features`, `ratios`, `logs`, `cores`, optional `resample`), plus: `layers` (list of `{cats, as_feature, as_label}`, at most 128 layers, `sum(cats) ≤ 128`, at least 1 layer with `as_label: true` (`TL ≥ 1`), and `2 × TL ≤ 256`), optional `feature_names` (list of `≤ 256` non-empty UTF-8 strings each `≤ 256` bytes, length `len(features) + sum(feature_layer_cats)` starting with `features`; defaults to `features` followed by `"layer<orig_idx>: cat<cat_idx>"`), and `rules` (list of `≤ 256` objects `{layer, cat, enabled, conds}` with `layer` in `0..len(layers)−1`, `cat` in `0..layers[layer].cats−1`, boolean `enabled`, and `≤ 16` conditions `{feature, op, value}` where `feature` is non-empty UTF-8 `≤ 256` bytes, `op` is `"z>"`, `"z<"`, `">"`, or `"<"`, and `value` is a finite number). |
+| Worker sample cache (W4) | Shares the bounded LRU `SamplesResult` cache (`4` entries, `16 MiB`) with `multiproxy.samples/1`. Keyed by `core<k>` SHA-256 hashes, sample settings, and `feature_intervals_fingerprint` (SHA-256 over intervals whose layer has `as_feature: true` only), so target-only interval edits and rule edits hit the cached samples without recomputing `build_samples`. |
+| Output table `labels` | `2 × TL` columns `iv0, rule0, ..., iv<TL−1>, rule<TL−1>`, one row per sample (`N` rows). Each slot holds a category index (`0..cats−1`) or missing (`valid = 0`). `iv<m>` is the first described interval `[from, to)` in order matching the sample on target layer `m` (after clamped conversion to `axis` if needed); `rule<m>` is the category index of the first enabled rule for target layer `m` whose conditions all hold. |
+| Rule evaluation (W17) | For numerical features, `z>` / `z<` compare per-core `zc` when `raw_valid` is true and `>` / `<` compare `raw` when `raw_valid` is true (a missing value never matches). For 0/1 interval-layer feature columns, both `z` and raw operators compare the 0 or 1 value directly (no z-score). Rules with empty `conds` or at least one condition naming a variable absent from `feature_names` never match; absent-variable conditions are counted per rule rather than failing silently. |
+| `dimensions` | `{"samples": N, "layers": TL, "rules": R}`. |
+| `summary` | `{"samples": N, "rules": R, "missing_var_counts": [c_0, ..., c_{R-1}]}` where `c_r` is the number of conditions in rule `r` whose `feature` is absent from `feature_names`. |
+| Tolerance (decision Y4, W1) | Exact category indices (`iv<m>`, `rule<m>`), missing patterns, `dimensions` and `summary` (for `"interpolate"` on matching inputs). |
+| Refusals | `INVALID_REQUEST` (missing target layer `TL < 1`, malformed `layers`/`feature_names`/`rules`/conditions, or §9.9 input errors), `UNSUPPORTED_INPUT` (bad versions), `LIMIT_EXCEEDED` (`> 128` layers, `> 128` total categories, `2 × TL > 256`, `> 256` rules, `> 16` conditions per rule, `> 256`-byte names, `> 1,000,000` grid points, `> 1,048,576` rows, or `2 × TL × N × 9 > 8 MiB`). |

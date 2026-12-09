@@ -1,10 +1,11 @@
 """Name -> method module. The engine advertises exactly these names in its handshake."""
 
-from . import core_age_model, core_ages, core_bacon, core_columns, core_depths, section_intervals
+from . import core_age_model, core_ages, core_bacon, core_columns, core_depths, multiproxy_labels, multiproxy_samples, section_intervals
 from .errors import MethodError
 
 METHODS = {section_intervals.NAME: section_intervals, core_ages.NAME: core_ages, core_depths.NAME: core_depths,
-           core_age_model.NAME: core_age_model, core_bacon.NAME: core_bacon, core_columns.NAME: core_columns}
+           core_age_model.NAME: core_age_model, core_bacon.NAME: core_bacon, core_columns.NAME: core_columns,
+           multiproxy_samples.NAME: multiproxy_samples, multiproxy_labels.NAME: multiproxy_labels}
 
 
 def get(name: str):

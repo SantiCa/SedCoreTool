@@ -12,6 +12,8 @@ CORE_DEPTHS = 'core.depths/1'
 CORE_AGE_MODEL = 'core.age_model/1'
 CORE_BACON = 'core.bacon/1'
 CORE_COLUMNS = 'core.columns/1'
+MULTIPROXY_SAMPLES = 'multiproxy.samples/1'
+MULTIPROXY_LABELS = 'multiproxy.labels/1'
 
 # name -> (dtype, rank, required). utf8json buffers are decoded tables; the numeric ones are C-order little-endian arrays.
 METHOD_INPUTS = {
@@ -57,6 +59,18 @@ METHOD_INPUTS = {
         'data': ('utf8json', 1, True),
         'data_values': ('f64le', 2, True),
         'data_valid': ('u8', 2, True),
+    },
+    MULTIPROXY_SAMPLES: {
+        'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
+    },
+    MULTIPROXY_LABELS: {
+        'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
     },
 }
 SETTINGS_INPUT = 'settings'     # its buffer hash is the request's settings_hash
@@ -115,4 +129,10 @@ METHOD_SPECS = {
     CORE_AGE_MODEL: MethodSpec(CORE_AGE_MODEL, 'core', METHOD_INPUTS[CORE_AGE_MODEL], dimensions=('rows',), tables=('model',)),
     CORE_BACON: MethodSpec(CORE_BACON, 'core', METHOD_INPUTS[CORE_BACON], dimensions=('rows',), tables=('rows',)),
     CORE_COLUMNS: MethodSpec(CORE_COLUMNS, 'core', METHOD_INPUTS[CORE_COLUMNS], dimensions=('rows',), tables=('columns',)),
+    MULTIPROXY_SAMPLES: MethodSpec(MULTIPROXY_SAMPLES, 'project', METHOD_INPUTS[MULTIPROXY_SAMPLES],
+                                   families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                   dimensions=('samples', 'cores', 'features', 'categories'), tables=('samples', 'stats')),
+    MULTIPROXY_LABELS: MethodSpec(MULTIPROXY_LABELS, 'project', METHOD_INPUTS[MULTIPROXY_LABELS],
+                                  families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                  dimensions=('samples', 'layers', 'rules'), tables=('labels',)),
 }
