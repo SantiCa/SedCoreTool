@@ -64,6 +64,8 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### Internal
 
+- Card M8.5.9b: bundled `scipy 1.18.1` and `scikit-learn 1.9.1` (plus `joblib`, `threadpoolctl`, `narwhals`, `cloudpickle`) in
+  `desktop/runtime-lock.json` and `pyproject.toml` (`win32-x64` prepared runtime: 5,505 files, 333.4 MiB; warm verify 1.23 s, ready 0.25 s).
 - Policy & roadmap restructuring (9 Dec 2026): bundle `scipy` and `scikit-learn` in the desktop Python runtime (revising W5/W18/W19/W25/W26), compact remaining M8.5 work into one card per functional block (`M8.5.9b`, `M8.5.10`–`M8.5.13` for slice d), freeze non-critical backlog until M8 closes, and enforce strict orchestrator delegation (`AGENTS.md`, `ARCHITECTURE.md`, `tests/test_architecture.py`).
 - Council audit (28 Nov 2026): added roadmap cards Q24–Q29 covering hostile-input hardening, tiled sync/backup/restore races,
   kernel/client concurrency edge cases, ZIP64 large-package limits, desktop LGPL notices/packaging/CI, and test/i18n/doc gaps.

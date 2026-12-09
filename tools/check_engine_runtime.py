@@ -65,6 +65,32 @@ def check(source, lock):
         region = image.crop(3, 5, 11, 7)
         samples = np.frombuffer(region.write_to_memory(), dtype=original.dtype).reshape(7, 11, -1)
         np.testing.assert_array_equal(samples, original[5:12, 3:14].reshape(7, 11, -1))
+    # SciPy and scikit-learn (bundled in M8.5.9b for slices (d), (b), (c) and M6): verify compiled extensions and pinned versions.
+    import scipy
+    import sklearn
+    from scipy import interpolate, ndimage, optimize, spatial, stats
+    from sklearn.cluster import KMeans
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.naive_bayes import GaussianNB
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.neural_network import MLPClassifier
+
+    assert tuple(ndimage.gaussian_filter(np.eye(5), sigma=1.0).shape) == (5, 5)
+    pts = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+    assert len(spatial.Delaunay(pts).simplices) == 2
+    assert interpolate.RBFInterpolator(pts, np.array([0.0, 1.0, 1.0, 2.0]))([[0.5, 0.5]]).shape == (1,)
+    assert np.isfinite(stats.pearsonr([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]).statistic)
+    assert callable(optimize.curve_fit)
+    X_toy = np.array([[0.0, 0.0], [0.1, 0.2], [0.2, 0.1], [0.0, 0.2], [1.0, 1.0], [0.9, 1.1], [1.1, 0.9], [1.0, 0.8]])
+    y_toy = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+    for clf in (
+        RandomForestClassifier(n_estimators=5, random_state=42),
+        KNeighborsClassifier(n_neighbors=3),
+        GaussianNB(),
+        MLPClassifier(hidden_layer_sizes=(4,), max_iter=5, random_state=42),
+    ):
+        assert clf.fit(X_toy, y_toy).predict(X_toy).shape == (8,)
+    assert KMeans(n_clusters=2, n_init=1, random_state=42).fit_predict(X_toy).shape == (8,)
     # Exercise the public v2.1 reference when run from a source checkout; it is not shipped as user data.
     legacy = root / 'legacy/v2.1_console'
     if (legacy / 'example_output.csv').exists():
@@ -98,7 +124,8 @@ def check(source, lock):
         method_checked = True
     print(json.dumps({'python': expected['python_version'], 'bits': 64, 'packages': expected['packages'],
                       'fractional_fixtures': 20, 'image_roundtrips': ['PNG-u16', 'TIFF-u16'], 'libvips': '.'.join(str(pyvips.version(part)) for part in range(3)),
-                      'libvips_regions': ['TIFF-u8-RGB', 'TIFF-u16'], 'scientific_smoke': 'passed',
+                      'libvips_regions': ['TIFF-u8-RGB', 'TIFF-u16'], 'scipy': scipy.__version__, 'scikit_learn': sklearn.__version__,
+                      'scientific_smoke': 'passed',
                       'section_intervals_fixture': 'passed' if method_checked else 'not run (no source checkout)'}))
 
 
