@@ -1,7 +1,7 @@
 """Import rules of the Python layers (docs/ARCHITECTURE.md §3.1), read from the source with ``ast``.
 
-kernels  -> numpy and the standard library only; no IO-like modules.
-methods  -> kernels, numpy and the standard library; no pandas, Pillow, engine or IO-like modules.
+kernels  -> numpy, scipy, sklearn and the standard library only; no IO-like modules.
+methods  -> kernels, numpy, scipy, sklearn and the standard library; no pandas, Pillow, engine or IO-like modules.
 engine   -> the coordinator, transport and process wrappers (server, protocol, buffers, specs, lifetime, worker) use the
           standard library only; only the script method_worker.py may use numpy, kernels and methods, and nothing else imports it.
 store    -> the tile store (card M8.4.14): format.py, tiles.py and masks.py use the standard library only (the coordinator imports them);
@@ -24,6 +24,7 @@ ENGINE_SIBLINGS = {"buffers", "lifetime", "protocol", "server", "specs", "worker
 PUBLIC = {"pipeline", "indices", "depth", "io", "segmentation", "export", "batch", "cli", "plotting", "records", "formulas"}
 STORE_FOR_THE_COORDINATOR = {"sedcoretool.store", "sedcoretool.store.format", "sedcoretool.store.tiles", "sedcoretool.store.masks"}
 STORE_STANDARD_LIBRARY_ONLY = {"__init__.py", "format.py", "tiles.py", "masks.py"}
+SCIENTIFIC_LIBS = {"numpy", "scipy", "sklearn"}
 
 
 def imported_modules(relative_path: str, source: str) -> set[str]:
@@ -57,7 +58,7 @@ def violations(relative_path: str, source: str) -> list[str]:
         stdlib = top in STDLIB
         bare_engine_sibling = layer == "engine" and name in ENGINE_SIBLINGS
         if layer in ("kernels", "methods"):
-            allowed = (stdlib and top not in IO_LIKE) or top == "numpy" or (internal and second in (layer, "kernels"))
+            allowed = (stdlib and top not in IO_LIKE) or top in SCIENTIFIC_LIBS or (internal and second in (layer, "kernels"))
             if layer == "kernels" and internal and second != "kernels":
                 allowed = False
             if not allowed:
@@ -98,6 +99,7 @@ def test_modules_respect_the_import_rules_of_their_layer(relative_path):
 
 def test_the_checker_catches_each_kind_of_violation():
     assert violations("kernels/x.py", "import numpy as np\nfrom math import floor\nfrom .binning import bin_edge\n") == []
+    assert violations("kernels/x.py", "from scipy import ndimage\nfrom sklearn.ensemble import RandomForestClassifier\n") == []
     assert violations("kernels/x.py", "import pandas as pd")
     assert violations("kernels/x.py", "from PIL import Image")
     assert violations("kernels/x.py", "import os")
@@ -105,10 +107,13 @@ def test_the_checker_catches_each_kind_of_violation():
     assert violations("kernels/x.py", "def f():\n    import subprocess\n")                       # nested imports count
     assert violations("kernels/x.py", "from ..engine import server")
     assert violations("methods/x.py", "from ..kernels.binning import bin_edges\nimport numpy\n") == []
+    assert violations("methods/x.py", "import scipy.stats\nimport sklearn.metrics\n") == []
     assert violations("methods/x.py", "import pandas")
     assert violations("methods/x.py", "from ..engine import protocol")
     assert violations("engine/server.py", "import queue\nfrom .protocol import ProtocolError\nfrom buffers import BufferStore\n") == []
     assert violations("engine/server.py", "import numpy")
+    assert violations("engine/server.py", "import scipy")
+    assert violations("engine/server.py", "import sklearn")
     assert violations("engine/server.py", "from ..methods import registry")
     assert violations("engine/buffers.py", "import json\nfrom .protocol import strict_json\n") == []
     assert violations("engine/method_worker.py", "import numpy\nfrom ..methods.registry import METHODS\nfrom .protocol import read_frame\nfrom worker import watch_coordinator\n") == []
