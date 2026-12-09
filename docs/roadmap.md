@@ -13,7 +13,7 @@ file and leave one line here.
 
 ## Status and handoff
 
-Updated 30 November 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
+Updated 9 December 2026. Rules for this block: [AGENTS.md §1 step 8](../AGENTS.md#1-every-session-in-this-order) (about 30 lines, rewritten,
 not appended). Earlier status records, check logs and audit texts: [roadmap-history.md § Status log](roadmap-history.md#status-log-until-21-november-2026).
 
 - **Branch:** `work/2026-11-13` (pushed); `master` (V0.154, `1db156a`) is contained in it.
@@ -25,7 +25,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **GitHub:** `7843a47` (M8.5.8p3): `tests` and *Desktop builds* green on Windows, macOS and Linux. Runs show "cancelled" when a newer
   push arrives while the macOS runners are still queued (about 10 min); that is not a failure.
 - **Milestone gate M8.5.9 met (30 Nov 2026)** on `be9c3db`: `tests` and *Desktop builds* green on Windows, macOS and Linux.
-- **Next:** slice (d): decisions **W1-W26** approved (30 Nov 2026); cards M8.5.9a-M8.5.15 in order, **M8.5.9a** first (most capable, medium).
+- **Next:** slice (d): decisions **W1-W26** approved (30 Nov 2026); **M8.5.9a** done; next **M8.5.10** (fast, medium).
 - **Checks due:** none.
 - **Found, not done:** **Q17** (spurious BUSY notices), **Q19** (intermittent macOS "window: labels"), council audit of 28 Nov 2026
   **Q24-Q29** (Q24 has "Also" items from M8.5.8l and n).
@@ -1857,32 +1857,9 @@ after. The order is the order of this list; cards written later go before the ga
   M8.5.10-M8.5.15 (exact ports, decisions Y3, Y4, Y11) is in the history of this file at `bd08d51`. Every card waits for the decisions it
   names ([A4](#decisions-for-slice-d-a4)) and, by Y1, for the gate of slice (a) (met). Contract sections: §9.9 samples, §9.13 labels, §9.14
   classifier models, training, core test and prediction, §9.15 map grid, §9.16 plot fits.
-- [ ] **M8.5.9a - JavaScript bugs before slice (d)** (waits for W2, W8, W13, W23).
-  - *Goal:* a project file can no longer hang Multiproxy through its sample settings, the grid has a bound in JavaScript, and the core test
-    no longer scales with the tested and reserved cores or trains on reserved cores' labels; the engine methods of the later cards follow
-    the same rules.
-  - *Read first:* W8, W13, W23; `multiproxy.js` (`defaultGeo`, `normalizeGeo`, `geoComputeSamples`, `geoTestCore`, `syncCurrent`,
-    `labelsFor`, `holdoutIds`, the lines of `trainClassifier` that fit the transform, the `geoStep` and `geoMaxGap` handlers); `geo.js`
-    (`buildSamples`, `fitSampleTransform`, `transformSample`); `mlsettings.js` and the `load.mlReset` toast; TECHNICAL_DOCUMENTATION §18.2,
-    §18.9, §18.10.
-  - *Change:* `geo.js` (a pure `sampleSettingsOnLoad(settings) -> {value, reset}`; the grid count and its refusal in `buildSamples`);
-    `multiproxy.js` (the load rules in `normalizeGeo`, the message, the core test); `i18n.js` (`geo.tooManySamples`, Spanish and English);
-    `tests/app/geo-settings.test.mjs` (new); TECHNICAL_DOCUMENTATION §18.2, §18.9.
-  - *Do not touch:* the results of valid settings; the classifiers, labels and cross-validation; saved fields other than normalising W8's
-    malformed values; `app.js` beyond wiring.
-  - *Model:* most capable, effort medium (load rules of saved settings; an evaluation that leaks).
-  - *Steps:* (1) `sampleSettingsOnLoad`: `step`, `maxGap`, `axis`, `scaling`, `missing` by W8 (`resample` comes with M8.5.13a);
-    `normalizeGeo` applies it and adds each reset to the existing toast. (2) `buildSamples` counts the grid points of every core before
-    building any and, above 1,000,000, returns no samples and a reason that `geoComputeSamples` shows. (3) `geoTestCore`: each fit uses a
-    transform fitted on its training rows (as `trainClassifier`) and the labels of reserved cores are hidden whatever the training state.
-    (4) Documents.
-  - *Tests:* Node: `step` 0, −1, NaN and `"a"` from a file become 1 with a reset entry, `maxGap` `"x"` and −1 become `null` (fail before:
-    the values pass through); 1,000,000 grid points accepted, 1,000,001 refused with the reason; a core test whose only other labelled core
-    is reserved uses the blocks scheme and none of the reserved labels (fails before); changing a value of the tested core leaves the
-    training inputs of the "others" scheme unchanged (fails before). `npm test`, `npm run typecheck`, `python tools/build_standalone.py`,
-    `tests/e2e/smoke.mjs`.
-  - *Done when:* development gate; *As built* lists the changed results for the CHANGELOG ("For users": W23; W13 for malformed files) and
-    the lines of `app.js` before and after.
+- [x] **M8.5.9a - JavaScript bugs before slice (d)** (done 9 Dec 2026, development gate; [CHANGELOG](../CHANGELOG.md#unreleased);
+  decisions W2, W8, W13, W23).
+  - *As built:* `app/js/geo.js`: exported `MAX_SAMPLE_GRID_POINTS` (`1,000,000`), `SAMPLE_SETTINGS_DEFAULTS`, `sampleSettingsOnLoad` (resets malformed `step`, `maxGap`, `axis`, `scaling`, `missing` on load while keeping absent/unknown fields unchanged), `countSampleGridPoints` + early pre-allocation check in `buildSamples` (refuses `invalidStep` or `> 1,000,000` grid points with `.reason = 'tooManySamples'`), and `testCoreClassification` (fits numeric transform on each split's training rows only via `fitSampleTransform`/`transformSample` and masks reserved cores' labels). `app/js/multiproxy.js` & `app/js/i18n.js`: wired `sampleSettingsOnLoad` into `normalizeGeo` (`load.mlReset` toast), bounded `geoStep`/`geoMaxGap` inputs, added `geo.tooManySamples` (ES/EN) across `geoComputeSamples`, `geoTrain` and `renderGeoModel`, masked `holdoutIds()` in `syncCurrent`, and delegated `geoTestCore` to `testCoreClassification`. Changed user results (for CHANGELOG "For users"): W23 (`geoTestCore` scaling and reserved-core leakage) and W13 (malformed sample settings reset and `> 1,000,000` grid bound). `app/js/app.js` 4,572 → 4,572 lines (untouched). Tests: `tests/app/geo-settings.test.mjs`. Checks (Windows): `npm test`, `npm run typecheck`, `python tools/build_standalone.py`, `tests/e2e/smoke.mjs`. Not measured: macOS, Linux.
 - [ ] **M8.5.10 - Contract and reference fixtures of `multiproxy.samples/1`** (waits for W1, W2, W4, W6, W11-W15).
   - *Goal:* contract §9.9 specifies the method completely, with its table "Differences from the JavaScript"; fixtures made by `geo.js` fix
     the expected samples wherever the rules are kept, and cases written by hand fix the decided differences.

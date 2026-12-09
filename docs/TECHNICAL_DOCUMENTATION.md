@@ -1632,7 +1632,7 @@ comes from the age model. In this way the ichnological interpretation becomes da
 `buildSamples(cores, cfg)`:
 1. **Axis** (`axis`): age or depth. The age of a core is its age column or, if there is none, its age model applied to
    depth (`coreAges`).
-2. **Common grid** per core: from `ceil(min/step)·step` to the maximum, every `step` (1 by default).
+2. **Common grid** per core: from `ceil(min/step)·step` to the maximum, every `step` (1 by default). Sample settings read from a project file are validated on load (`geo.js::sampleSettingsOnLoad`, card M8.5.9a): a non-finite or non-positive `step` resets to `1`, a non-finite or negative `maxGap` (other than `null`) resets to `null`, and invalid `axis`, `scaling` or `missing` reset to their defaults (`load.mlReset` toast). Before allocating grids or samples, `buildSamples` sums the grid points across all cores (`countSampleGridPoints`) and refuses any request above **1,000,000** points (`geo.tooManySamples`).
 3. **Linear resampling** (`resample`): interpolation between the two neighbouring samples; empty outside the core's
    range (no extrapolation) or if the two neighbours are farther apart than `maxGap` (by default `autoGap` =
    3 × the median spacing of the real samples of that series, also used when the interface field is blank). Exact
@@ -1778,9 +1778,10 @@ every 60 ms. "Cancel" stops training and keeps the previous models of the interr
   variables) are used for training but not for evaluation; otherwise the evaluation would be circular.
 
 ### 18.9 Testing the classification on one core
-`geoTestCore` ("Test automatic classification on this core"), with the chosen method and parameters (k-means is
+`geoTestCore` / `geo.js::testCoreClassification` ("Test automatic classification on this core"), with the chosen method and parameters (k-means is
 replaced by Random Forest):
-- if the labelled samples of **other cores** cover at least two classes, the model is trained with them and predicts
+- each split fits its numeric standardisation/imputation (`fitSampleTransform` / `transformSample`) on its training rows only (card M8.5.9a), and hides the labels of reserved cores (§18.10) regardless of whether a classifier has been trained;
+- if the labelled samples of **other non-reserved cores** cover at least two classes, the model is trained with them and predicts
   the current core;
 - otherwise the core is divided into **5 contiguous blocks** along the axis and each block is predicted by a model
   trained without that block's labels.

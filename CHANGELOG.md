@@ -14,6 +14,9 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### For users
 
+- **Multiproxy:** testing the automatic classification on one core no longer leaks the tested core's global scale or uses the labels of
+  reserved cores when no classifier has been trained yet. Malformed resampling settings in a saved project file are reset with a notice
+  instead of hanging, and sample grids larger than 1,000,000 points are refused with a clear message (card M8.5.9a).
 - **Computed columns:** formulas that used to give a browser error, an odd result or text now give a clear message or missing values,
   and very long or deeply nested formulas are refused; well-formed formulas give exactly the same results. When a project opens,
   malformed saved computed columns are dropped and a message says how many (card M8.5.8f). A formula whose cost is excessive (more than

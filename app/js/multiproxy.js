@@ -3,7 +3,7 @@ import { lang, t } from './i18n.js';
 import { geoTrackOptions } from './figview.js';
 import { planCoreImport } from './geo.js';
 import { GEO_PARAMS, sanitizeGeoClassifier } from './mlsettings.js';
-import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModel, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, segmentsOnAxis, tidyIntervals, transformSample, zoomBBox } from './geo.js';
+import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, MAX_SAMPLE_GRID_POINTS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, sampleSettingsOnLoad, segmentsOnAxis, testCoreClassification, tidyIntervals, transformSample, zoomBBox } from './geo.js';
 import { $, S, fetchAsset, fmt, sec, uid } from './state.js';
 import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, toast, updateTip, view, withProv, zoomAt } from './app.js';
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
@@ -40,7 +40,10 @@ export function defaultGeo() {
 /** Project data (any version) → current structure. V9 files had a flat label list; it becomes the "Events" layer. */
 export function normalizeGeo(pg = {}) {
   const gd = defaultGeo(), g = { ...gd, ...pg };
-  g.settings = { ...gd.settings, ...(pg.settings || {}), params: { ...gd.settings.params, ...(pg.settings?.params || {}) } };
+  const rawSettings = pg.settings && typeof pg.settings === 'object' && !Array.isArray(pg.settings) ? pg.settings : {};
+  const rawParams = rawSettings.params && typeof rawSettings.params === 'object' && !Array.isArray(rawSettings.params) ? rawSettings.params : {};
+  const sampleCfg = sampleSettingsOnLoad(pg.settings);
+  g.settings = { ...gd.settings, ...rawSettings, axis: sampleCfg.value.axis, step: sampleCfg.value.step, scaling: sampleCfg.value.scaling, maxGap: sampleCfg.value.maxGap, missing: sampleCfg.value.missing, params: { ...gd.settings.params, ...rawParams } };
   g.map = { ...gd.map, ...(pg.map || {}) }; g.view = { ...gd.view, ...(pg.view || {}) };
   if (!pg.layers) {
     g.layers = pg.labels ? [{ id: 'events', name: gd.layers[0].name, parent: null, cats: pg.labels }] : gd.layers;
@@ -50,7 +53,7 @@ export function normalizeGeo(pg = {}) {
     g.activeCat = pg.activeLabel || g.layers[0].cats[0]?.id;
   }
   delete g.labels; delete g.activeLabel;
-  const resets = [];   // card Q11: unknown methods and hostile parameters of a project file are reset, not run
+  const resets = [...sampleCfg.reset.map((f) => `settings: ${f}`)];   // card Q11 & W8: unknown methods and hostile parameters of a project file are reset, not run
   g.classifiers = (pg.classifiers || []).map((c) => {
     const r = sanitizeGeoClassifier({ ...classifierDefaults(), ...c, params: { ...(c.params || {}) } });
     resets.push(...r.reset.map((f) => `${r.value.name || r.value.id}: ${f}`)); return r.value;
@@ -61,7 +64,7 @@ export function normalizeGeo(pg = {}) {
   return g;
 }
 
-export const geoRT = { samples: [], labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map() };
+export const geoRT = { samples: [], sampleError: /** @type {{reason: string, gridPoints?: number} | null} */ (null), labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map() };
 
 const geoCore = (id) => S.cores.find((c) => c.id === id);
 export const geoLayer = (id) => S.geo.layers.find((l) => l.id === id);
@@ -201,18 +204,30 @@ function syncCurrent() {
   const tgt = c && (c.targets.includes(S.geo.view.clfTarget) ? S.geo.view.clfTarget : c.targets[0]);
   const r = c && tgt ? geoRT.runs.get(c.id)?.byTarget.get(tgt) : null;
   geoRT.model = r?.model || null; geoRT.preds = r?.preds || []; geoRT.cv = r?.cv || null;
-  geoRT.labels = r?.labels || (tgt ? labelsFor(tgt, c?.useRules !== false) : geoRT.samples.map(() => ({ label: null, source: null })));
+  const held = holdoutIds();
+  const baseLabels = r?.labels || (tgt ? labelsFor(tgt, c?.useRules !== false) : geoRT.samples.map(() => ({ label: null, source: null })));
+  geoRT.labels = baseLabels.map((l, i) => (held.has(geoRT.samples[i]?.core) ? { label: null, source: null } : l));
   if (tgt) st.target = tgt;
   if (c) { st.method = c.method; st.minProb = c.minProb; st.seed = c.seed; st.params[c.method] = c.params?.[c.method] || {}; }
 }
 
-export function geoComputeSamples() {
+function sampleLimitText() {
+  const err = geoRT.sampleError;
+  if (err?.reason !== 'tooManySamples') return '';
+  const n = Number.isFinite(err.gridPoints) ? fmt(err.gridPoints, 0) : '> ' + fmt(MAX_SAMPLE_GRID_POINTS, 0);
+  return t('geo.tooManySamples', { n, max: fmt(MAX_SAMPLE_GRID_POINTS, 0) });
+}
+
+export function geoComputeSamples({ silent = false } = {}) {
   refreshAllCores();
   const g = S.geo, st = g.settings;
   ensureClassifiers();
   if (!st.features.length && !featLayers().length) st.features = allNumericVars().filter((k) => S.cores.some((c) => (c.proxies[k] || []).some((v) => v != null))).slice(0, 12);
   const layers = featLayers();
-  geoRT.samples = buildSamples(S.cores, { axis: st.axis, step: st.step, features: st.features, ratios: g.ratios, logs: st.logs, scaling: st.scaling, maxGap: st.maxGap, layers, intervals: g.intervals, missing: st.missing });
+  const samples = buildSamples(S.cores, { axis: st.axis, step: st.step, features: st.features, ratios: g.ratios, logs: st.logs, scaling: st.scaling, maxGap: st.maxGap, layers, intervals: g.intervals, missing: st.missing });
+  geoRT.samples = samples;
+  geoRT.sampleError = samples.reason ? { reason: samples.reason, gridPoints: samples.gridPoints } : null;
+  if (!silent && geoRT.sampleError?.reason === 'tooManySamples') toast(sampleLimitText(), 8000);
   geoRT.featNames = [...st.features, ...layerFeatureNames(layers)];
   geoRT.nNum = st.features.length;
   geoRT.layerCols = new Map(); let j = st.features.length;
@@ -224,7 +239,7 @@ export function geoComputeSamples() {
   syncCurrent();
 }
 
-export function geoReset() { Object.assign(geoRT, { samples: [], labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map() }); }
+export function geoReset() { Object.assign(geoRT, { samples: [], sampleError: null, labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map() }); }
 
 /* ── V27: training runs in steps (one model fit or one validation fold each) with a visible progress bar and Cancel ── */
 let geoTraining = null;
@@ -236,8 +251,11 @@ function trainProgress(on, frac = 0, text = '') {
 /** Train every classifier (or only the one given). */
 export async function geoTrain(silent = false, only = null) {
   if (geoTraining) { if (!silent) toast(t('cl.busy')); return; }
-  geoComputeSamples();
-  if (!geoRT.samples.length || !geoRT.featNames.length) { if (!silent) toast(t('geo.noSamples')); return; }
+  geoComputeSamples({ silent: true });
+  if (!geoRT.samples.length || !geoRT.featNames.length) {
+    if (!silent) toast(geoRT.sampleError?.reason === 'tooManySamples' ? sampleLimitText() : t('geo.noSamples'), geoRT.sampleError?.reason === 'tooManySamples' ? 8000 : 4000);
+    return;
+  }
   const list = only ? S.geo.classifiers.filter((c) => c.id === only) : S.geo.classifiers;
   if (!list.length) { if (!silent) toast(t('cl.none')); return; }
   // total steps: per classifier and family, 1 fit + the validation folds
@@ -932,24 +950,9 @@ function geoTestCore() {
   if (!c) { toast(t('cl.none')); return; }
   syncCurrent();
   const method = c.method === 'kmeans' ? 'rf' : c.method, params = { ...METHODS[method].defaults, ...(c.params?.[method] || {}) }, cols = clfCols(c);
-  const X = geoRT.samples.map((s) => ({ ...s, f: cols.map((j) => s.f[j]) })), lab = geoRT.labels, out = new Array(X.length).fill(null);
-  const mine = X.map((s, i) => (s.core === core.id ? i : -1)).filter((i) => i >= 0);
-  if (!mine.length) { toast(t('geo.testNoSamples')); return; }
-  const fit = (idx) => fitModel(method, idx.map((i) => X[i].f), idx.map((i) => lab[i].label), params, c.seed ?? 42);
-  const others = X.map((s, i) => (s.core !== core.id && lab[i].label ? i : -1)).filter((i) => i >= 0);
-  let scheme;
-  if (new Set(others.map((i) => lab[i].label)).size >= 2) { scheme = 'others'; const m = fit(others); for (const i of mine) out[i] = predictLabel(m, X[i].f, c.minProb); }
-  else {
-    scheme = 'blocks'; const sorted = [...mine].sort((a, b) => X[a].x - X[b].x), k = Math.min(5, sorted.length);
-    for (let f = 0; f < k; f++) {
-      const test = sorted.slice(Math.floor((f * sorted.length) / k), Math.floor(((f + 1) * sorted.length) / k)), ts = new Set(test);
-      const train = X.map((s, i) => (lab[i].label && !ts.has(i) ? i : -1)).filter((i) => i >= 0);
-      if (new Set(train.map((i) => lab[i].label)).size < 2) continue;
-      const m = fit(train); for (const i of test) out[i] = predictLabel(m, X[i].f, c.minProb);
-    }
-  }
-  const scored = mine.filter((i) => lab[i].label && out[i]?.label != null);
-  geoRT.test = { core: core.id, preds: out, scheme, n: scored.length, ok: scored.filter((i) => out[i].label === lab[i].label).length };
+  const res = testCoreClassification(geoRT.samples, geoRT.labels, { coreId: core.id, cols, nNum: geoRT.nNum, scaling: st.scaling, method, params, seed: c.seed ?? 42, minProb: c.minProb, held: holdoutIds() });
+  if (!res) { if (geoRT.sampleError?.reason !== 'tooManySamples') toast(t('geo.testNoSamples')); return; }
+  geoRT.test = res;
   g.view.shade = true; renderGeo();
 }
 
@@ -1330,6 +1333,7 @@ function renderGeoModel() {
   const mc = geoRT.model?.isNum || (curC ? clfCols(curC).map((j) => j < (geoRT.nNum ?? 0)) : []), nn = mc.filter(Boolean).length;
   let html = cmp + `<h3>⚙ ${esc(curC?.name || '')} → ${esc(target?.name || '')}</h3><p class="note">${t('geo.modelIntro', { l: esc(target?.name || ''), v: nn, c: mc.length - nn })}</p>`;
   html += `<div class="stat"><div data-tip="${esc(t('gx.tip.samples'))}"><b>${geoRT.samples.length}</b><span>${t('geo.samples')}</span></div><div data-tip="${esc(t('gx.tip.byIv'))}"><b>${nInt}</b><span>${t('geo.byIntervals')}</span></div><div data-tip="${esc(t('gx.tip.byRule'))}"><b>${nRule}</b><span>${t('geo.byRules')}</span></div></div>`;
+  if (geoRT.sampleError?.reason === 'tooManySamples') html += `<p class="note warn">${esc(sampleLimitText())}</p>`;
   html += `<div class="bars">${Object.entries(counts).map(([id, n]) => { const c = geoCat(id); return `<div><span><span class="swatch" style="background:${validHexColor(c?.color, '#777777')}"></span>${esc(c?.name || id)}</span><em>${n}</em></div>`; }).join('')}</div>`;
   if (!geoRT.model || !geoRT.preds.length) { box.innerHTML = html + `<p class="note">${t(geoRT.model ? 'geo.retrain' : 'geo.notTrained')}</p><button class="btn primary" id="geoModelTrain">${t('geo.modelTrain')}</button>`; $('geoModelTrain').onclick = () => curC && geoTrain(false, curC.id); return; }
   html += `<h3>${t('geo.m.name.' + geoRT.model.kind)} · ${t('geo.trainedOn', { n: geoRT.model.n ?? '' })}${geoRT.model.kind === 'mlp' ? ` · ${t('cl.mlpInfo', { s: esc(geoRT.model.sizes.join('–')), e: esc(geoRT.model.epochs) })}` : ''}</h3>`;
@@ -1454,10 +1458,10 @@ export function initMultiproxy() {
     if (el.dataset.feat != null) { const k = el.dataset.feat; st.features = el.checked ? [...new Set([...st.features, k])] : st.features.filter((x) => x !== k); }
     else if (el.dataset.log != null) { const k = el.dataset.log; st.logs = el.checked ? [...new Set([...st.logs, k])] : st.logs.filter((x) => x !== k); }
     else if (el.id === 'geoAxis') st.axis = el.value;
-    else if (el.id === 'geoStep') st.step = Math.max(1e-6, +el.value || 1);
+    else if (el instanceof HTMLInputElement && el.id === 'geoStep') { const v = Number(el.value); st.step = Number.isFinite(v) && v > 0 ? Math.max(1e-6, v) : 1; }
     else if (el.id === 'geoScaling') st.scaling = el.value;
     else if (el.id === 'geoMissing') st.missing = el.value;
-    else if (el.id === 'geoMaxGap') st.maxGap = el.value === '' ? null : +el.value;
+    else if (el instanceof HTMLInputElement && el.id === 'geoMaxGap') { const v = el.value.trim() === '' ? null : Number(el.value); st.maxGap = v !== null && Number.isFinite(v) && v >= 0 ? v : null; }
     else if (el.id === 'geoUseRules') st.useRules = el.checked;
     else if (el.id === 'geoLayerSel') { g.activeLayer = el.value; renderGeoPanel(); scheduleGeo(); return; }
     else if (el.id === 'geoLayerName') { if (L && el.value.trim()) L.name = el.value.trim(); }

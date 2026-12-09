@@ -234,20 +234,93 @@ export function resample(xs, ys, grid, maxGap = Infinity) {
   });
 }
 
+/** Maximum total grid points across all cores accepted in one `buildSamples` call (decision W6 / W13). */
+export const MAX_SAMPLE_GRID_POINTS = 1_000_000;
+export const SAMPLE_SETTINGS_DEFAULTS = Object.freeze({ axis: 'age', step: 1, scaling: 'global', maxGap: null, missing: 'drop' });
+const SAMPLE_AXES = new Set(['age', 'depth']);
+const SAMPLE_SCALINGS = new Set(['global', 'core', 'none']);
+const SAMPLE_MISSING = new Set(['drop', 'mean']);
+
+/**
+ * Sample settings (`geo.settings`) read from a project file (decision W8 / W13).
+ * Absent settings in older files open unchanged with no reset; malformed fields become their defaults and are listed in `reset`.
+ */
+export function sampleSettingsOnLoad(raw) {
+  if (raw == null) return { value: { ...SAMPLE_SETTINGS_DEFAULTS }, reset: [] };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { value: { ...SAMPLE_SETTINGS_DEFAULTS }, reset: ['settings'] };
+  const value = { ...SAMPLE_SETTINGS_DEFAULTS, ...raw }, reset = [];
+  if (Object.hasOwn(raw, 'step') && raw.step !== undefined) {
+    if (!(typeof raw.step === 'number' && Number.isFinite(raw.step) && raw.step > 0)) { value.step = 1; reset.push('step'); }
+  } else value.step = 1;
+  if (Object.hasOwn(raw, 'maxGap') && raw.maxGap !== undefined) {
+    if (raw.maxGap !== null && !(typeof raw.maxGap === 'number' && Number.isFinite(raw.maxGap) && raw.maxGap >= 0)) { value.maxGap = null; reset.push('maxGap'); }
+  } else value.maxGap = null;
+  if (Object.hasOwn(raw, 'axis') && raw.axis !== undefined) {
+    if (typeof raw.axis !== 'string' || !SAMPLE_AXES.has(raw.axis)) { value.axis = 'age'; reset.push('axis'); }
+  } else value.axis = 'age';
+  if (Object.hasOwn(raw, 'scaling') && raw.scaling !== undefined) {
+    if (typeof raw.scaling !== 'string' || !SAMPLE_SCALINGS.has(raw.scaling)) { value.scaling = 'global'; reset.push('scaling'); }
+  } else value.scaling = 'global';
+  if (Object.hasOwn(raw, 'missing') && raw.missing !== undefined) {
+    if (typeof raw.missing !== 'string' || !SAMPLE_MISSING.has(raw.missing)) { value.missing = 'drop'; reset.push('missing'); }
+  } else value.missing = 'drop';
+  return { value, reset };
+}
+
+/** Count the total sample grid points across every core in `cores` without allocating any grid or sample arrays. */
+export function countSampleGridPoints(cores, cfg) {
+  const step = cfg?.step;
+  if (!(typeof step === 'number' && Number.isFinite(step) && step > 0)) return 0;
+  let total = 0;
+  for (const core of cores) {
+    const xs = cfg.axis === 'age' ? coreAges(core) : core.depth;
+    if (!xs) continue;
+    const valid = xs.filter((v) => v != null);
+    if (valid.length < 2) continue;
+    const lo = Math.ceil(minOf(valid) / step) * step, hi = maxOf(valid);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+      if (lo <= hi + 1e-9) return Infinity;
+      continue;
+    }
+    if (lo > hi + 1e-9) continue;
+    let count;
+    if (lo + step <= lo) count = hi > lo ? Infinity : 1;
+    else {
+      count = Math.floor(((hi + 1e-9) - lo) / step) + 1;
+      while (count <= MAX_SAMPLE_GRID_POINTS + 1 && lo + count * step <= hi + 1e-9) count++;
+      while (Number.isFinite(count) && count > 0 && lo + (count - 1) * step > hi + 1e-9) count--;
+    }
+    total += count;
+    if (!Number.isFinite(total)) return Infinity;
+  }
+  return total;
+}
+
 /**
  * Build samples on a regular grid of the chosen axis.
  * cfg = {axis, step, features, ratios, logs (array of names), scaling: 'global'|'core'|'none', maxGap}
  * Each sample: {core, x, depth, age, raw[], zc[] (per-core z), f[] (model features)}.
+ * Returns an empty array with `.reason` (`'invalidStep'` or `'tooManySamples'`) when `cfg.step` is invalid or total grid points exceed `MAX_SAMPLE_GRID_POINTS`.
+ * @param {any[]} cores
+ * @param {any} cfg
+ * @returns {any[] & {reason?: string, gridPoints?: number}}
  */
 export function buildSamples(cores, cfg) {
   const F = cfg.features, LF = cfg.layers || [], out = [];
+  if (!(typeof cfg?.step === 'number' && Number.isFinite(cfg.step) && cfg.step > 0)) {
+    return Object.assign(out, { reason: 'invalidStep', gridPoints: 0 });
+  }
+  const gridPoints = countSampleGridPoints(cores, cfg);
+  if (gridPoints > MAX_SAMPLE_GRID_POINTS) {
+    return Object.assign(out, { reason: 'tooManySamples', gridPoints });
+  }
   for (const core of cores) {
     const ages = coreAges(core);
     const xs = cfg.axis === 'age' ? ages : core.depth;
     if (!xs) continue;
     const valid = xs.filter((v) => v != null); if (valid.length < 2) continue;
     const lo = Math.ceil(minOf(valid) / cfg.step) * cfg.step, hi = maxOf(valid);
-    const grid = []; for (let g = lo; g <= hi + 1e-9; g += cfg.step) grid.push(+g.toFixed(10));
+    const grid = []; for (let g = lo; g <= hi + 1e-9; g += cfg.step) { grid.push(+g.toFixed(10)); if (g + cfg.step <= g) break; }
     const toDepth = coreConverter(core, 'age', 'depth'), toAge = coreConverter(core, 'depth', 'age');   // once per core, not once per sample
     const cols = F.map((name) => {
       const s = featureSeries(core, name, cfg.ratios); if (!s) return grid.map(() => null);
@@ -705,6 +778,44 @@ export function* crossValidateSteps(samples, labels, method, params, seed = 42, 
     accuracy: total ? correct / total : null, balancedAccuracy: rec.length ? mean(rec.map((q) => q.recall)) : null, perClass,
     foldBalanced: { mean: perFold.length ? mean(perFold) : null, sd: sdF, n: perFold.length },
     coverage: opt.minProb != null && nScored ? { minProb: opt.minProb, share: nCovered / nScored, accuracy: nCovered ? nCovOk / nCovered : null } : null };
+}
+
+/**
+ * Test automatic classification on one core without using its own labels (decision W23):
+ * fits the numeric transform on each training split only and hides reserved cores' labels regardless of training state.
+ * Trained on other non-reserved cores when their visible labels cover >= 2 classes; otherwise 5 contiguous blocks of the core.
+ */
+export function testCoreClassification(samples, labels, { coreId, cols, nNum, scaling, method, params, seed = 42, minProb = 0, held = new Set(), fit = fitModel, predict = predictLabel }) {
+  const heldSet = held instanceof Set ? held : new Set(held);
+  const visible = labels.map((l, i) => (heldSet.has(samples[i]?.core) ? { label: null, source: null } : l));
+  const mine = samples.map((s, i) => (s.core === coreId ? i : -1)).filter((i) => i >= 0);
+  if (!mine.length) return null;
+  const fitOn = (trainIdx) => {
+    const transform = fitSampleTransform(trainIdx.map((i) => samples[i]), nNum, scaling);
+    const X = trainIdx.map((i) => transformSample(samples[i], cols, nNum, transform));
+    const y = trainIdx.map((i) => visible[i].label);
+    return { model: fit(method, X, y, params, seed), transform };
+  };
+  const out = new Array(samples.length).fill(null);
+  const others = samples.map((s, i) => (s.core !== coreId && visible[i]?.label ? i : -1)).filter((i) => i >= 0);
+  let scheme;
+  if (new Set(others.map((i) => visible[i].label)).size >= 2) {
+    scheme = 'others';
+    const { model, transform } = fitOn(others);
+    for (const i of mine) out[i] = predict(model, transformSample(samples[i], cols, nNum, transform), minProb);
+  } else {
+    scheme = 'blocks';
+    const sorted = [...mine].sort((a, b) => samples[a].x - samples[b].x), k = Math.min(5, sorted.length);
+    for (let f = 0; f < k; f++) {
+      const test = sorted.slice(Math.floor((f * sorted.length) / k), Math.floor(((f + 1) * sorted.length) / k)), ts = new Set(test);
+      const train = samples.map((s, i) => (visible[i]?.label && !ts.has(i) ? i : -1)).filter((i) => i >= 0);
+      if (new Set(train.map((i) => visible[i].label)).size < 2) continue;
+      const { model, transform } = fitOn(train);
+      for (const i of test) out[i] = predict(model, transformSample(samples[i], cols, nNum, transform), minProb);
+    }
+  }
+  const scored = mine.filter((i) => visible[i]?.label && out[i]?.label != null);
+  return { core: coreId, preds: out, scheme, n: scored.length, ok: scored.filter((i) => out[i].label === visible[i].label).length };
 }
 
 /* ───────── maps ───────── */
