@@ -25,7 +25,7 @@ not appended). Earlier status records, check logs and audit texts: [roadmap-hist
 - **GitHub:** `7843a47` (M8.5.8p3): `tests` and *Desktop builds* green on Windows, macOS and Linux. Runs show "cancelled" when a newer
   push arrives while the macOS runners are still queued (about 10 min); that is not a failure.
 - **Milestone gate M8.5.9 met (30 Nov 2026)** on `be9c3db`: `tests` and *Desktop builds* green on Windows, macOS and Linux.
-- **Next:** design card A4 of slice (d) written (decisions **W1-W26**, cards M8.5.9a-M8.5.15); waiting for the maintainer's answers.
+- **Next:** slice (d): decisions **W1-W26** approved (30 Nov 2026); cards M8.5.9a-M8.5.15 in order, **M8.5.9a** first (most capable, medium).
 - **Checks due:** none.
 - **Found, not done:** **Q17** (spurious BUSY notices), **Q19** (intermittent macOS "window: labels"), council audit of 28 Nov 2026
   **Q24-Q29** (Q24 has "Also" items from M8.5.8l and n).
@@ -837,7 +837,7 @@ reference, not the specification), so that they are answered once (AGENTS §6). 
 `renderGeoMap`, `valueLayer`), `interp.js`, `plot.js` (`fitCurve`, `polyfit`, `plotStats`, `pearson`), `engineages.js::request`. **(R)**
 marks a decision whose recommended option changes results users see on plausible data (CHANGELOG "For users"); *rare* marks one that
 changes them only for unusual or malformed files. The prefix is W because D is taken by ARCHITECTURE's decisions. The implementation cards
-below (M8.5.9a-M8.5.15) name the decisions they wait for. **Waiting for the maintainer.**
+below (M8.5.9a-M8.5.15) name the decisions they wait for. **Answered 30 Nov 2026: the maintainer approved W1-W26 as recommended.**
 
 General:
 
