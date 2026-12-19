@@ -7,7 +7,7 @@ const os = require('node:os');
 const { controlFrame, frame, ControlReader } = require('./engine-protocol');
 
 // Methods the engine may advertise in its handshake; anything else makes the engine unavailable.
-const ADVERTISED_METHODS = new Set(['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1']);
+const ADVERTISED_METHODS = new Set(['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1', 'multiproxy.train/1', 'multiproxy.core_test/1', 'multiproxy.predict/1']);
 // The tile-store operations (contract §8) are main-process only: engine-ipc.js never forwards them, and `pyramid.build` carries a path.
 const OPERATIONS = new Set(['hello', 'buffer.begin', 'buffer.derive', 'buffer.chunk', 'buffer.commit', 'buffer.release', 'buffer.read', 'buffer.digest', 'section.analyze', 'method.run', 'job.cancel', 'shutdown',
   'pyramid.build', 'pyramid.info', 'tile.read', 'mask.begin', 'mask.put', 'mask.commit', 'mask.discard', 'mask.read', 'mask.retain', 'mask.info', 'mask.copy', 'mask.slice', 'mask.forget', 'mask.derived.put', 'mask.derived.get', 'mask.export', 'mask.import']);
@@ -17,7 +17,9 @@ const WITH_BINARY = new Set(['buffer.chunk', 'mask.put']), BINARY_SLOTS = 2;
 // A pyramid build has no fixed length: the engine stops a build whose progress stalls for 60 s. The client fails the session only
 // when nothing at all (no progress event, no answer) arrives for this long.
 const PYRAMID_IDLE_TIMEOUT_MS = 90 * 1000;
+const BATCH_IDLE_TIMEOUT_MS = 90 * 1000;
 const PROGRESS_STAGES = new Set(['hash', 'level0', 'levels']);
+const BATCH_STAGE = /^[a-z][a-z0-9_]{0,31}$/;
 const PYRAMID_BUDGET_BYTES = 50 * 2 ** 30;   // contract §8.4; the maintainer's default of 16 November 2026
 // The engine ends every analysis within its own 120 s deadline; up to four more wait in its queue. This is only the backstop
 // against a coordinator that stops answering, and it ends the whole session (see `request`).
@@ -122,7 +124,7 @@ class EngineClient {
     return this.starting;
   }
   /**
-   * `onEvent(payload)` receives the progress events of a `pyramid.build`; each event also restarts its idle timeout. `waitForSlot`: a request with
+   * `onEvent(payload)` receives the progress events of a `pyramid.build` or batch `method.run`; each event also restarts its idle timeout. `waitForSlot`: a request with
    * a binary frame waits, in order of arrival, for one of the BINARY_SLOTS instead of being refused with `BUSY` (the page pipelines two upload
    * chunks since card M8.5.8i2, which took both slots and made a tile-store write that arrived meanwhile fail). The wait is bounded by the
    * deadlines of the requests holding the slots: a session that ends rejects the waiters with `ENGINE_UNAVAILABLE`.
@@ -287,15 +289,21 @@ class EngineClient {
     clearTimeout(partial.pending.timer); this.pending.delete(partial.id);
     partial.pending.resolve({ ...partial.result, bytes });
   }
-  /** A progress event of a running `pyramid.build` (contract §8.4); anything else invalidates the session. */
+  /** A progress event of a running `pyramid.build` (contract §8.4) or batch `method.run` (§9.4); anything else invalidates the session. */
   receiveEvent(value, pending) {
     const payload = value.payload;
-    if (value.v !== 1 || value.session !== this.session || !pending || pending.op !== 'pyramid.build' || value.op !== pending.op
+    const isPyramid = pending?.op === 'pyramid.build';
+    const isBatchRun = pending?.op === 'method.run' && pending.payload?.priority === 'batch';
+    const validStage = isPyramid ? PROGRESS_STAGES.has(payload?.stage)
+      : isBatchRun ? typeof payload?.stage === 'string' && BATCH_STAGE.test(payload.stage)
+        : false;
+    if (value.v !== 1 || value.session !== this.session || !pending || (!isPyramid && !isBatchRun) || value.op !== pending.op
         || Object.keys(value).sort().join() !== 'id,kind,op,payload,session,v' || !payload || Object.keys(payload).sort().join() !== 'completed,stage,total'
-        || !PROGRESS_STAGES.has(payload.stage) || !Number.isSafeInteger(payload.completed) || !Number.isSafeInteger(payload.total)
+        || !validStage || !Number.isSafeInteger(payload.completed) || !Number.isSafeInteger(payload.total)
         || payload.completed < 0 || payload.total < 0) throw unavailable();
     clearTimeout(pending.timer);
-    pending.timer = setTimeout(() => this.fail(pending.child), pending.timeoutMs);
+    const idleMs = isBatchRun ? Math.min(BATCH_IDLE_TIMEOUT_MS, pending.timeoutMs) : pending.timeoutMs;
+    pending.timer = setTimeout(() => this.fail(pending.child), idleMs);
     try { pending.onEvent?.({ stage: payload.stage, completed: payload.completed, total: payload.total }); } catch { /* a listener error is not the engine's */ }
     return undefined;
   }

@@ -54,7 +54,8 @@ const TABLE_BUFFERS = /** @type {const} */ (['meta', 'values', 'valid']);
 
 /**
  * @param {{status: () => Promise<any>, beginBuffer: Function, appendBuffer: Function, commitBuffer: Function,
- *   analyzeSection: Function, cancel: Function, readBuffer: Function, release: Function, deriveBuffer?: Function, restart?: Function, runMethod?: Function}} bridge
+ *   analyzeSection: Function, cancel: Function, readBuffer: Function, release: Function, deriveBuffer?: Function, restart?: Function, runMethod?: Function,
+ *   onProgress?: (cb: (key: string, progress: {stage: string, completed: number, total: number}) => void) => (() => void)}} bridge
  * @param {{readyTimeoutMs?: number, residentBytes?: number, residentSections?: number, pixelBytes?: number, tableBytes?: number, tables?: number}} [options]
  */
 export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentBytes = RESIDENT_BYTES, residentSections = RESIDENT_SECTIONS, pixelBytes = RESIDENT_PIXEL_BYTES,
@@ -82,6 +83,18 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
   const tableUploads = new WeakMap();
   /** How masks reached the engine so far (whole, or as the changed rows of what it held), and how often its budget was full (card M8.4.9). */
   const stats = { fullMaskUploads: 0, derivations: 0, budgetFull: 0 };
+  /** Active `run` progress listeners keyed by `requestKey`; one bridge subscription dispatches to them. @type {Map<string, (progress: {stage: string, completed: number, total: number}) => void>} */
+  const progressListeners = new Map();
+  let progressSubscribed = false;
+  function ensureProgressSubscription() {
+    if (progressSubscribed || typeof bridge.onProgress !== 'function') return;
+    progressSubscribed = true;
+    bridge.onProgress((key, progress) => {
+      const listener = progressListeners.get(key);
+      if (!listener) return;
+      try { listener(progress); } catch { /* a listener error is not the engine's */ }
+    });
+  }
 
   /** Waits until the engine process has started or failed; a failed engine is an error, never a fallback. */
   async function ready() {
@@ -530,11 +543,11 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
    * Every token `run` made (settings, the packed result) is released when the call ends; the caller's input tokens are not.
    * @param {string} method
    * @param {{scope: string, target: string, revision: number, priority?: 'interactive' | 'batch', inputs: Record<string, any>}} request
-   * @param {{signal?: AbortSignal}} [options]
+   * @param {{signal?: AbortSignal, onProgress?: (progress: {stage: string, completed: number, total: number}) => void}} [options]
    * @returns {Promise<{dimensions: Record<string, number>, columns: Record<string, {data: number[], shape: number[], valid?: number[]}>,
    *   tables: Record<string, {name: string, unit: string, values: (number | null)[]}[]>, summary: Record<string, any>, provenance: any, inputsKey: string}>}
    */
-  async function run(method, { scope, target, revision, priority = 'interactive', inputs }, { signal } = {}) {
+  async function run(method, { scope, target, revision, priority = 'interactive', inputs }, { signal, onProgress } = {}) {
     if (typeof bridge.runMethod !== 'function') throw new EngineError('ENGINE_UNAVAILABLE');
     const settings = inputs?.settings;
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new EngineError('INVALID_REQUEST', 'inputs.settings');
@@ -547,6 +560,10 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
       const bytes = new TextEncoder().encode(JSON.stringify(settings)), settingsHash = await sha256(bytes);
       const tokens = { ...inputs, settings: await put(bytes, 'utf8json', [bytes.length], signal, transient, settingsHash) };
       if (signal?.aborted) throw abortError();
+      if (typeof onProgress === 'function') {
+        ensureProgressSubscription();
+        progressListeners.set(requestKey, onProgress);
+      }
       const result = unwrap(await bridge.runMethod({ requestKey, method, scope, target, revision, priority, settings_hash: settingsHash, inputs: tokens }));
       if (result.cancelled) throw abortError();
       for (const output of Object.values(result.outputs ?? {})) transient.add(/** @type {any} */ (output).token);
@@ -577,6 +594,7 @@ export function createEngineClient(bridge, { readyTimeoutMs = 60000, residentByt
       }
       return { dimensions: result.dimensions, columns, tables, summary: result.summary, provenance: result.provenance, inputsKey: result.inputs_key };
     } finally {
+      progressListeners.delete(requestKey);
       signal?.removeEventListener('abort', onAbort);
       void releaseTokens([...transient]);
     }

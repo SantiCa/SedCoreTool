@@ -14,6 +14,9 @@ CORE_BACON = 'core.bacon/1'
 CORE_COLUMNS = 'core.columns/1'
 MULTIPROXY_SAMPLES = 'multiproxy.samples/1'
 MULTIPROXY_LABELS = 'multiproxy.labels/1'
+MULTIPROXY_TRAIN = 'multiproxy.train/1'
+MULTIPROXY_CORE_TEST = 'multiproxy.core_test/1'
+MULTIPROXY_PREDICT = 'multiproxy.predict/1'
 
 # name -> (dtype, rank, required). utf8json buffers are decoded tables; the numeric ones are C-order little-endian arrays.
 METHOD_INPUTS = {
@@ -68,6 +71,30 @@ METHOD_INPUTS = {
     },
     MULTIPROXY_LABELS: {
         'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
+    },
+    MULTIPROXY_TRAIN: {
+        'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
+    },
+    MULTIPROXY_CORE_TEST: {
+        'settings': ('utf8json', 1, True),
+        'intervals': ('utf8json', 1, False),
+        'intervals_values': ('f64le', 2, False),
+        'intervals_valid': ('u8', 2, False),
+    },
+    MULTIPROXY_PREDICT: {
+        'settings': ('utf8json', 1, True),
+        'model': ('utf8json', 1, True),
+        'model_values': ('f64le', 2, True),
+        'model_valid': ('u8', 2, True),
+        'transform': ('utf8json', 1, True),
+        'transform_values': ('f64le', 2, True),
+        'transform_valid': ('u8', 2, True),
         'intervals': ('utf8json', 1, False),
         'intervals_values': ('f64le', 2, False),
         'intervals_valid': ('u8', 2, False),
@@ -135,4 +162,19 @@ METHOD_SPECS = {
     MULTIPROXY_LABELS: MethodSpec(MULTIPROXY_LABELS, 'project', METHOD_INPUTS[MULTIPROXY_LABELS],
                                   families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
                                   dimensions=('samples', 'layers', 'rules'), tables=('labels',)),
+    MULTIPROXY_TRAIN: MethodSpec(MULTIPROXY_TRAIN, 'project', METHOD_INPUTS[MULTIPROXY_TRAIN],
+                                 families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                 priorities=('batch',),
+                                 dimensions=('samples', 'classes', 'features', 'folds'),
+                                 tables=('model', 'transform', 'preds', 'metrics', 'confusion', 'core_metrics')),
+    MULTIPROXY_CORE_TEST: MethodSpec(MULTIPROXY_CORE_TEST, 'project', METHOD_INPUTS[MULTIPROXY_CORE_TEST],
+                                     families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                     priorities=('batch',),
+                                     dimensions=('samples', 'classes'),
+                                     tables=('preds',)),
+    MULTIPROXY_PREDICT: MethodSpec(MULTIPROXY_PREDICT, 'project', METHOD_INPUTS[MULTIPROXY_PREDICT],
+                                   families=(Family('core', 'table', MAX_FAMILY_MEMBERS),),
+                                   priorities=('interactive',),
+                                   dimensions=('samples', 'classes'),
+                                   tables=('preds',)),
 }

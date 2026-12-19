@@ -5,7 +5,7 @@ import { planCoreImport } from './geo.js';
 import { GEO_PARAMS, sanitizeGeoClassifier } from './mlsettings.js';
 import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, MAX_SAMPLE_GRID_POINTS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, sampleSettingsOnLoad, segmentsOnAxis, testCoreClassification, tidyIntervals, transformSample, zoomBBox } from './geo.js';
 import { $, S, fetchAsset, fmt, sec, uid } from './state.js';
-import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, engineSamples, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, syncCoreAgeBox, toast, updateTip, view, withProv, zoomAt } from './app.js';
+import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, engineClassifiers, engineSamples, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, syncCoreAgeBox, toast, updateTip, view, withProv, zoomAt } from './app.js';
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
 import { interpAge, toCSV } from './core.js';
 import { coreAgeRelation } from './coredata.js';
@@ -152,11 +152,40 @@ function modelIdx(m) {
 }
 /** Input vector of a sample for a trained model: numeric columns re-scaled with the statistics frozen at training (global z-score). */
 function clfX(m, s, idx) { return m.transform ? transformSample(s, idx, m.nNum, m.transform) : idx.map((j, k) => (m.zmu && m.isNum[k] ? (s.t[j] == null ? 0 : (s.t[j] - m.zmu[k]) / m.zsd[k]) : s.f[j])); }
+function clfErrText(key) {
+  if (!key) return '';
+  const txt = t(key);
+  if (txt !== key) return txt;
+  return key.startsWith('engine.error.') ? t('engine.error.INTERNAL') : key;
+}
+
 function predictRun(c) {
   const run = geoRT.runs.get(c.id); if (!run) return;
-  for (const r of run.byTarget.values()) {
+  for (const [lid, r] of run.byTarget.entries()) {
     if (!r.model) { r.preds = []; continue; }
     const idx = modelIdx(r.model); r.stale = !idx;
+    if (engineClassifiers) {
+      if (r.stale || !geoRT.samples.length || !r.engineOwnerKey) { r.preds = []; r.predsSampleRef = null; continue; }
+      const colsKey = idx.join(',');
+      if (r.predsSampleRef === geoRT.samples && r.predsMinProb === c.minProb && r.predsColsKey === colsKey) continue;
+      const rev = (r.predRev = (r.predRev || 0) + 1);
+      const samplesRef = geoRT.samples, minProb = c.minProb;
+      r.predError = null;
+      r.predPending = engineClassifiers.predictTarget({
+        ownerKey: r.engineOwnerKey, cores: S.cores, settings: S.geo.settings, ratios: S.geo.ratios, layers: S.geo.layers, intervals: S.geo.intervals, colIndices: idx, minProb,
+      }).then((res) => {
+        if (r.predRev !== rev || geoRT.runs.get(c.id)?.byTarget.get(lid) !== r) return;
+        if (geoRT.samples !== samplesRef || c.minProb !== minProb) return;
+        r.preds = res.preds; r.predsSampleRef = samplesRef; r.predsMinProb = minProb; r.predsColsKey = colsKey; r.predError = null;
+        syncCurrent(); scheduleGeo(0); scheduleLog();
+      }).catch((err) => {
+        if (err?.name === 'AbortError' || r.predRev !== rev || geoRT.runs.get(c.id)?.byTarget.get(lid) !== r) return;
+        const code = typeof err?.code === 'string' ? err.code : 'INTERNAL';
+        r.preds = []; r.predsSampleRef = null; r.predError = `engine.error.${code}`;
+        syncCurrent(); toast(clfErrText(r.predError), 8000); scheduleGeo(0);
+      });
+      continue;
+    }
     r.preds = r.stale ? [] : geoRT.samples.map((s) => predictLabel(r.model, clfX(r.model, s, idx), r.model.kind === 'kmeans' ? 0 : c.minProb));
   }
 }
@@ -170,7 +199,8 @@ function labelsFor(layerId, useRules = true) {
 }
 /** Number of validation folds for a family: one per core with labels (≥ 2 cores) or 5 blocks. */
 function foldsFor(labels) { const cores = new Set(geoRT.samples.filter((_, i) => labels[i].label).map((s) => s.core)); return cores.size >= 2 ? cores.size : Math.min(5, labels.filter((l) => l.label).length); }
-/** Train classifier c on every family it targets; validation leaving one core out (or by blocks). tick(text) is awaited between steps. */
+/** Train classifier c on every family it targets; validation leaving one core out (or by blocks). tick(text) is awaited between steps.
+ * @param {any} c @param {(text: string, partial?: number, newStep?: boolean) => Promise<any>} [tick] */
 async function trainClassifier(c, tick = async () => {}) {
   const g = S.geo, st = g.settings, method = c.method, params = { ...METHODS[method].defaults, ...(c.params?.[method] || {}) }, seed = c.seed ?? 42;
   const cols = clfCols(c), run = { byTarget: new Map(), cols, at: Date.now(), held: [...holdoutIds()].sort().join() };
@@ -204,6 +234,49 @@ async function trainClassifier(c, tick = async () => {}) {
   c.trained = { at: new Date().toISOString(), n: [...run.byTarget.values()].reduce((a, r) => a + (r.model?.n || 0), 0) };
   return run;
 }
+async function trainClassifierEngine(c, job, targetOffset = 0, totalTargets = 1) {
+  const g = S.geo, st = g.settings, method = c.method, cols = clfCols(c);
+  const run = { byTarget: new Map(), cols, at: Date.now(), held: [...holdoutIds()].sort().join() };
+  if (!cols.length) { run.error = 'cl.noInputs'; geoRT.runs.set(c.id, run); return run; }
+  const held = holdoutIds();
+  let stepIdx = 0;
+  for (const lid of c.targets) {
+    if (job.cancel || job.controller?.signal.aborted) return null;
+    const L = geoLayer(lid); if (!L) continue;
+    const all = labelsFor(lid, c.useRules !== false);
+    const labels = all.map((l, i) => (held.has(geoRT.samples[i]?.core) ? { label: null, source: null } : l));
+    const curTarget = targetOffset + stepIdx++;
+    const onProgress = ({ stage, completed, total }) => {
+      const nTotal = Math.max(1, total);
+      const stageTxt = stage === 'cv' ? t('cl.pStage.cv', { k: Math.min(completed + 1, nTotal), n: nTotal }) : t(`cl.pStage.${stage}`);
+      const head = t('cl.pFit', { c: c.name, f: L.name });
+      const text = stage === 'fit' || stageTxt === `cl.pStage.${stage}` ? head : `${head} · ${stageTxt}`;
+      const frac = Math.min(1, (curTarget + Math.min(0.99, completed / nTotal)) / Math.max(1, totalTargets));
+      const el = (performance.now() - job.t0) / 1000, eta = frac > 0.02 ? (el / frac) * (1 - frac) : null;
+      trainProgress(true, frac, `${text}${eta != null && el > 1.5 ? ' · ' + t('cl.eta', { s: Math.max(1, Math.round(eta)) }) : ''}`);
+    };
+    onProgress({ stage: 'samples', completed: 0, total: 1 });
+    try {
+      const res = await engineClassifiers.trainTarget({
+        clfId: c.id, targetLayerId: lid, cores: S.cores, settings: st, ratios: g.ratios, layers: g.layers, intervals: g.intervals, rules: g.rules,
+        heldCoreIds: held, colIndices: cols, featNames: geoRT.featNames, method, params: c.params?.[method] || {}, seed: c.seed ?? 42, minProb: c.minProb, useRules: c.useRules !== false,
+      }, { signal: job.controller.signal, onProgress });
+      run.byTarget.set(lid, {
+        model: res.model, cv: res.cv, labels, all, preds: res.preds,
+        engineOwnerKey: res.ownerKey, predsSampleRef: geoRT.samples, predsMinProb: res.minProb, predsColsKey: cols.join(','),
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError' || job.cancel || job.controller?.signal.aborted) { job.cancel = true; return null; }
+      const errKey = err?.code === 'UNSUPPORTED_INPUT' && err?.field === 'labels' ? 'cl.needLabels' : `engine.error.${typeof err?.code === 'string' ? err.code : 'INTERNAL'}`;
+      run.byTarget.set(lid, { labels, preds: [], error: errKey });
+    }
+  }
+  if (job.cancel || job.controller?.signal.aborted) return null;
+  geoRT.runs.set(c.id, run);
+  c.trained = { at: new Date().toISOString(), n: [...run.byTarget.values()].reduce((a, r) => a + (r.model?.n || 0), 0) };
+  return run;
+}
+
 /** Expose the selected classifier/family as geoRT.model/preds/cv/labels (used by the map, the core test and the CSV export). */
 function syncCurrent() {
   const c = curClf(), st = S.geo.settings;
@@ -296,7 +369,7 @@ export function geoComputeSamples({ silent = false } = {}) {
   syncCurrent();
 }
 
-export function geoReset() { Object.assign(geoRT, { samples: [], sampleError: null, labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map(), engineLabels: new Map(), ruleMissingVars: new Map() }); }
+export function geoReset() { engineClassifiers?.releaseAll(); Object.assign(geoRT, { samples: [], sampleError: null, labels: [], preds: [], model: null, cv: null, dirty: true, featNames: [], orphans: new Set(), runs: new Map(), layerCols: new Map(), ruleLabels: new Map(), engineLabels: new Map(), ruleMissingVars: new Map() }); }
 
 /* ── V27: training runs in steps (one model fit or one validation fold each) with a visible progress bar and Cancel ── */
 let geoTraining = null;
@@ -323,7 +396,7 @@ export async function geoTrain(silent = false, only = null) {
   // total steps: per classifier and family, 1 fit + the validation folds
   let total = 0;
   for (const c of list) for (const lid of c.targets) { if (!geoLayer(lid)) continue; const lab = labelsFor(lid, c.useRules !== false); total += 1 + (c.method === 'kmeans' ? 0 : foldsFor(lab)); }
-  const job = (geoTraining = { cancel: false, done: 0, total: Math.max(1, total), t0: performance.now() });
+  const job = (geoTraining = { cancel: false, controller: new AbortController(), done: 0, total: Math.max(1, total), t0: performance.now(), started: false });
   // tick(text, partial, newStep): newStep moves to the next of the total steps; partial = fraction of the current step.
   // The page is given a frame at most every 60 ms, so progress is visible and Cancel works without slowing training.
   let last = 0;
@@ -339,12 +412,16 @@ export async function geoTrain(silent = false, only = null) {
     return job.cancel;
   };
   const problems = [];
+  const totalTargets = Math.max(1, list.reduce((sum, c) => sum + c.targets.filter((lid) => geoLayer(lid)).length, 0));
+  let targetOffset = 0;
   try {
+    if (engineClassifiers) trainProgress(true, 0, '');
     for (const c of list) {
-      const run = await trainClassifier(c, tick);
+      const run = engineClassifiers ? await trainClassifierEngine(c, job, targetOffset, totalTargets) : await trainClassifier(c, tick);
+      targetOffset += c.targets.filter((lid) => geoLayer(lid)).length;
       if (!run) break;   // cancelled
-      if (run.error) problems.push(`${c.name}: ${t(run.error)}`);
-      for (const [lid, r] of run.byTarget) if (r.error) problems.push(`${c.name} · ${geoLayer(lid)?.name}: ${t(r.error)}`);
+      if (run.error) problems.push(`${c.name}: ${clfErrText(run.error)}`);
+      for (const [lid, r] of run.byTarget) if (r.error) problems.push(`${c.name} · ${geoLayer(lid)?.name}: ${clfErrText(r.error)}`);
     }
   } finally { geoTraining = null; trainProgress(false); }
   syncCurrent();
@@ -448,12 +525,13 @@ const CLF_METHODS = ['rf', 'mlp', 'knn', 'nb', 'kmeans'];
 function clfState(c) {
   const run = geoRT.runs.get(c.id);
   if (!run) return { cls: '', txt: c.trained ? t('cl.retrainNeeded') : t('gx.untrained') };
-  if (run.error) return { cls: 'warn', txt: t(run.error) };
+  if (run.error) return { cls: 'warn', txt: clfErrText(run.error) };
   if (run.outdated) return { cls: 'warn', txt: t('cl.changed') };
   const rs = [...run.byTarget.values()];
   if (rs.some((r) => r.stale)) return { cls: 'warn', txt: t('cl.stale') };
+  if (rs.some((r) => r.predError)) return { cls: 'warn', txt: clfErrText(rs.find((r) => r.predError)?.predError) };
   const acc = rs.map((r) => r.cv?.balancedAccuracy).filter((v) => v != null);
-  if (rs.every((r) => r.error)) return { cls: 'warn', txt: t('cl.needLabels') };
+  if (rs.length && rs.every((r) => r.error)) return { cls: 'warn', txt: clfErrText(rs[0].error) };
   return { cls: 'ok', txt: acc.length ? t('cl.acc', { a: fmt((100 * acc.reduce((x, y) => x + y, 0)) / acc.length, 0) }) : t('gx.trained', { m: t('geo.m.name.' + c.method) }) };
 }
 function renderClassifiers() {
@@ -474,7 +552,7 @@ function renderClassifiers() {
     }).join('');
     const run = geoRT.runs.get(c.id);
     const res = c.targets.map((lid) => { const r = run?.byTarget.get(lid), L = geoLayer(lid); if (!L) return ''; const cv = r?.cv;
-      return `<div>${esc(L.name)}: ${r?.error ? `<span class="warn">${t(r.error)}</span>` : cv ? t('cl.res', { a: fmt(cv.balancedAccuracy * 100, 0), n: cv.total, k: cv.classes.length }) : r?.model ? t('gx.trained', { m: '' }) : t('gx.untrained')}</div>`; }).join('');
+      return `<div>${esc(L.name)}: ${r?.error ? `<span class="warn">${esc(clfErrText(r.error))}</span>` : r?.predError ? `<span class="warn">${esc(clfErrText(r.predError))}</span>` : cv ? t('cl.res', { a: cv.balancedAccuracy != null ? fmt(cv.balancedAccuracy * 100, 0) : '—', n: cv.total, k: cv.classes.length }) : r?.model ? t('gx.trained', { m: '' }) : t('gx.untrained')}</div>`; }).join('');
     html += `<div class="clfbody">
       <label class="f"><span>${t('cl.name')}</span><input type="text" data-c="name" value="${esc(c.name)}"></label>
       <div class="f" title="${esc(t('cl.tip.targets'))}"><span>${t('cl.targets')}</span><div class="chips">${fams.map((l) => `<label><input type="checkbox" data-c="target" value="${esc(l.id)}" ${c.targets.includes(l.id) ? 'checked' : ''}>${esc(l.name)} <span class="note">${nDesc(l.id)}</span></label>`).join('') || `<span class="note">${t('cl.noFams')}</span>`}</div></div>
@@ -1040,7 +1118,31 @@ async function geoTestCore() {
   const g = S.geo, st = g.settings, core = geoCore(g.view.core), c = curClf(); if (!core) return;
   if (!c) { toast(t('cl.none')); return; }
   syncCurrent();
-  const method = c.method === 'kmeans' ? 'rf' : c.method, params = { ...METHODS[method].defaults, ...(c.params?.[method] || {}) }, cols = clfCols(c);
+  const cols = clfCols(c);
+  if (engineClassifiers) {
+    if (!geoRT.samples.length || !geoRT.featNames.length) {
+      if (geoRT.sampleError?.reason !== 'tooManySamples') toast(geoRT.sampleError?.reason === 'engineError' || geoRT.sampleError?.reason === 'coreError' ? sampleEngineErrorText() : t('geo.testNoSamples'));
+      return;
+    }
+    if (!cols.length) { toast(t('cl.noInputs')); return; }
+    const tgt = c.targets.includes(g.view.clfTarget) ? g.view.clfTarget : (c.targets[0] ?? st.target);
+    if (!geoLayer(tgt)) { toast(t('gx.noTarget')); return; }
+    try {
+      const res = await engineClassifiers.testCore({
+        coreId: core.id, cores: S.cores, settings: st, ratios: g.ratios, layers: g.layers, intervals: g.intervals, rules: g.rules,
+        targetLayerId: tgt, useRules: c.useRules !== false, colIndices: cols, featNames: geoRT.featNames, heldCoreIds: holdoutIds(),
+        method: c.method, params: c.params?.[c.method] || {}, seed: c.seed ?? 42, minProb: c.minProb,
+      });
+      geoRT.test = res; g.view.shade = true; renderGeo();
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      if (err?.code === 'UNSUPPORTED_INPUT' && err?.field === 'labels') toast(t('cl.needLabels'), 8000);
+      else if (err?.code === 'UNSUPPORTED_INPUT' && err?.field === 'settings.test_core') toast(t('geo.testNoSamples'), 8000);
+      else toast(clfErrText(`engine.error.${typeof err?.code === 'string' ? err.code : 'INTERNAL'}`), 8000);
+    }
+    return;
+  }
+  const method = c.method === 'kmeans' ? 'rf' : c.method, params = { ...METHODS[method].defaults, ...(c.params?.[method] || {}) };
   const res = testCoreClassification(geoRT.samples, geoRT.labels, { coreId: core.id, cols, nNum: geoRT.nNum, scaling: st.scaling, method, params, seed: c.seed ?? 42, minProb: c.minProb, held: holdoutIds() });
   if (!res) { if (geoRT.sampleError?.reason !== 'tooManySamples') toast(geoRT.sampleError?.reason === 'engineError' || geoRT.sampleError?.reason === 'coreError' ? sampleEngineErrorText() : t('geo.testNoSamples')); return; }
   geoRT.test = res;
@@ -1416,7 +1518,7 @@ function renderGeoModel() {
   if (g.classifiers.length) {
     const rows = g.classifiers.flatMap((c) => c.targets.map((lid) => { const r = geoRT.runs.get(c.id)?.byTarget.get(lid), cv = r?.cv;
       return `<tr data-c="${esc(c.id)}" data-l="${esc(lid)}" class="${c === curC && lid === st.target ? 'sel' : ''}"><td>⚙ ${esc(c.name)}</td><td>${esc(geoLayer(lid)?.name || '')}</td><td>${t('geo.m.name.' + c.method)}</td>
-        <td>${cv ? fmt(cv.balancedAccuracy * 100, 1) + ' %' : r?.error ? `<span class="warn">${t(r.error)}</span>` : '—'}</td><td>${cv ? fmt(cv.accuracy * 100, 1) + ' %' : '—'}</td><td>${r?.model?.n ?? '—'}</td></tr>`; })).join('');
+        <td>${cv ? (cv.balancedAccuracy != null ? fmt(cv.balancedAccuracy * 100, 1) + ' %' : '—') : r?.error ? `<span class="warn">${esc(clfErrText(r.error))}</span>` : r?.predError ? `<span class="warn">${esc(clfErrText(r.predError))}</span>` : '—'}</td><td>${cv ? (cv.accuracy != null ? fmt(cv.accuracy * 100, 1) + ' %' : '—') : '—'}</td><td>${r?.model?.n ?? '—'}</td></tr>`; })).join('');
     cmp = `<h3>${t('cl.compare')}</h3><div class="tablewrap"><table class="cmpt"><thead><tr><th>${t('cl.clf')}</th><th>${t('cl.family')}</th><th>${t('cl.model')}</th><th title="${esc(t('gx.baccTip'))}">${t('geo.bacc')}</th><th title="${esc(t('gx.accTip'))}">${t('geo.acc')}</th><th>n</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${t('cl.compareNote')}</p>`;
   } else { box.innerHTML = `<p class="note">${t('cl.empty')}</p><button class="btn primary" id="geoModelNew">${t('cl.add')}</button>`; $('geoModelNew').onclick = () => newClassifier(); return; }
   const counts = {}; geoRT.labels.forEach((l) => { if (l.label) counts[l.label] = (counts[l.label] || 0) + 1; });
@@ -1426,13 +1528,24 @@ function renderGeoModel() {
   html += `<div class="stat"><div data-tip="${esc(t('gx.tip.samples'))}"><b>${geoRT.samples.length}</b><span>${t('geo.samples')}</span></div><div data-tip="${esc(t('gx.tip.byIv'))}"><b>${nInt}</b><span>${t('geo.byIntervals')}</span></div><div data-tip="${esc(t('gx.tip.byRule'))}"><b>${nRule}</b><span>${t('geo.byRules')}</span></div></div>`;
   if (geoRT.sampleError?.reason === 'tooManySamples') html += `<p class="note warn">${esc(sampleLimitText())}</p>`;
   html += `<div class="bars">${Object.entries(counts).map(([id, n]) => { const c = geoCat(id); return `<div><span><span class="swatch" style="background:${validHexColor(c?.color, '#777777')}"></span>${esc(c?.name || id)}</span><em>${n}</em></div>`; }).join('')}</div>`;
+  const curRunTarget = curC && target ? geoRT.runs.get(curC.id)?.byTarget.get(target.id) : null;
+  if (curRunTarget?.error) html += `<p class="note warn">${esc(clfErrText(curRunTarget.error))}</p>`;
+  if (curRunTarget?.predError) html += `<p class="note warn">${esc(clfErrText(curRunTarget.predError))}</p>`;
   if (!geoRT.model || !geoRT.preds.length) { box.innerHTML = html + `<p class="note">${t(geoRT.model ? 'geo.retrain' : 'geo.notTrained')}</p><button class="btn primary" id="geoModelTrain">${t('geo.modelTrain')}</button>`; $('geoModelTrain').onclick = () => curC && geoTrain(false, curC.id); return; }
   html += `<h3>${t('geo.m.name.' + geoRT.model.kind)} · ${t('geo.trainedOn', { n: geoRT.model.n ?? '' })}${geoRT.model.kind === 'mlp' ? ` · ${t('cl.mlpInfo', { s: esc(geoRT.model.sizes.join('–')), e: esc(geoRT.model.epochs) })}` : ''}</h3>`;
   if (geoRT.cv) {
     const cv = geoRT.cv, name = (id) => esc(geoCat(id)?.name || id);
-    html += `<p>${t('geo.cvScheme.' + (cv.scheme === 'leave-one-core-out' ? 'loco' : 'blocks'), { k: cv.folds })}: <span data-tip="${esc(t('gx.accTip'))}">${t('geo.acc')} <b>${fmt(cv.accuracy * 100, 1)}%</b></span> · <span data-tip="${esc(t('gx.baccTip'))}">${t('geo.bacc')} <b>${fmt(cv.balancedAccuracy * 100, 1)}%</b></span> (n = ${cv.total})</p>`;
+    html += `<p>${t('geo.cvScheme.' + (cv.scheme === 'leave-one-core-out' ? 'loco' : 'blocks'), { k: cv.folds })}: <span data-tip="${esc(t('gx.accTip'))}">${t('geo.acc')} <b>${cv.accuracy != null ? fmt(cv.accuracy * 100, 1) + '%' : '—'}</b></span> · <span data-tip="${esc(t('gx.baccTip'))}">${t('geo.bacc')} <b>${cv.balancedAccuracy != null ? fmt(cv.balancedAccuracy * 100, 1) + '%' : '—'}</b></span> (n = ${cv.total})</p>`;
     if (cv.foldBalanced?.n > 1 && cv.foldBalanced.sd != null) html += `<p class="note">${t('cv.fold', { m: fmt(cv.foldBalanced.mean * 100, 1), sd: fmt(cv.foldBalanced.sd * 100, 1), n: cv.foldBalanced.n })}</p>`;
     if (cv.coverage) html += `<p class="note">${t('cv.cover', { p: esc(cv.coverage.minProb), s: fmt(cv.coverage.share * 100, 1), a: cv.coverage.accuracy == null ? '—' : fmt(cv.coverage.accuracy * 100, 1) })}</p>`;
+    if (cv.foldsSkippedFewClasses > 0 || cv.foldsSkippedNoScored > 0) html += `<p class="note">${t('cv.skippedFolds', { few: cv.foldsSkippedFewClasses || 0, empty: cv.foldsSkippedNoScored || 0 })}</p>`;
+    if (cv.nEffTotal != null) {
+      const recStr = cv.eventRecall != null ? `${fmt(cv.eventRecall * 100, 1)} %` : '—';
+      const bndStr = cv.boundaryMatched > 0 && cv.boundaryErrorMedian != null && cv.boundaryErrorP90 != null
+        ? `${fmt(cv.boundaryErrorMedian, 2)} / ${fmt(cv.boundaryErrorP90, 2)} (${cv.boundaryMatched}/${cv.boundaryTotal})`
+        : t('cv.boundaryNone', { matched: cv.boundaryMatched || 0, total: cv.boundaryTotal || 0 });
+      html += `<p class="note">${t('cv.y6', { neff: fmt(cv.nEffTotal, 1), recall: recStr, recalled: cv.eventRecalled ?? 0, total: cv.eventTotal ?? 0, boundary: bndStr })}</p>`;
+    } else if (!engineClassifiers) html += `<p class="note">${t('cv.y6EngineOnly')}</p>`;
     if (nRule) html += `<p class="note">${t('cv.rules')}</p>`;
     html += `<div class="tablewrap"><table><thead><tr><th data-tip="${esc(t('gx.cmTip'))}">${t('geo.trueVsPred')}</th>${cv.classes.map((c) => `<th>${name(c)}</th>`).join('')}<th>${t('geo.recall')}</th></tr></thead><tbody>${cv.classes.map((c, i) => `<tr><th>${name(c)}</th>${cv.cm[i].map((v, j) => `<td style="${i === j ? 'font-weight:600' : ''}" data-tip="${esc(t(i === j ? 'gx.cmOk' : 'gx.cmBad', { n: v, a: geoCat(c)?.name || c, b: geoCat(cv.classes[j])?.name || cv.classes[j] }))}">${v}</td>`).join('')}<td data-tip="${esc(t('gx.recallTip', { a: geoCat(c)?.name || c, p: fmt((cv.perClass[i].recall ?? 0) * 100, 0) }))}">${fmt((cv.perClass[i].recall ?? 0) * 100, 0)}%</td></tr>`).join('')}</tbody></table></div>`;
     html += `<p class="note">${t('geo.cvNote')}</p>`;
@@ -1508,7 +1621,7 @@ function initGeoNameResize() {
 export function initMultiproxy() {
   initGeoNameResize();
   S.geo = defaultGeo();
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-tcancel]') && geoTraining) geoTraining.cancel = true; });
+  document.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('[data-tcancel]') && geoTraining) { geoTraining.cancel = true; geoTraining.controller?.abort(); } });
   for (const el of document.querySelectorAll('[data-version]')) el.textContent = DELIVERY;
   document.title = `SedCoreTool ${DELIVERY}`;
   $('clfAdd').addEventListener('click', () => newClassifier());
@@ -1520,7 +1633,7 @@ export function initMultiproxy() {
     if (act === 'sel') { g.view.clf = c.id; g.view.clfTarget = null; syncCurrent(); renderGeoPanel(); renderGeo(); return; }
     if (act === 'train') { geoTrain(false, c.id); return; }
     if (act === 'results') { g.view.clf = c.id; g.view.tab = 'model'; syncCurrent(); renderGeo(); return; }
-    if (act === 'del') { if (!armed(b, t('cl.delConfirm'))) return; g.classifiers = g.classifiers.filter((x) => x !== c); geoRT.runs.delete(c.id); if (!g.classifiers.length) g.clfCleared = true; syncCurrent(); markDirty(); renderGeoPanel(); renderGeo(); return; }
+    if (act === 'del') { if (!armed(b, t('cl.delConfirm'))) return; g.classifiers = g.classifiers.filter((x) => x !== c); geoRT.runs.delete(c.id); engineClassifiers?.forgetClassifier(c.id); if (!g.classifiers.length) g.clfCleared = true; syncCurrent(); markDirty(); renderGeoPanel(); renderGeo(); return; }
     if (act === 'vall') c.features = null; else if (act === 'vnone') c.features = [];
     else if (act === 'defaults') { c.params[c.method] = {}; c.minProb = 0.5; }
     else return;

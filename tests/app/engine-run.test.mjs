@@ -15,7 +15,7 @@ import { buildTableSnapshot, readTableResult, TableSnapshotError } from '../../a
 
 const require = createRequire(import.meta.url);
 const { createEngineIpc, METHODS, FAMILY_BUFFERS, MAX_FAMILY_MEMBERS, MAX_REQUEST_INPUTS, MAX_RUNS_PER_PAGE, MAX_TOKENS_PER_PAGE } = require('../../desktop/engine-ipc.js');
-const { createEngineService, RUN_TIMEOUTS_MS } = require('../../desktop/engine.js');
+const { EngineClient, createEngineService, RUN_TIMEOUTS_MS } = require('../../desktop/engine.js');
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const uuid = () => randomUUID();
@@ -576,4 +576,104 @@ test('section.intervals/1 through method.run, the real bridge and engine gives t
   await assert.rejects(client.run('section.intervals/1', { scope: 'core', target, revision: 5, inputs }), (error) => error.code === 'INVALID_REQUEST' && error.field === 'scope');
   ipc.releasePage(owner);
   assert.equal(service.status().state, 'ready');
+});
+
+// ---- batch progress plumbing (card M8.5.11 step 1) ---------------------------------------------------------------------------
+
+test('runMethod forwards onEvent progress to the caller and ignores listener errors', async () => {
+  const calls = [];
+  const engine = {
+    session: () => 'session-1',
+    restart: async () => ({ restarted: true }),
+    request(op, payload, binary = null, options = undefined) {
+      calls.push({ op, payload, binary, options });
+      let resolve;
+      const promise = new Promise((r) => { resolve = r; });
+      promise.requestId = uuid();
+      if (op === 'method.run') {
+        options?.onEvent?.({ stage: 'fit_1', completed: 1, total: 3 });
+        options?.onEvent?.({ stage: 'fit_1', completed: 3, total: 3 });
+        resolve({ method: payload.method, scope: payload.scope, target: payload.target, revision: payload.revision,
+          settings_hash: payload.settings_hash, inputs_key: 'e'.repeat(64), dimensions: { tables: 0 }, outputs: {},
+          layout: { totals_values: { dtype: 'f64le', shape: [2, 0], offset: 0, byte_length: 0 }, totals_valid: { dtype: 'u8', shape: [2, 0], offset: 0, byte_length: 0 } },
+          tables: { totals: { version: 1, rows: 0, columns: [{ name: 'a', unit: '' }, { name: 'b', unit: '' }] } }, summary: {}, provenance: {} });
+      } else {
+        resolve(bufferAnswers()[op]?.(payload) ?? {});
+      }
+      return promise;
+    },
+  };
+  const ipc = createEngineIpc({ engine, methods: PROBES });
+  const settings = await committed(ipc, 1), seen = [];
+  const result = await ipc.call(1, 'runMethod', projectRequest({ settings }), (progress) => {
+    seen.push(progress);
+    throw new Error('listener boom');
+  });
+  assert.equal(result.error, undefined);
+  assert.deepEqual(seen, [{ stage: 'fit_1', completed: 1, total: 3 }, { stage: 'fit_1', completed: 3, total: 3 }]);
+  assert.equal(typeof calls.find((call) => call.op === 'method.run').options?.onEvent, 'function');
+});
+
+test('EngineClient.receiveEvent accepts valid batch progress and rejects invalid stages or interactive events', () => {
+  const client = new EngineClient({ executable: process.execPath, script: path.join(root, 'src', 'sedcoretool', 'engine', 'server.py'), version: 'test', runtimeId: '0'.repeat(64) });
+  client.session = 's1';
+  const id = uuid(), seen = [];
+  const batchPending = { op: 'method.run', payload: { priority: 'batch' }, timeoutMs: 20 * 60 * 1000, timer: setTimeout(() => {}, 10000), child: null, onEvent: (e) => seen.push(e) };
+  try {
+    client.receiveEvent({ v: 1, kind: 'event', session: 's1', id, op: 'method.run', payload: { stage: 'fit_1', completed: 2, total: 10 } }, batchPending);
+    assert.deepEqual(seen, [{ stage: 'fit_1', completed: 2, total: 10 }]);
+    assert.equal(batchPending.timer._idleTimeout, 90 * 1000, 'batch progress restarts the timer with the 90 s idle backstop');
+    const bad = [
+      [{ stage: 'BAD', completed: 0, total: 1 }, 'uppercase'],
+      [{ stage: '1fit', completed: 0, total: 1 }, 'leading digit'],
+      [{ stage: 'a-b', completed: 0, total: 1 }, 'hyphen'],
+      [{ stage: 'a'.repeat(33), completed: 0, total: 1 }, 'too long'],
+      [{ stage: '', completed: 0, total: 1 }, 'empty stage'],
+      [{ stage: 'fit', completed: -1, total: 1 }, 'negative completed'],
+      [{ stage: 'fit', completed: 0.5, total: 1 }, 'non-integer completed'],
+      [{ stage: 'fit', completed: 0, total: 1, extra: 1 }, 'extra field'],
+    ];
+    for (const [payload, label] of bad) {
+      assert.throws(() => client.receiveEvent({ v: 1, kind: 'event', session: 's1', id, op: 'method.run', payload }, batchPending), { code: 'ENGINE_UNAVAILABLE' }, label);
+    }
+    const interactivePending = { op: 'method.run', payload: { priority: 'interactive' }, timeoutMs: 10 * 60 * 1000, timer: setTimeout(() => {}, 10000), child: null, onEvent: () => {} };
+    try {
+      assert.throws(() => client.receiveEvent({ v: 1, kind: 'event', session: 's1', id, op: 'method.run', payload: { stage: 'fit', completed: 0, total: 1 } }, interactivePending),
+        { code: 'ENGINE_UNAVAILABLE' }, 'interactive method.run rejects progress events');
+    } finally {
+      clearTimeout(interactivePending.timer);
+    }
+  } finally {
+    clearTimeout(batchPending.timer);
+  }
+});
+
+test('engineclient.run routes bridge.onProgress by requestKey, subscribes once, and cleans up on completion and abort', async () => {
+  let emit = null, subscriptions = 0;
+  const bridge = memoryBridge('hold');
+  bridge.onProgress = (cb) => { subscriptions++; emit = cb; return () => { emit = null; }; };
+  const client = createEngineClient(bridge);
+  const seenA = [], seenB = [];
+  const runA = client.run('probe.project/1', { scope: 'project', target: uuid(), revision: 0, priority: 'batch', inputs: { settings: { version: 1 } } },
+    { onProgress: (p) => { seenA.push(p); if (p.completed === 1) throw new Error('boom'); } });
+  const controllerB = new AbortController();
+  const runB = client.run('probe.project/1', { scope: 'project', target: uuid(), revision: 0, priority: 'batch', inputs: { settings: { version: 1 } } },
+    { signal: controllerB.signal, onProgress: (p) => seenB.push(p) });
+  while (bridge.runs.length < 2) await tick();
+  assert.equal(subscriptions, 1, 'one subscription per client');
+  const [reqA, reqB] = bridge.runs;
+  emit(reqA.requestKey, { stage: 'fit', completed: 1, total: 4 });
+  emit(reqB.requestKey, { stage: 'fit', completed: 2, total: 4 });
+  emit('unknown-key', { stage: 'fit', completed: 3, total: 4 });
+  assert.deepEqual(seenA, [{ stage: 'fit', completed: 1, total: 4 }]);
+  assert.deepEqual(seenB, [{ stage: 'fit', completed: 2, total: 4 }]);
+  bridge.pending[0](emptyAnswer(reqA));
+  await runA;
+  controllerB.abort();
+  bridge.pending[1]({ cancelled: true });
+  await assert.rejects(runB, (error) => error.name === 'AbortError');
+  emit(reqA.requestKey, { stage: 'fit', completed: 4, total: 4 });
+  emit(reqB.requestKey, { stage: 'fit', completed: 4, total: 4 });
+  assert.equal(seenA.length, 1, 'listener removed after completion');
+  assert.equal(seenB.length, 1, 'listener removed after abort');
 });

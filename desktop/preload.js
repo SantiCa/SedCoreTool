@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('corantoolDesktop', {
     commitBuffer: (token) => ipcRenderer.invoke('engine:commitBuffer', token),
     analyzeSection: (request) => ipcRenderer.invoke('engine:analyzeSection', request),
     runMethod: (request) => ipcRenderer.invoke('engine:runMethod', request),   // `method.run` (contract §9, card M8.5.3)
+    onProgress: (cb) => { const f = (_e, key, progress) => cb(key, progress); ipcRenderer.on('engine:progress', f); return () => ipcRenderer.removeListener('engine:progress', f); },
     cancel: (requestKey) => ipcRenderer.invoke('engine:cancel', requestKey),
     readBuffer: (token, offset, length) => ipcRenderer.invoke('engine:readBuffer', token, offset, length),
     release: (tokens) => ipcRenderer.invoke('engine:release', tokens),

@@ -14,6 +14,7 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### For users
 
+- **Experimental, off by default** (engine experiment): Multiproxy classifier training (`scikit-learn`) and single-core classification tests now run in a separate low-priority background worker with Cancel support, leaving interactive work responsive, and cross-validation reports effective sample size (`n_eff`), event recall, boundary-position error, and skipped folds (card M8.5.11).
 - **Imported cores and figures:** re-importing a core that carries an age model now updates the Age tab text box and status when that core is open (`addImported`); Multiproxy and proxy records in Figures wait for pending engine row ages instead of falling back to a separate parse (W14, card M8.5.10).
 - **Multiproxy:** testing the automatic classification on one core no longer leaks the tested core's global scale or uses the labels of
   reserved cores when no classifier has been trained yet. Malformed resampling settings in a saved project file are reset with a notice
@@ -65,6 +66,7 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### Internal
 
+- Card M8.5.11: implemented Stage-2 low-priority single-threaded batch worker lane (`engine/server.py`, `engine/worker.py`, `desktop/engine.js` 90 s idle backstop), `src/sedcoretool/kernels/classifiers.py`, `multiproxy.train/1`, `multiproxy.core_test/1`, and `multiproxy.predict/1` (`scikit-learn` estimators, numeric wire tables without `pickle`, W18–W24, Y6), pure client module `app/js/engineclassifiers.js`, Multiproxy panel/Cancel/i18n wiring behind the engine experiment flag, contract §9.4/§9.14, documentation, and tests.
 - Card M8.5.10: implemented `multiproxy.samples/1` and `multiproxy.labels/1` (`src/sedcoretool/kernels/samples.py`,
   `src/sedcoretool/methods/multiproxy_samples.py`, `src/sedcoretool/methods/multiproxy_labels.py`), pure client module
   `app/js/enginesamples.js`, Multiproxy panel/log wiring behind the engine experiment flag, contracts §9.9 and §9.13, and

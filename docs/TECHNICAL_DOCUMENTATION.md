@@ -168,6 +168,7 @@ Program (`app/js/`). The modules marked "pure" do not use the browser (no DOM) a
 | `computedcolumns.js` | Cell edits (`applyCellEdits`) and computed columns (`applyComputedColumns`, the sheet's columns, the error-text function and, with the engine experiment on, `enginecolumns.js` passed in) applied to a core after merging (card M8.5.8j; moved out of `app.js`); each core's formula errors at run time (`formulaErrorOf`, `formulaErrorCores` for the column form; card M8.5.8p4); `freeCellColumn`, the column a free-sheet `COL()` reads (card M8.5.8n) | Yes |
 | `enginecolumns.js` | With the engine experiment on, the computed columns of a core from `core.columns/1`: `columnsRequest` (the formulas and columns the page sends, also used by the fixtures' generator), `decodeColumnErrors` (the packed error columns), per-core state `core.columnsAnalysis` (`pending`, `ready`, `error`), kept by inputs, superseded by revision, through the `corejobs.js` gate, waiting for the core's pending age model, record depths and (when named) ages and sending nothing while those depths or ages failed, without JavaScript fallback (card M8.5.8n) | Yes |
 | `enginesamples.js` | With the engine experiment on, project-scope Multiproxy samples, statistics and labels from `multiproxy.samples/1` and `multiproxy.labels/1` (`createEngineSamples`, `samplesRequest`, `labelsRequest`, `rebuildSamples`, `decodeLabels`, `composeLabels`), plus `coreRowAges` (W14 pending-age guard) and `resampleSettingOnLoad` (W8 validation); keeps core tables resident, caches samples separately from labels (W4), and uses no JavaScript fallback (card M8.5.10) | Yes |
+| `engineclassifiers.js` | With the engine experiment on, project-scope Multiproxy training, prediction and single-core testing via `multiproxy.train/1`, `multiproxy.predict/1` and `multiproxy.core_test/1` (`createEngineClassifiers`, `buildClassifierBase`, `decodeTrainResult`, `decodePreds`, `sanitizeClassifierParams`, `sanitizeSeed`); shares resident `multiproxy_core` tables with `enginesamples.js`, keeps `model` and `transform` tables resident per `(clfId, targetLayerId)`, and uses no JavaScript fallback (card M8.5.11) | Yes |
 | `agemodel.js` | Status line of a parsed age model (`describeAgeModel`, with the engine's pending or error part when the experiment is on) and a Bacon table as the age-box text with its comment header (`baconAgeText`; `baconRowsText` from the numbers of `core.bacon/1` with the same template; `baconBoxText` builds the options and translated labels and converts by either path) (card M8.5.8k; moved out of `app.js`); the saved age fields normalised on load (`savedAgeFields`, decision Z8, card M8.5.8m); the repair of texts saved with the old ÷1000 «yr BP» conversion (`uneditedOldConversion`, `repairYrBpBacon`, decision P12, card M8.5.8p2) | Yes |
 | `corejobs.js` | First-in, first-out gate of core-scope engine jobs in the page (`createCoreJobGate`; at most 2 in flight in the program, a waiter aborted before its turn leaves the queue, a release frees one place once), so that many cores do not get `BUSY` from the engine's queue (card M8.5.8a) | Yes |
 | `enginedepths.js` | Per-core state (`pending`, `ready`, `error`) and publication for `core.depths/1` when the engine experiment is on: the depths of a core's age-axis record series, one request per core through the `corejobs.js` gate, kept by inputs and superseded by revision, without JavaScript fallback; `coreEngineNotice` and `coreEnginePending` give the Data tab's banner and the CSV exports the state of age models, ages and depths together (cards M8.5.8l, M8.5.8m) | Yes |
@@ -1710,7 +1711,12 @@ gives the same result. Default parameters in `METHODS`:
 | k-means (`kmeans`, unsupervised) | `k` 4, `restarts` 5, `maxIter` 100 | k-means++ initialisation, Lloyd iterations until assignments stop changing or `maxIter`; the restart with the lowest inertia is kept. Groups `G1…Gk`, which the user can name. |
 
 - **Training** uses the labelled samples (intervals and rules of the target layer); k-means uses all samples. At least
-  two different labels are needed (except for k-means).
+  two different labels are needed (except for k-means). With the engine experiment on (`engineclassifiers.js`, card M8.5.11),
+  training and prediction run in Python using `scikit-learn` (`RandomForestClassifier`, `KNeighborsClassifier`,
+  `GaussianNB`, `MLPClassifier`, and `KMeans`; Pedregosa et al., 2011) via `multiproxy.train/1` (batch priority,
+  background low-priority worker with Cancel support) and `multiproxy.predict/1` (interactive priority), exchanging
+  models strictly as validated numeric parameter tables (`model` and `transform`) with zero `pickle` or `joblib`
+  serialisation (contract §9.14).
 - **Classification:** each sample receives the most probable class if its probability is ≥ the minimum probability
   (0.5 by default); otherwise it stays unclassified.
 - **New cores:** the model is applied to all samples, including those of cores added after training. With global
@@ -1770,19 +1776,28 @@ every 60 ms. "Cancel" stops training and keeps the previous models of the interr
 - With a single core: **5 contiguous blocks** along the axis; training samples closer than `gap` to the test block
   are removed (5 % of the labelled range by default; `cv.gap`).
 - With global scaling, numerical columns are standardised in each fold with the training mean and standard deviation
-  (`opt.rescale`), so that the test core does not influence the scale. With per-core scaling each core uses its own
-  statistics (which use no labels).
+  (`opt.rescale`), so that the test core does not influence the scale (JavaScript uses sample standard deviation `ddof = 1`
+  inside folds; the engine path uses population standard deviation `ddof = 0`, W22, matching `fitSampleTransform`). With
+  per-core scaling each core uses its own statistics (which use no labels).
 - Both schemes limit the presence of neighbouring (autocorrelated) samples in both training and test, which would
   inflate accuracy; with a single core, autocorrelation reaching farther than the gap may still inflate it.
 - Reported: confusion matrix, accuracy, **balanced accuracy** (mean recall over classes, not fooled by a majority
   class such as the background), precision, recall and F1 per class, balanced accuracy per left-out core (mean ±
   standard deviation) and, with the minimum probability in use, the coverage (fraction classified) and its accuracy.
   Validation uses minimum probability 0.
+- **Engine-only diagnostic metrics (W24, Y6; card M8.5.11):** when the engine experiment is on, cross-validation also
+  reports fold counts (`folds_used`, `folds_skipped_few_classes`, and `folds_skipped_no_scored` for rule-only folds),
+  per-core and total effective sample size `n_eff = n · (1 − ρ₁) / (1 + ρ₁)` from the lag-1 autocorrelation `ρ₁` of
+  binary correctness (clamped to `[0, 1 − 1e-12]`), **event recall** (fraction of described intervals overlapped by
+  `≥ 50 %` by predicted runs of the same class), and **boundary-position error** (median and 90th percentile distance
+  between each described `(A → B)` transition and the nearest predicted `(A → B)` transition). When the engine
+  experiment is off, these engine-only diagnostics are not computed (decision W2).
 - **Only samples labelled by described intervals are scored.** Labels from rules (z thresholds on the same
   variables) are used for training but not for evaluation; otherwise the evaluation would be circular.
 
 ### 18.9 Testing the classification on one core
-`geoTestCore` / `geo.js::testCoreClassification` ("Test automatic classification on this core"), with the chosen method and parameters (k-means is
+`geoTestCore` / `geo.js::testCoreClassification` (or `multiproxy.core_test/1` in `batch` priority when the engine experiment
+is on, card M8.5.11; "Test automatic classification on this core"), with the chosen method and parameters (k-means is
 replaced by Random Forest):
 - each split fits its numeric standardisation/imputation (`fitSampleTransform` / `transformSample`) on its training rows only (card M8.5.9a), and hides the labels of reserved cores (§18.10) regardless of whether a classifier has been trained;
 - if the labelled samples of **other non-reserved cores** cover at least two classes, the model is trained with them and predicts
@@ -4030,6 +4045,7 @@ node tests/e2e/smoke.mjs               # browser end-to-end test
 - Otsu, N. (1979). A threshold selection method from gray-level histograms. *IEEE Transactions on Systems, Man, and
   Cybernetics* 9, 62–66.
 - Pebesma, E.J. (2004). Multivariable geostatistics in S: the gstat package. *Computers & Geosciences* 30, 683–691.
+- Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., Duchesnay, E. (2011). Scikit-learn: Machine learning in Python. *Journal of Machine Learning Research* 12, 2825–2830.
 - Reineck, H.-E. (1963). Sedimentgefüge im Bereich der südlichen Nordsee. *Abhandlungen der Senckenbergischen
   Naturforschenden Gesellschaft* 505, 1–138.
 - Rodríguez-Tovar, F.J., Dorador, J. (2015). Ichnofabric characterization in cores: a method of digital image

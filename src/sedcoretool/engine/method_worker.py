@@ -17,7 +17,9 @@ ends the process; the coordinator reports the job as an internal error and start
 
 import gc
 import hashlib
+import inspect
 import json
+import operator
 import os
 import queue
 import sys
@@ -74,26 +76,41 @@ PYRAMID = None
 PROGRESS_INTERVAL = 0.1                                         # seconds: the coordinator sends at most ten events per second
 
 
-def run_pyramid(job, Cancelled, MethodError):
-    """``pyramid.build`` (contract §8.4): build or reuse a pyramid; progress goes to ``progress_path`` as JSON, replaced atomically."""
-    if PYRAMID is None:
-        return {'error': {'code': 'UNSUPPORTED_METHOD', 'field': 'pyramid'}}
-    progress_path = Path(job['progress_path'])
+def make_progress_reporter(progress_path):
+    """Build a throttled atomic writer for ``progress_path`` (at most one write per ``PROGRESS_INTERVAL`` unless stage changes or finishes)."""
+    path = Path(progress_path)
     last = {'time': 0.0, 'stage': None}
 
-    def progress(stage, completed, total):
-        now = time.monotonic()
-        if stage == last['stage'] and now - last['time'] < PROGRESS_INTERVAL and completed < total:
+    def report(stage, completed, total):
+        if not isinstance(stage, str) or isinstance(completed, bool) or isinstance(total, bool):
             return
-        temporary = progress_path.with_name(progress_path.name + '.tmp')
         try:
-            temporary.write_text(json.dumps({'stage': stage, 'completed': completed, 'total': total}), encoding='utf-8')
-            os.replace(temporary, progress_path)
+            completed_int, total_int = operator.index(completed), operator.index(total)
+        except TypeError:
+            return
+        if completed_int < 0 or total_int < 0:
+            return
+        now = time.monotonic()
+        if stage == last['stage'] and now - last['time'] < PROGRESS_INTERVAL and completed_int < total_int:
+            return
+        temporary = path.with_name(path.name + '.tmp')
+        try:
+            temporary.write_text(json.dumps({'stage': stage, 'completed': completed_int, 'total': total_int}), encoding='utf-8')
+            os.replace(temporary, path)
         except OSError:
             # On Windows the file cannot be replaced while the coordinator is reading it: skip this update, the next one follows.
             # (Uncaught, this ended the worker in about one build in four when libvips ran with four threads.)
             return
         last.update(time=now, stage=stage)
+
+    return report
+
+
+def run_pyramid(job, Cancelled, MethodError):
+    """``pyramid.build`` (contract §8.4): build or reuse a pyramid; progress goes to ``progress_path`` as JSON, replaced atomically."""
+    if PYRAMID is None:
+        return {'error': {'code': 'UNSUPPORTED_METHOD', 'field': 'pyramid'}}
+    progress = make_progress_reporter(job['progress_path'])
 
     try:
         result = PYRAMID.build(Path(job['path']), Path(job['root']), name=job['name'], budget=job['budget'], compressor=job['compressor'],
@@ -148,8 +165,14 @@ def run(job_file, modules, memos=None):
             inputs[name] = decoded_table(path, spec.get('sha256'), tables)
         else:
             inputs[name] = np.memmap(path, dtype=NUMPY_DTYPES[spec['dtype']], mode='r', shape=tuple(spec['shape']))
+    progress = make_progress_reporter(job['progress_path']) if job.get('progress_path') else None
+    run_kwargs = {'cancelled': cancel_path.exists, 'memo': memo}
+    if progress is not None:
+        params = inspect.signature(method.run).parameters
+        if 'report' in params or any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in params.values()):
+            run_kwargs['report'] = progress
     try:
-        result = method.run(method.parse(inputs, hashes=hashes, memo=memo, derived=derived), cancelled=cancel_path.exists, memo=memo)
+        result = method.run(method.parse(inputs, hashes=hashes, memo=memo, derived=derived), **run_kwargs)
     except Cancelled:
         return {'cancelled': True}
     except MethodError as error:

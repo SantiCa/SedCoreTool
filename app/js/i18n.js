@@ -2335,3 +2335,27 @@ Object.assign(D.en, {
   'geo.ruleMissingVars': '⚠ {n} condition(s) name a variable that is not selected or missing; the rule will not apply.',
   'h.geo.resample': 'Choose between interpolating point values or averaging points inside each grid step (requires the scientific engine).',
 });
+
+// Card M8.5.11: multiproxy classifiers, CV with Y6 metrics, predict, and core test from the scientific engine
+Object.assign(D.es, {
+  'cv.y6': 'Métricas temporales (Y6): n efectivo = {neff} · recuerdo de eventos = {recall} ({recalled}/{total}) · error de límite = {boundary}.',
+  'cv.y6EngineOnly': 'Las métricas temporales Y6 (n efectivo, recuerdo de eventos y error de límite) solo se calculan con el motor científico activado.',
+  'cv.skippedFolds': 'Pliegues omitidos en la validación: {few} con menos de 2 clases de entrenamiento, {empty} sin muestras descritas que puntuar.',
+  'cv.boundaryNone': 'sin transiciones emparejadas ({matched}/{total})',
+  'cl.pStage.samples': 'preparando muestras',
+  'cl.pStage.fit': 'ajustando modelo',
+  'cl.pStage.cv': 'validación {k} de {n}',
+  'cl.pStage.predict': 'clasificando muestras',
+  'cl.pStage.core_test': 'probando el sondeo',
+});
+Object.assign(D.en, {
+  'cv.y6': 'Temporal metrics (Y6): effective n = {neff} · event recall = {recall} ({recalled}/{total}) · boundary error = {boundary}.',
+  'cv.y6EngineOnly': 'Temporal Y6 metrics (effective n, event recall, and boundary error) are only computed when the scientific engine is enabled.',
+  'cv.skippedFolds': 'Folds skipped in cross-validation: {few} with fewer than 2 training classes, {empty} with no described samples to score.',
+  'cv.boundaryNone': 'no matched transitions ({matched}/{total})',
+  'cl.pStage.samples': 'preparing samples',
+  'cl.pStage.fit': 'fitting model',
+  'cl.pStage.cv': 'validation {k} of {n}',
+  'cl.pStage.predict': 'classifying samples',
+  'cl.pStage.core_test': 'testing core',
+});

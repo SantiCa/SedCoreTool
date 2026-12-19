@@ -708,17 +708,21 @@ also accepts `section.intervals/1`; `section.analyze` remains its existing entry
 
 - **Two priorities.** One waiting queue per priority, at most 4 jobs each (`BUSY` beyond); a waiting `interactive` job always starts
   before a waiting `batch` job; within a priority, order of arrival.
-- **Batch yields to interactive, in two stages.** Stage 1 (card M8.5.2): one method worker, as today; a running batch job is not
-  interrupted, and every batch method polls cancellation between bounded steps (one fold, one epoch). Stage 2 (card M8.5.14, built with the
-  first batch method; decision Y10): a second long-lived worker runs batch jobs only, started on demand and stopped after 30 s idle, at a
-  lower operating-system priority (Windows `BELOW_NORMAL_PRIORITY_CLASS` through `subprocess` creation flags, `nice` +10 elsewhere; standard
-  library) with native thread pools capped at 1; interactive jobs keep the first worker and never wait for a batch job. Both share the
-  session byte budget.
+- **Batch yields to interactive, in two stages.** Stage 1 (card M8.5.2): one method worker; a running batch job is not
+  interrupted, and every batch method polls cancellation between bounded steps (one fold, one epoch). **Stage 2 (implemented in
+  card M8.5.11; decision Y10):** a second long-lived worker (`batch_active` / `batch_runner`) runs `batch` jobs only, started on
+  demand and stopped after 30 s idle, at a lower operating-system priority (Windows `BELOW_NORMAL_PRIORITY_CLASS` through
+  `subprocess` creation flags, `nice` +10 elsewhere; standard library) with native thread pools capped at 1 (`OMP_NUM_THREADS`,
+  `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`, `NUMEXPR_NUM_THREADS`, `LOKY_MAX_CPU_COUNT`); interactive
+  jobs keep the first worker (`active` / `runner`), have independent lane queues and cancellation, and never wait for a batch job.
+  Both share the session byte budget.
 - **Superseding.** A new request with the same (method, target) makes the older ones of that pair obsolete: a waiting one is answered
   `cancelled` at once, a running one is asked to cancel (as by `job.cancel`). Other methods and other targets are never affected.
-- **Cancellation.** `job.cancel` by request ID, unchanged (§3), for both priorities.
+- **Cancellation.** `job.cancel` by request ID, unchanged (§3), for both priorities independently across lanes.
 - **Deadlines.** Interactive methods keep the 120 s job deadline. A batch method sends progress events (`{stage, completed, total}`, at
-  most 10 per second) and is stopped when none has arrived for 60 s, as `pyramid.build` is (§8.4).
+  most 10 per second) and is stopped by the engine when none has arrived for 60 s (`BATCH_STALL_SECONDS`), as `pyramid.build` is
+  (§8.4); on the client (`desktop/engine.js`), a 20 min batch outer ceiling resets to a 90 s idle backstop (`BATCH_IDLE_TIMEOUT_MS`)
+  once the first progress event arrives.
 - **Publication (client).** A result is published only when it is `ok` and its (method, target, revision) is still the client's current
   one. A cancelled, stale or failed job changes nothing; the interface shows its pending or error state with the translated
   `engine.error.<CODE>` message. With the engine experiment on, nothing is recomputed in JavaScript (AGENTS §3.6). No new error codes.
@@ -1160,3 +1164,28 @@ format. The parser's token-text quirks are ported as they are (same decision).
 | `summary` | `{"samples": N, "rules": R, "missing_var_counts": [c_0, ..., c_{R-1}]}` where `c_r` is the number of conditions in rule `r` whose `feature` is absent from `feature_names`. |
 | Tolerance (decision Y4, W1) | Exact category indices (`iv<m>`, `rule<m>`), missing patterns, `dimensions` and `summary` (for `"interpolate"` on matching inputs). |
 | Refusals | `INVALID_REQUEST` (missing target layer `TL < 1`, malformed `layers`/`feature_names`/`rules`/conditions, or §9.9 input errors), `UNSUPPORTED_INPUT` (bad versions), `LIMIT_EXCEEDED` (`> 128` layers, `> 128` total categories, `2 × TL > 256`, `> 256` rules, `> 16` conditions per rule, `> 256`-byte names, `> 1,000,000` grid points, `> 1,048,576` rows, or `2 × TL × N × 9 > 8 MiB`). |
+
+### 9.14 Methods `multiproxy.train/1`, `multiproxy.core_test/1` and `multiproxy.predict/1`
+
+**State: specified and implemented on 19 December 2026 (card M8.5.11, `kernels/classifiers.py`, `methods/multiproxy_train.py`, `methods/multiproxy_core_test.py`, `methods/multiproxy_predict.py`, `app/js/engineclassifiers.js`); used when the engine experiment is enabled.** They train `scikit-learn` multiproxy classifiers with leak-free cross-validation and Y6 metrics, run leak-free single-core classification tests, and predict on resident numeric model/transform tables (decisions W18–W24, Y6).
+
+| Item | Rule |
+|---|---|
+| Names, scope, priorities | All three have scope `project` (§9.1) and share the `core0..core<K-1>` (`0 ≤ K ≤ 128`) and optional `intervals` inputs of §9.9 and §9.13. `multiproxy.train/1` and `multiproxy.core_test/1` accept `batch` priority only; `multiproxy.predict/1` accepts `interactive` priority only (§9.2). |
+| `settings` (`train/1`, `core_test/1`) | `utf8json`, closed object extending §9.13 (`layers`, optional `feature_names`, `rules`) with: `target_layer` (integer in `0..len(layers)−1`, `as_label: true`, `cats ≥ 1`), `col_indices` (non-empty unique list of integers in `0..F+C_feat−1`, `≤ 256`), `method` (`"rf"`, `"knn"`, `"nb"`, `"mlp"`, or `"kmeans"`), `params` (validated against `GEO_PARAMS` with `[min, 10 × max]` numeric bounds and pre-fit cost caps), `seed` (integer in `[-2^31, 2^32 − 1]`, masked to `u32`), `min_prob` (`[0, 1]`), `use_rules` (boolean), and `held_cores` (unique table indices in `0..K−1`). `core_test/1` additionally requires `test_core` (`0..K−1`). |
+| `settings` (`predict/1`) | `utf8json`, closed object with the common sample fields of §9.9 (including `layers` with `require_target=false`), `model_meta`, `col_indices`, and `min_prob` (`[0, 1]`). |
+| Explicit numeric `model` & `transform` tables (W19) | Zero `pickle`/`joblib`: models and transforms travel strictly as validated `f64le`/`u1` §4 tables (`≤ 256` cols, `≤ 1,048,576` rows, `≤ 8 MiB`, all finite, all `valid == 1` in `model`). `transform` (`4 × D` cols `mu, sd, is_num, importance`) enforces `sd > 0`, binary `is_num ∈ {0, 1}` matching `col_indices`, and non-negative finite `importance` (RF only; `valid = 0` otherwise). `model` per-method schemas and bounds: **`rf`** (`5 + K_out` cols `tree_id, feature, threshold, left, right, p0..p<K_out−1>`, contiguous `tree_id` `0..n_trees−1`, `feature ∈ {-2} ∪ [0, D−1]`, leaf `left = right = −1` and `sum(p) = 1 ± 1e-5`, strict DAG acyclicity `left, right > local_node_idx` and `< tree_len`); **`knn`** (`D + 1` cols `x0..x<D−1>, y`, exact integer `y ∈ [0, K_out−1]`, `k ∈ [1, n_rows]`, `weights ∈ {"distance", "uniform"}`); **`nb`** (`1 + 2D` cols `prior, theta0..theta<D−1>, var0..var<D−1>`, `K_out` rows, `prior ≥ 0`, `sum(prior) = 1 ± 1e-5`, `var > 0`); **`mlp`** (`1` col `val`, flat `[mu, sd, W_0, b_0, ...]` of exact expected length, `sd > 0`, `activation ∈ {"relu", "tanh"}`, `sizes[0] = D`, `sizes[-1] = K_out`, `present_classes` strictly increasing in `0..K_out−1`; binary/partial `MLPClassifier` output weights expanded to full `K_out` width); **`kmeans`** (`D` cols `c0..c<D−1>`, `k_eff` rows). |
+| Outputs of `train/1` | Tables: `model`, `transform`, `preds` (`label, prob`, `N` rows), `metrics` (`class_idx, precision, recall, f1, n`, `K_out` rows for supervised, `0` for `kmeans`), `confusion` (`c0..c<K_out−1>`, `K_out` rows, `0` for `kmeans`), `core_metrics` (`core, n, n_eff` per evaluated core, `0` for `kmeans`). `summary` (`≤ 8 KiB` even at `K = 128` / `K_out = 128`, scalar counts/metrics only): `method`, `model_meta`, `classes`, `n_train`, `n_scored`, `scheme`, `folds_total`, `folds_used`, `folds_skipped_few_classes`, `folds_skipped_no_scored`, `gap`, `accuracy`, `balanced_accuracy`, `fold_balanced_mean`, `fold_balanced_sd`, `fold_balanced_n`, `coverage_share`, `coverage_accuracy`, `min_prob`, `n_eff_total`, `event_recall`, `event_total`, `event_recalled`, `boundary_error_median`, `boundary_error_p90`, `boundary_matched`, `boundary_total`, `mlp_sizes`, `mlp_epochs`. |
+| Outputs of `core_test/1` & `predict/1` | Both output `preds` (`label, prob`, `N` rows). `core_test/1` `summary`: `{"scheme", "n", "ok", "classes", "n_train", "method"}` (`scheme` is `"others"`, `"blocks"`, or `"none"`). `predict/1` `summary`: `{"samples", "classes", "method"}`. |
+| Rules & invariants (W20–W24, Y6) | **W20:** Class order follows `0..K_out−1` (`target_layer` category order), breaking exact probability ties by lowest category index (`np.argmax`). **W21:** `GaussianNB` with `var_smoothing = max(smoothing, 1e-9)` sets `var_ = smoothing` when all features have zero variance so predictions stay finite. **W22:** Per-fold global scaling/imputation fits on training rows only using population SD (`ddof = 0`, `sd == 0 -> 1.0`). **W23:** `core_test/1` hides `held_cores` and `test_core` from training and scaling (falling back to 5-block CV on `test_core` if `< 2` classes exist in other visible cores; `kmeans` uses default `rf`). **W24:** Cross-validation counts `folds_used`, `folds_skipped_few_classes`, and `folds_skipped_no_scored` (rule-only folds have 0 described-interval scored samples). **Y6:** Computes per-core effective sample size `n_eff = n · (1 − ρ₁) / (1 + ρ₁)` (`ρ₁` lag-1 autocorrelation of binary correctness clamped to `[0, 1 − 1e-12]`) and `n_eff_total`, event recall (overlap `≥ 50 %` of described interval length with same-class predicted runs), and boundary-position error median and p90 (nearest predicted `(A -> B)` transition to each described `(A -> B)` transition across gaps `≤ 1.5 × step`). |
+| Refusals | `INVALID_REQUEST` (malformed/out-of-bounds settings or params, wrong priority), `INVALID_BUFFER` (malformed wire `model` or `transform`, cycle/invalid tree/bad stats), `UNSUPPORTED_INPUT` (`too_few_classes`, `empty_training_data`, invalid labels, bad `test_core`), `LIMIT_EXCEEDED` (fit cost cap, `> 256` cols, `> 1,048,576` rows, `> 8 MiB` table, `> 1,000,000` grid points). |
+
+**Differences from the JavaScript (decision W2):**
+
+| Kind | Decision / Change | Notes |
+|---|---|---|
+| Kind 3 (established library) | W18 `scikit-learn` estimators (`RandomForestClassifier`, `KNeighborsClassifier`, `GaussianNB`, `MLPClassifier`, `KMeans`) | Replaces hand-rolled JS estimators; exact numeric params without `pickle` (W19). |
+| Kind 2 (JS quirk not copied) | W20 target-layer category order (`0..K_out−1`) and lowest-index tie-breaking | Replaces JS alphabetical class sorting, which could alter tie-breaking and weight order. |
+| Kind 2 (JS quirk not copied) | W21 `GaussianNB` constant-feature variance floor (`var_ = smoothing`) | Prevents `NaN` probabilities when all features are constant. |
+| Kind 2 (JS quirk not copied) | W22 population SD (`ddof = 0`) inside CV/test folds | Matches `fitSampleTransform` (`ddof = 0`) instead of JS `crossValidateSteps`'s sample SD (`ddof = 1`). |
+| Kind 3 (diagnostic metrics) | W24 skipped-fold counters (`folds_used`, `folds_skipped_few_classes`, `folds_skipped_no_scored`) and Y6 metrics (`n_eff`, event recall, boundary error median/p90) | Python/engine-only; not computed in JS when the engine experiment is off. |

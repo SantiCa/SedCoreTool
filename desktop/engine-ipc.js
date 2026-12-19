@@ -53,6 +53,22 @@ const METHODS = deepFreeze({
     families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
     dimensions: ['samples', 'layers', 'rules'], tables: ['labels'],
   },
+  'multiproxy.train/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['batch'],
+    dimensions: ['samples', 'classes', 'features', 'folds'], tables: ['model', 'transform', 'preds', 'metrics', 'confusion', 'core_metrics'],
+  },
+  'multiproxy.core_test/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['batch'],
+    dimensions: ['samples', 'classes'], tables: ['preds'],
+  },
+  'multiproxy.predict/1': {
+    scope: 'project', required: ['settings', 'model', 'model_values', 'model_valid', 'transform', 'transform_values', 'transform_valid'],
+    optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['samples', 'classes'], tables: ['preds'],
+  },
 });
 // Mirrors FAMILY_KINDS, MAX_FAMILY_MEMBERS and MAX_REQUEST_INPUTS of specs.py: a member `<prefix><k>` of kind `table` brings three buffers.
 const FAMILY_BUFFERS = deepFreeze({ table: ['', '_values', '_valid'] });
@@ -302,7 +318,7 @@ function createEngineIpc({ engine, methods = METHODS }) {
      * the engine sees the request. The answer carries a token for the packed result (none when every column is empty), its layout, the
      * table descriptions, dimensions, summary, `inputs_key` and provenance; `{cancelled: true}` when the job was cancelled or superseded.
      */
-    async runMethod(owner, request) {
+    async runMethod(owner, request, onProgress = null) {
       if (!isPlain(request)) reject('INVALID_REQUEST', 'request');
       if (!Object.keys(request).every((key) => RUN_FIELDS.includes(key))) reject('INVALID_REQUEST', 'request');
       const { requestKey, method, scope, target, revision, priority, settings_hash: settingsHash, inputs } = request;
@@ -323,8 +339,16 @@ function createEngineIpc({ engine, methods = METHODS }) {
       for (const name of names) handles[name] = own(owner, inputs[name], { committed: true }).handle;
       const session = engine.session();
       const payload = { method, scope, target, revision, priority, settings_hash: settingsHash, inputs: handles };
-      const call = engine.request('method.run', payload);
-      const running = { owner, engineRequest: call.requestId, abandoned: false };
+      let running;
+      const call = typeof onProgress === 'function'
+        ? engine.request('method.run', payload, null, {
+          onEvent: (progress) => {
+            if (running?.abandoned) return;
+            try { onProgress(progress); } catch { /* a listener error is not the engine's */ }
+          },
+        })
+        : engine.request('method.run', payload);
+      running = { owner, engineRequest: call.requestId, abandoned: false };
       runs.set(key, running);
       let result;
       try { result = await call; }

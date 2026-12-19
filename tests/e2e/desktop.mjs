@@ -58,7 +58,7 @@ async function close(run) {
   } finally { clearTimeout(timer); run.browser.disconnect(); }
 }
 
-const BRIDGE_OPERATIONS = ['analyzeSection', 'appendBuffer', 'beginBuffer', 'cancel', 'commitBuffer', 'deriveBuffer', 'readBuffer', 'release', 'restart', 'runMethod', 'status'];   // plus the boolean `enabled`
+const BRIDGE_OPERATIONS = ['analyzeSection', 'appendBuffer', 'beginBuffer', 'cancel', 'commitBuffer', 'deriveBuffer', 'onProgress', 'readBuffer', 'release', 'restart', 'runMethod', 'status'];   // plus the boolean `enabled`
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/section-intervals/basic-four-intervals.json', import.meta.url), 'utf8'));
 
 /** Runs in the page: uploads a reference fixture through window.corantoolDesktop.engine, analyses it and reads one result column. */
@@ -201,7 +201,7 @@ try {
     const engine = await p.evaluate(() => window.corantoolDesktop.engine.status());
     assert.equal(engine.state, 'ready', 'experimental engine must start from the selected runtime');
     assert.equal(engine.protocol, 1);
-    assert.deepEqual(engine.methods, ['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1'], 'the engine advertises its diagnostic and scientific methods');
+    assert.deepEqual(engine.methods, ['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1', 'multiproxy.train/1', 'multiproxy.core_test/1', 'multiproxy.predict/1'], 'the engine advertises its diagnostic and scientific methods');
     assert.equal(engine.runtime, process.env.SEDCORETOOL_ENGINE_PYTHON ? 'unverified-development' : 'bundled-verified');
     const outcome = await p.evaluate(bridgeRoundTrip, fixture);
     assert.deepEqual(outcome.operations, BRIDGE_OPERATIONS, 'the page sees exactly the documented engine bridge');
@@ -537,6 +537,110 @@ try {
   assert.ok(multiproxyParity.missingBadge.length > 0, 'M8.5.10: rule with absent variable shows missing-var warning badge');
   assert.equal(multiproxyParity.ageBoxVal, '0,0\n2,40', 'M8.5.10: addImported refreshes #ageText for open core');
   assert.ok(!multiproxyParity.ageStatusVal.includes('—') && multiproxyParity.ageStatusVal.length > 0, 'M8.5.10: addImported refreshes #ageStatus for open core');
+
+  // Card M8.5.11: Multiproxy training (`multiproxy.train/1`), Y6 metrics, `multiproxy.predict/1` on minProb change, `multiproxy.core_test/1`, and Cancel.
+  const clfParity = await p.evaluate(async (isEngineOn) => {
+    const I = window.ichantool;
+    const keepMode = document.querySelector('.mode button.active')?.dataset.mode || 'section';
+    const keepCur = I.S.curCore;
+    try {
+      I.setMode('geo');
+      await I.loadGeoDemo();
+      await I.settleCoreAges();
+      await I.settleEngineSamples();
+      I.renderGeo();
+
+      const c = I.S.geo.classifiers[0];
+      const run0 = I.geoRT.runs.get(c.id)?.byTarget.get('events');
+      const modelOk = !!I.geoRT.model && !!I.geoRT.cv && I.geoRT.preds.length === I.geoRT.samples.length;
+      const engineRef = !!I.geoRT.model?.engineRef;
+      const acc = I.geoRT.cv?.balancedAccuracy ?? 0;
+      const y6Present = I.geoRT.cv?.nEffTotal != null && I.geoRT.cv?.eventRecall != null;
+
+      I.S.geo.view.tab = 'model';
+      I.renderGeo();
+      const modelHtml = document.getElementById('geoModelOut').innerHTML;
+      const hasY6Text = modelHtml.includes(I.t('cv.y6', { neff: '', recall: '', recalled: '', total: '', boundary: '' }).split(':')[0]);
+      const hasEngineOnlyNote = modelHtml.includes(I.t('cv.y6EngineOnly'));
+
+      // Changing minProb triggers predict/1 (or JS predictRun) without retraining
+      const minProbInput = document.querySelector('#clfList [data-c="minProb"]');
+      const countLabeled = () => I.geoRT.preds.filter((pr) => pr?.label != null).length;
+      const labeledAt05 = countLabeled();
+      minProbInput.value = '0.99';
+      minProbInput.dispatchEvent(new Event('change', { bubbles: true }));
+      if (isEngineOn && run0?.predPending) await run0.predPending;
+      const labeledAt99 = countLabeled();
+      const minProbInput2 = document.querySelector('#clfList [data-c="minProb"]');
+      minProbInput2.value = '0.5';
+      minProbInput2.dispatchEvent(new Event('change', { bubbles: true }));
+      if (isEngineOn && run0?.predPending) await run0.predPending;
+      const labeledRestored = countLabeled();
+
+      // Core test on demo-DEMO-09 (high accuracy) and holdout isolation (no leaked holdout)
+      I.S.geo.view.tab = 'logs';
+      I.S.geo.view.core = 'demo-DEMO-09';
+      I.renderGeo();
+      I.geoRT.test = null;
+      document.getElementById('geoTestBtn').click();
+      for (let i = 0; i < 400 && !I.geoRT.test; i++) await new Promise((r) => setTimeout(r, 25));
+      const testNormal = I.geoRT.test ? { core: I.geoRT.test.core, n: I.geoRT.test.n, ok: I.geoRT.test.ok, scheme: I.geoRT.test.scheme } : null;
+
+      const demo09 = I.S.cores.find((k) => k.id === 'demo-DEMO-09');
+      demo09.holdout = true;
+      I.geoRT.test = null;
+      document.getElementById('geoTestBtn').click();
+      for (let i = 0; i < 400 && !I.geoRT.test; i++) await new Promise((r) => setTimeout(r, 25));
+      const testHeld = I.geoRT.test ? { core: I.geoRT.test.core, n: I.geoRT.test.n, ok: I.geoRT.test.ok } : null;
+      demo09.holdout = false;
+
+      // Cancel mid-training leaves previous model intact and UI clean
+      const prevModel = I.geoRT.model;
+      const prevMethod = c.method;
+      const prevMlp = c.params.mlp ? { ...c.params.mlp } : {};
+      c.method = 'mlp';
+      c.params.mlp = { ...c.params.mlp, epochs: 500 };
+      const pTrain = I.geoTrain(true);
+      let cancelClicked = false;
+      for (let i = 0; i < 400; i++) {
+        const cancelBtn = document.querySelector('.tprog:not([hidden]) [data-tcancel]');
+        if (cancelBtn) { cancelBtn.click(); cancelClicked = true; break; }
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      await pTrain;
+      const modelKeptAfterCancel = I.geoRT.model === prevModel;
+      const trainBtnDisabledAfterCancel = document.getElementById('geoTrainBtn').disabled;
+      const progHiddenAfterCancel = document.querySelector('.tprog').hidden;
+      c.method = prevMethod;
+      c.params.mlp = prevMlp;
+
+      return {
+        modelOk, engineRef, acc, y6Present, hasY6Text, hasEngineOnlyNote,
+        labeledAt05, labeledAt99, labeledRestored,
+        testNormal, testHeld,
+        cancelClicked, modelKeptAfterCancel, trainBtnDisabledAfterCancel, progHiddenAfterCancel,
+      };
+    } finally {
+      I.S.curCore = keepCur;
+      I.setMode(keepMode);
+    }
+  }, engineOn);
+  console.log('M8.5.11: multiproxy classifiers:', JSON.stringify(clfParity));
+  assert.ok(clfParity.modelOk, 'M8.5.11: geoTrain populated model, cv, and preds');
+  assert.equal(clfParity.engineRef, engineOn, 'M8.5.11: model.engineRef reflects engine mode');
+  assert.ok(clfParity.acc >= 0.7, `M8.5.11: demo balanced accuracy is high (${clfParity.acc})`);
+  if (engineOn) {
+    assert.ok(clfParity.y6Present && clfParity.hasY6Text, 'M8.5.11: Model tab displays Y6 metrics with engine on');
+  } else {
+    assert.ok(!clfParity.y6Present && clfParity.hasEngineOnlyNote, 'M8.5.11: Model tab displays Y6 engine-only note with engine off');
+  }
+  assert.ok(clfParity.labeledAt99 < clfParity.labeledAt05 && clfParity.labeledRestored === clfParity.labeledAt05,
+    `M8.5.11: minProb change updates predictions (${clfParity.labeledAt05} -> ${clfParity.labeledAt99} -> ${clfParity.labeledRestored})`);
+  assert.ok(clfParity.testNormal && clfParity.testNormal.n > 0 && clfParity.testNormal.ok / clfParity.testNormal.n >= 0.7,
+    `M8.5.11: geoTestCore populated with high accuracy (${JSON.stringify(clfParity.testNormal)})`);
+  assert.equal(clfParity.testHeld?.n, 0, 'M8.5.11: holdout core labels are never leaked or scored');
+  assert.ok(clfParity.cancelClicked && clfParity.modelKeptAfterCancel && !clfParity.trainBtnDisabledAfterCancel && clfParity.progHiddenAfterCancel,
+    'M8.5.11: Cancel stops training cleanly and preserves previous model');
 
   // An edit immediately followed by close exercises the desktop's deferred beforeunload save.
   const deleted = await p.evaluate(() => {

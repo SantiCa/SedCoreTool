@@ -42,6 +42,8 @@ def frames(coordinator):
     while frame := read_frame(stream):
         if frame[0] == JSON_FRAME:
             value = strict_json(frame[1])
+            if value.get("kind") == "event":
+                continue
             assert value["id"] not in responses, "a request received more than one terminal response"
             responses[value["id"]], last = value, value
         else:
@@ -53,10 +55,10 @@ def frames(coordinator):
 
 def run_until_idle(coordinator, timeout=60):
     deadline = time.monotonic() + timeout
-    while (coordinator.active or coordinator.jobs) and time.monotonic() < deadline:
+    while (coordinator.active or coordinator.batch_active or coordinator.jobs) and time.monotonic() < deadline:
         coordinator.poll()
         time.sleep(0.005)
-    assert not coordinator.active and not coordinator.jobs, "the job did not finish"
+    assert not coordinator.active and not coordinator.batch_active and not coordinator.jobs, "the job did not finish"
 
 
 def put(coordinator, data, dtype, shape):
@@ -189,7 +191,7 @@ def test_hello_advertises_the_diagnostic_and_the_scientific_methods():
     coordinator, session = new_coordinator()
     try:
         hello = next(iter(frames(coordinator)[0].values()))
-        assert hello["result"]["methods"] == ["buffer.digest/1", METHOD, "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1"]
+        assert hello["result"]["methods"] == ["buffer.digest/1", METHOD, "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1"]
     finally:
         coordinator.close()
 
