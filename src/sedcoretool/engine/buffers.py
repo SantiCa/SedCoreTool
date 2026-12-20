@@ -53,6 +53,9 @@ class StagedBuffer:
     written: int = 0            # derived buffers: the end of the last chunk
     base_hash: str = ''         # derived buffers: the SHA-256 of the buffer they were copied from
     changes: list = field(default_factory=list)   # derived buffers: [start, end) byte ranges written after the copy
+    hasher: object = None       # non-derived buffers: incremental SHA-256 updated during append to avoid re-reading on commit
+    text: bytearray | None = None
+    stream_finite: bool | None = True
 
 
 class BufferStore:
@@ -88,8 +91,17 @@ class BufferStore:
             raise RequestError('LIMIT_EXCEEDED', 'byte_length')
         handle = str(uuid4())
         target = Path(self.directory.name) / handle
-        target.touch(exist_ok=False)
-        self.buffers[handle] = StagedBuffer(target, dtype, length, payload['sha256'], charge, shape=tuple(shape))
+        self.buffers[handle] = StagedBuffer(
+            target,
+            dtype,
+            length,
+            payload['sha256'],
+            charge,
+            shape=tuple(shape),
+            hasher=hashlib.sha256(),
+            text=bytearray() if dtype == 'utf8json' else None,
+            stream_finite=True,
+        )
         self.reserved += charge
         return {'handle': handle}
 
@@ -112,6 +124,9 @@ class BufferStore:
             self.release(handle)
             raise RequestError('INTERNAL') from None
         value.derived, value.base_hash = True, base.expected_hash
+        value.hasher = None
+        value.text = None
+        value.stream_finite = None
         return {'handle': handle}
 
     def get(self, handle, *, committed=False):
@@ -139,8 +154,18 @@ class BufferStore:
             return {'next_offset': value.written}
         if value.committed or data is None or length != len(data) or offset != value.received or offset + length > value.length:
             raise RequestError('INVALID_BUFFER')
-        with value.path.open('ab') as stream:
+        mode = 'xb' if value.received == 0 else 'ab'
+        with value.path.open(mode) as stream:
             stream.write(data)
+        if value.hasher is not None:
+            value.hasher.update(data)
+            if value.text is not None:
+                value.text += data
+            if value.dtype == 'f64le' and value.stream_finite is not None:
+                if offset % 8 == 0 and length % 8 == 0:
+                    value.stream_finite = value.stream_finite and all_finite_f64le(data)
+                else:
+                    value.stream_finite = None
         value.received += length
         return {'next_offset': value.received}
 
@@ -150,7 +175,25 @@ class BufferStore:
         if value.received != value.length and not value.derived:
             raise RequestError('INVALID_BUFFER')
         if not value.committed:
-            self.verify(value)
+            if not value.derived and value.hasher is not None and (value.dtype != 'f64le' or value.stream_finite is not None):
+                hasher = value.hasher
+                text = value.text
+                stream_finite = value.stream_finite
+                value.hasher = None
+                value.text = None
+                if value.dtype == 'f64le' and not stream_finite:
+                    raise RequestError('INVALID_BUFFER')
+                if hasher.hexdigest() != value.expected_hash:
+                    raise RequestError('INVALID_BUFFER', 'sha256')
+                if value.dtype == 'utf8json':
+                    try:
+                        strict_json(bytes(text), metadata=True)
+                    except ProtocolError as error:
+                        raise RequestError('INVALID_BUFFER') from error
+            else:
+                value.hasher = None
+                value.text = None
+                self.verify(value)
             value.committed = True
         return {'handle': payload['handle'], 'byte_length': value.length, 'sha256': value.expected_hash}
 

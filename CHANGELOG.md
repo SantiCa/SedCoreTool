@@ -14,6 +14,7 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### For users
 
+- **Python package:** scripts can now import `sedcoretool.multiproxy`, `sedcoretool.maps`, and `sedcoretool.fits` (not in `sedcoretool.__all__`), mirroring the engine's sample resampling and labelling, scikit-learn classifiers and cross-validation, SciPy spatial map gridding, and curve fits (card M8.5.13).
 - **Experimental, off by default** (engine experiment): Multiproxy and All-projects map interpolation (`scipy`) and Data-tab plot statistics and curve fits (`scipy`/`numpy`) now run in Python, with scaled-domain polynomial fitting that keeps high-degree fits well-conditioned on large x values such as calendar years (card M8.5.12).
 - **Experimental, off by default** (engine experiment): Multiproxy classifier training (`scikit-learn`) and single-core classification tests now run in a separate low-priority background worker with Cancel support, leaving interactive work responsive, and cross-validation reports effective sample size (`n_eff`), event recall, boundary-position error, and skipped folds (card M8.5.11).
 - **Imported cores and figures:** re-importing a core that carries an age model now updates the Age tab text box and status when that core is open (`addImported`); Multiproxy and proxy records in Figures wait for pending engine row ages instead of falling back to a separate parse (W14, card M8.5.10).
@@ -67,6 +68,7 @@ Technical details of every method are in [docs/TECHNICAL_DOCUMENTATION.md](docs/
 
 ### Internal
 
+- Card M8.5.13: added slice (d) public Python API modules (`sedcoretool.multiproxy`, `sedcoretool.maps`, `sedcoretool.fits`), consolidated W7 timing/memory benchmark tool (`tools/measure_slice_d.mjs`), slice (d) milestone gate checks, and documentation.
 - Card M8.5.12: implemented `src/sedcoretool/kernels/maps.py`, `src/sedcoretool/kernels/fits.py`, `multiproxy.map_grid/1` (`methods/multiproxy_map_grid.py`), and `plot.fits/1` (`methods/plot_fits.py`) using SciPy/NumPy, pure client modules `app/js/enginemaps.js` and `app/js/enginefits.js`, Multiproxy/All-projects map and Data-tab/Figures plot wiring behind the engine experiment flag, contracts §9.15–§9.16, documentation, and tests.
 - Card M8.5.11: implemented Stage-2 low-priority single-threaded batch worker lane (`engine/server.py`, `engine/worker.py`, `desktop/engine.js` 90 s idle backstop), `src/sedcoretool/kernels/classifiers.py`, `multiproxy.train/1`, `multiproxy.core_test/1`, and `multiproxy.predict/1` (`scikit-learn` estimators, numeric wire tables without `pickle`, W18–W24, Y6), pure client module `app/js/engineclassifiers.js`, Multiproxy panel/Cancel/i18n wiring behind the engine experiment flag, contract §9.4/§9.14, documentation, and tests.
 - Card M8.5.10: implemented `multiproxy.samples/1` and `multiproxy.labels/1` (`src/sedcoretool/kernels/samples.py`,

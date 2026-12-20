@@ -69,14 +69,16 @@ pip install "sedcoretool @ git+https://github.com/SantiCa/SedCoreTool.git"
 pip install "sedcoretool[excel,plot] @ git+https://github.com/SantiCa/SedCoreTool.git"
 ```
 
-Requires Python 3.10 or later. The package is not on PyPI yet.
+Requires Python 3.10 or later. The package is not on PyPI yet. In addition to core-mask analysis and U-Net
+workflows, the package provides `sedcoretool.records`, `sedcoretool.formulas`, `sedcoretool.multiproxy`,
+`sedcoretool.maps`, and `sedcoretool.fits` (see the [technical documentation §25](docs/TECHNICAL_DOCUMENTATION.md#25-the-sedcoretool-python-package)).
 
 ## Which part do I need?
 
 | | **The program** | **The Python package `sedcoretool`** |
 |---|---|---|
-| Starts from | Your core photographs | A **mask**: an image in which bioturbation is already marked (painted, colour-coded per ichnotaxon, exported from the program, or predicted by a U-Net) |
-| Does | Everything listed under *Features* | Turns masks into depth or age series of bioturbation %, % per ichnotaxon, BI and ii; trains and evaluates U-Net models |
+| Starts from | Your core photographs | A **mask**: an image in which bioturbation is already marked (painted, colour-coded per ichnotaxon, exported from the program, or predicted by a U-Net), or down-core tables/records |
+| Does | Everything listed under *Features* | Turns masks into depth or age series of bioturbation %, % per ichnotaxon, BI and ii; trains and evaluates U-Net models; scripts age models, computed columns, multiproxy resampling/classifiers, spatial map gridding and curve fits |
 | For | Anyone analysing cores | Scripted and batch processing |
 
 Most users only need the program. The desktop program uses the Python package behind the scenes when it trains a

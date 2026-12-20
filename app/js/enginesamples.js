@@ -609,6 +609,50 @@ function esLocalMissingVarCounts(rules, featNames) {
 }
 
 /**
+ * Upload core and optional interval snapshots with bounded concurrency (2 tables -> at most 6 pending buffer requests,
+ * staying well under `desktop/engine.js`'s 32-pending-request cap while keeping `CHUNKS_IN_FLIGHT = 2` saturated).
+ * @param {{ ensureTable: (owner: object, key: string, snapshot: import('./tablesnapshot.js').TableSnapshot, options?: {signal?: AbortSignal}) => Promise<{identity: string, meta: string, values: string, valid: string}> }} client
+ * @param {readonly { core: any, snapshot: import('./tablesnapshot.js').TableSnapshot }[]} coreSnapshots
+ * @param {import('./tablesnapshot.js').TableSnapshot | null} ivSnapshot
+ * @param {object} intervalsOwner
+ * @param {string} intervalsKey
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function ensureProjectTables(client, coreSnapshots, ivSnapshot, intervalsOwner, intervalsKey, signal) {
+  const uploadTasks = coreSnapshots.map((ct) => () => client.ensureTable(ct.core, 'multiproxy_core', ct.snapshot, { signal }));
+  if (ivSnapshot) uploadTasks.push(() => client.ensureTable(intervalsOwner, intervalsKey, ivSnapshot, { signal }));
+  /** @type {PromiseSettledResult<{identity: string, meta: string, values: string, valid: string}>[]} */
+  const settled = new Array(uploadTasks.length);
+  let nextTask = 0;
+  const workerCount = Math.min(2, uploadTasks.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextTask < uploadTasks.length) {
+      const i = nextTask++;
+      try { settled[i] = { status: 'fulfilled', value: await uploadTasks[i]() }; }
+      catch (reason) { settled[i] = { status: 'rejected', reason }; }
+    }
+  }));
+  const firstErr = settled.find((item) => item.status === 'rejected');
+  if (firstErr) throw /** @type {PromiseRejectedResult} */ (firstErr).reason;
+  /** @type {Record<string, string>} */
+  const tokens = {};
+  coreSnapshots.forEach((_, idx) => {
+    const t = /** @type {PromiseFulfilledResult<{identity: string, meta: string, values: string, valid: string}>} */ (settled[idx]).value;
+    tokens[`core${idx}`] = t.meta;
+    tokens[`core${idx}_values`] = t.values;
+    tokens[`core${idx}_valid`] = t.valid;
+  });
+  if (ivSnapshot) {
+    const ivTokens = /** @type {PromiseFulfilledResult<{identity: string, meta: string, values: string, valid: string}>} */ (settled[coreSnapshots.length]).value;
+    tokens.intervals = ivTokens.meta;
+    tokens.intervals_values = ivTokens.values;
+    tokens.intervals_valid = ivTokens.valid;
+  }
+  return tokens;
+}
+
+/**
  * Project-scope orchestrator for `multiproxy.samples/1` and `multiproxy.labels/1`.
  * Keeps per-core tables resident via `client.ensureTable(core, 'multiproxy_core', snapshot)`, caches samples separately from labels
  * so rule/target-only interval changes skip `multiproxy.samples/1`, supersedes older requests via `AbortController`, and retries
@@ -718,22 +762,7 @@ export function createEngineSamples({ client, onPublish, onNotice }) {
     for (let attempt = 0; ; attempt++) {
       try {
         /** @type {Record<string, any>} */
-        const inputs = { settings };
-        const coreTokensList = [];
-        for (const ct of coreSnapshots) {
-          coreTokensList.push(await client.ensureTable(ct.core, 'multiproxy_core', ct.snapshot, { signal }));
-        }
-        coreTokensList.forEach((tokens, idx) => {
-          inputs[`core${idx}`] = tokens.meta;
-          inputs[`core${idx}_values`] = tokens.values;
-          inputs[`core${idx}_valid`] = tokens.valid;
-        });
-        if (ivSnapshot) {
-          const ivTokens = await client.ensureTable(intervalsOwner, intervalsKey, ivSnapshot, { signal });
-          inputs.intervals = ivTokens.meta;
-          inputs.intervals_values = ivTokens.values;
-          inputs.intervals_valid = ivTokens.valid;
-        }
+        const inputs = { settings, ...await ensureProjectTables(client, coreSnapshots, ivSnapshot, intervalsOwner, intervalsKey, signal) };
         return await client.run(method, {
           scope: 'project',
           target: targetId,

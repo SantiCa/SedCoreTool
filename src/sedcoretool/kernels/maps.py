@@ -136,13 +136,23 @@ def variogram(model: str, h, nugget: float, sill: float, range_: float):
     elif model == "exponential":
         val = nug + ps * (1.0 - np.exp(-3.0 * h_arr / a))
     elif model == "gaussian":
-        val = nug + ps * (1.0 - np.exp(-3.0 * (h_arr / a) ** 2))
+        u = h_arr / a
+        val = nug + ps * (1.0 - np.exp(-3.0 * (u * u)))
     else:  # spherical
         u = h_arr / a
-        val = np.where(h_arr >= a, sill_f, nug + ps * (1.5 * u - 0.5 * u ** 3))
+        val = u * (1.5 - 0.5 * (u * u))
+        val *= ps
+        val += nug
+        if val.ndim == 0:
+            if h_arr >= a:
+                val = np.asarray(sill_f, dtype=np.float64)
+        else:
+            val[h_arr >= a] = sill_f
 
-    out = np.where(h_arr <= 0.0, 0.0, val)
-    return float(out) if np.ndim(h) == 0 else out
+    if np.ndim(h) == 0:
+        return 0.0 if float(h_arr) <= 0.0 else float(val)
+    val[h_arr <= 0.0] = 0.0
+    return val
 
 
 def fit_variogram(xy: np.ndarray, v: np.ndarray, model: str = "spherical") -> dict[str, float]:
@@ -283,6 +293,39 @@ def _eval_idw(
             w = np.where(m_sub, 1.0 / (np.maximum(d_sub, 1e-30) ** power), 0.0)
             chunk_out[need] = (w @ v) / np.sum(w, axis=1)
         out[start:end] = chunk_out
+    return out
+
+
+def _eval_movavg(
+    xy: np.ndarray,
+    v: np.ndarray,
+    eval_xy: np.ndarray,
+    radius: float,
+) -> np.ndarray:
+    """Evaluate moving average within ``radius`` on ``eval_xy``."""
+    from scipy.spatial import cKDTree
+    from scipy.spatial.distance import cdist
+
+    m = int(eval_xy.shape[0])
+    n = int(xy.shape[0])
+    out = np.full(m, np.nan, dtype=np.float64)
+    if m == 0 or n == 0:
+        return out
+
+    if n <= MAX_GLOBAL_SOLVE_POINTS:
+        for start in range(0, m, _EVAL_CHUNK):
+            end = min(m, start + _EVAL_CHUNK)
+            mask = cdist(eval_xy[start:end], xy) <= radius
+            counts = mask.sum(axis=1)
+            sums = mask.astype(np.float64) @ v
+            out[start:end] = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
+        return out
+
+    tree = cKDTree(xy)
+    lists = tree.query_ball_point(eval_xy, r=radius)
+    for idx_row, nbrs in enumerate(lists):
+        if nbrs:
+            out[idx_row] = float(np.mean(v[nbrs]))
     return out
 
 
@@ -448,12 +491,7 @@ def interpolate_grid(
                 eval_vals[dists > radius] = np.nan
         elif method == "movavg":
             r = radius if radius > 0.0 else 500.0
-            tree = cKDTree(xy)
-            lists = tree.query_ball_point(eval_xy, r=r)
-            eval_vals = np.full(m, np.nan, dtype=np.float64)
-            for idx_row, nbrs in enumerate(lists):
-                if nbrs:
-                    eval_vals[idx_row] = float(np.mean(v[nbrs]))
+            eval_vals = _eval_movavg(xy, v, eval_xy, r)
         elif method == "tin":
             if tin_interp is None:
                 eval_vals = np.full(m, np.nan, dtype=np.float64)

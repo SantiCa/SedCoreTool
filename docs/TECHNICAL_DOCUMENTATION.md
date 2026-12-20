@@ -250,7 +250,7 @@ colour palette or a U-Net), `kernels/` (pure array primitives: intervals, counti
 `methods/` (versioned scientific methods for the engine, including `section.intervals/1`, `core.ages/1`, `core.depths/1`, `core.age_model/1`, `core.bacon/1`, `core.columns/1`, `multiproxy_map_grid.py` for `multiproxy.map_grid/1`, and `plot_fits.py` for `plot.fits/1`, and in `validation.py` the strict input checks they
 share, including `table`, the decoder of record tables of card M8.4.10; §25.2),
 `pipeline.py` (intervals, percentages, indices), `indices.py` (BI and ii schemes),
-`depth.py` (depth and age), `records.py` (age models of records read from text and applied to depths and ages; §25.2), `formulas.py` (computed columns over a DataFrame; §25.2), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
+`depth.py` (depth and age), `records.py` (age models of records read from text and applied to depths and ages; §25.2), `formulas.py` (computed columns over a DataFrame; §25.2), `multiproxy.py` (multi-core sample resampling, interval/rule labelling, classifiers and leak-free cross-validation; §25.2), `maps.py` (LAEA spatial grid interpolation; §25.2), `fits.py` (regression/smoothing curve fits and series summary statistics; §25.2), `export.py` (CSV and Excel), `plotting.py` (matplotlib figure), `cli.py` (command line),
 `unet/` (U-Net dataset, training, evaluation, prediction, tiling and metrics), `engine/` (experimental desktop
 engine process: framing, staged buffers, coordinator and isolated worker; §26.2), `store/` (the tile store's pixel pyramids:
 `format.py`, `tiles.py`, `source.py`, `pyramid.py`, `identity.py`; and its mask tiles: `masks.py`; §26.4).
@@ -261,7 +261,7 @@ client, page bridge, framing and bundled-runtime verification; §26.2–§26.3),
 §26.3), `trainer.js` and `model-store.js` (U-Net training and model generations; §9.3), `diagnostics.js` (§26.1)
 and `scripts/` (preparation, build and package checks).
 
-Tools (`tools/`): `check_all.py` runs the end-of-session checks of the development guide §3 one after another and prints one line per check; the full output of each goes to a log file, and the exit code is non-zero if a check failed or a tool is missing (tests: `tests/test_check_all.py`). `make_core_ages_fixtures.mjs` writes the reference fixtures of `core.ages/1` to `tests/fixtures/core_ages/` from `core.js` (§31.1); `make_core_depths_fixtures.mjs` writes those of `core.depths/1` to `tests/fixtures/core_depths/` from `log.js::invertModel` and `toAxis` (contract §9.10).
+Tools (`tools/`): `check_all.py` runs the end-of-session checks of the development guide §3 one after another and prints one line per check; the full output of each goes to a log file, and the exit code is non-zero if a check failed or a tool is missing (tests: `tests/test_check_all.py`). `make_core_ages_fixtures.mjs` writes the reference fixtures of `core.ages/1` to `tests/fixtures/core_ages/` from `core.js` (§31.1); `make_core_depths_fixtures.mjs` writes those of `core.depths/1` to `tests/fixtures/core_depths/` from `log.js::invertModel` and `toAxis` (contract §9.10). `measure_slice_d.mjs` runs the consolidated W7 timing and memory benchmark of slice (d) on Windows against the bundled engine runtime.
 
 ### 1.5 Names and compatibility
 
@@ -2712,7 +2712,9 @@ Project export uses the original project data captured on opening.
 ## 25. The `sedcoretool` Python package
 
 The package turns masks into depth or age series (§1.2) with exactly the definitions of Part II, and contains the
-U-Net workflow. It needs Python ≥ 3.10 and depends only on NumPy, Pillow and pandas.
+U-Net workflow as well as record, formula, multiproxy, spatial map and curve-fitting modules. It needs Python ≥ 3.10 and
+depends on NumPy, Pillow, pandas, SciPy and scikit-learn (SciPy and scikit-learn are imported lazily by the multiproxy,
+maps and fits modules).
 
 ### 25.1 Installation
 The package is not yet on PyPI; it is installed from the repository:
@@ -2757,6 +2759,9 @@ any interval with at least one valid pixel is eligible. At 1, every pixel in the
 | `pixel_depths(n_rows, top, bottom)`, `depth_to_age(depth, model_depth, model_age, extrapolate=False)` | `depth.py` | Depth of each row centre (§2.3) and linear age model (§5). |
 | `AgeModel`, `parse_age_model(text)`, `bacon_age_model(text, *, center="median", depth_unit="cm", age_unit="ka")`, `ages_at(model, depths)`, `depths_at(model, ages)` | `records.py` | Age models as the program reads them ([below](#age-models-and-computed-columns-in-python)). |
 | `Formula(name, text, interpolate=True)`, `computed_columns(data, formulas, *, axis="depth")` | `formulas.py` | Computed columns of the Data tab (§17.3) over a pandas DataFrame ([below](#age-models-and-computed-columns-in-python)). |
+| `SampleSettings`, `build_samples(cores, settings, *, intervals=None, layers=None)`, `label_samples(samples, *, intervals=(), rules=(), layer, categories=None, use_rules=True)`, `Classifier`, `Model`, `fit(classifier, X, y=None, *, classes=None)`, `predict(model, X, *, min_prob=0.0)`, `CrossValidation`, `cross_validate(classifier, samples, labels, *, feature_columns=None, scaling=None, min_prob=0.0, step=None, intervals=(), layer=None, classes=None)` | `multiproxy.py` | Multi-core resampling, interval/rule labelling, scikit-learn classifiers and leak-free cross-validation ([below](#multiproxy-map-gridding-and-curve-fits-in-python)). |
+| `interpolate_grid(points, bbox, nx, ny, *, method="idw", ...)` | `maps.py` | LAEA spatial gridding (`idw`, `nearest`, `tin`, `mincurv`, `rbf`, `kriging`, `movavg`) over `(lat, lon, value)` points ([below](#multiproxy-map-gridding-and-curve-fits-in-python)). |
+| `fit_curve(x, y, kind, *, degree=2, window=5)`, `series_statistics(y, x=None)` | `fits.py` | Regression/smoothing curve fits and univariate summary statistics with optional Pearson `r` ([below](#multiproxy-map-gridding-and-curve-fits-in-python)). |
 | `to_csv(sections, path)`, `to_excel(sections, path)` | `export.py` | All sections in one table; Excel adds one sheet per section (needs `openpyxl`). |
 | `join_sections(sections, units=None, overlap="keep")` | `export.py` | Sections of one core as one series sorted by depth (§25.6). |
 | `to_las(sections, path, well="", units=None, overlap="upper", *, overwrite=True)` | `export.py` | LAS 2.0 file of one core (§25.6). Use `overwrite=False` for exclusive creation. |
@@ -2803,6 +2808,64 @@ language follow the program's rules (the formula language as corrected by decisi
 | `depths_at(model, ages)` | Array of the shape of `ages`: the depth through the inverted model (§5, the rule of `core.depths/1`); NaN outside `[smallest, largest]` age and for NaN; the range is not used. |
 | `Formula(name, text, interpolate=True)` | One computed column (§17.3). `name` a non-empty `str`, `text` a `str`, `interpolate` a `bool`. |
 | `computed_columns(data, formulas, *, axis="depth")` | Evaluates the formulas in order over the columns of `data` (string column names, unique). A cell is present when it is a finite real number (not a `bool` or text). `depth` and `age` always name those columns (missing when absent) and are never interpolated; with `interpolate`, every other column a formula names is first filled linearly along the column `axis`. Returns a DataFrame with the index of `data` and one float64 column per formula name (the last formula of a repeated name gives it; NaN where missing), and a dict from each failed column's name to its error key (`noCol`, `unkFn`, `tooLong`, ...). A formula's error is never raised; `ValueError` when a formula interpolates and `axis` is not a column. |
+
+#### Multiproxy, map gridding and curve fits in Python
+
+`sedcoretool.multiproxy`, `sedcoretool.maps` and `sedcoretool.fits` (card M8.5.13) expose the slice (d) analysis methods for
+scripts. They are imported from their modules (`from sedcoretool.multiproxy import SampleSettings, build_samples`,
+`from sedcoretool.maps import interpolate_grid`, `from sedcoretool.fits import fit_curve, series_statistics`), not from
+`sedcoretool.__all__`. They validate inputs at the module boundary and call the engine kernels (`kernels/samples.py`,
+`kernels/classifiers.py`, `kernels/maps.py`, `kernels/fits.py`) directly without duplicating scientific formulas
+([contracts §9.9, §9.13–§9.16](roadmap-engine-contract.md)).
+
+| Name | Module | Behaviour |
+|---|---|---|
+| `SampleSettings` | `multiproxy.py` | Frozen dataclass configuring multi-core resampling: `axis="age"` (`"depth"` or `"age"`), `step=0.5` (`> 0`), `features=()`, `ratios=()` (sequence of `(a, b)`, `RatioSpec`, or `{"a", "b"}`), `logs=()`, `scaling="global"` (`"global"`, `"core"`, or `"none"`), `missing="drop"` (`"drop"` or `"impute"`), `resample="interpolate"` (`"interpolate"`, `"interval_mean"`, or `"auto"`), `max_gap=None` (`>= 0` or `None`). |
+| `build_samples(cores, settings, *, intervals=None, layers=None)` | `multiproxy.py` | Resamples a mapping `{core_name: DataFrame}` onto a regular grid according to `settings`. Returns a `DataFrame` with `core`, `x`, `depth`, `age`, per-feature `raw:<name>`, `t:<name>`, `zc:<name>`, `f:<name>`, and `<layer>: <cat>` columns, storing metadata in `df.attrs["sedcoretool_samples"]` for `label_samples` and `cross_validate`. |
+| `label_samples(samples, *, intervals=(), rules=(), layer, categories=None, use_rules=True)` | `multiproxy.py` | Assigns interval and rule labels for `layer` to a DataFrame returned by `build_samples`. Returns a `DataFrame` aligned to `samples.index` with columns `label`, `source` (`"interval"`, `"rule"`, or `None`), `interval_label`, and `rule_label`, and stores `missing_var_counts` in `out.attrs["missing_var_counts"]`. |
+| `Classifier` | `multiproxy.py` | Frozen dataclass configuring an estimator: `method="rf"` (`"rf"`, `"knn"`, `"nb"`, `"mlp"`, or `"kmeans"`), `params={}` (stored as a read-only mapping validated against method parameter bounds), and `seed=42`. |
+| `Model` | `multiproxy.py` | Frozen dataclass (`eq=False`) holding a fitted model as read-only numeric parameter tables (`method`, `classes`, `feature_names`, `meta`, `columns`, `values`, `valid`, `importance`, `n_train`, `mlp_sizes`, `mlp_epochs`) without `pickle`. |
+| `fit(classifier, X, y=None, *, classes=None)` | `multiproxy.py` | Fits `classifier` on `X` (a `DataFrame` or finite 2-D real array-like) and 1-D class labels `y` for supervised methods (`"rf"`, `"knn"`, `"nb"`, `"mlp"`), or `y=None` for `"kmeans"`. Returns a `Model`. |
+| `predict(model, X, *, min_prob=0.0)` | `multiproxy.py` | Predicts labels and class probabilities on `X` using `model` (`min_prob` in `[0.0, 1.0]`). Returns a `DataFrame` with `label` (`None` where top probability `< min_prob`), `probability`, and `prob:<class>` columns. |
+| `CrossValidation` | `multiproxy.py` | Frozen dataclass (`eq=False`) holding cross-validation outputs: `scheme`, `classes`, `confusion`, `per_class`, `core_metrics`, `n_eff_total`, `event_recall`, `event_total`, `event_recalled`, `boundary_error_median`, `boundary_error_p90`, `boundary_matched`, `boundary_total`, `folds_total`, `folds_used`, `folds_skipped_few_classes`, `folds_skipped_no_scored`, `gap`, `n_scored`, `accuracy`, `balanced_accuracy`, `fold_balanced_mean`, `fold_balanced_sd`, `fold_balanced_n`, `coverage_share`, `coverage_accuracy`. |
+| `cross_validate(classifier, samples, labels, *, feature_columns=None, scaling=None, min_prob=0.0, step=None, intervals=(), layer=None, classes=None)` | `multiproxy.py` | Runs leak-free LOCO or blocked-5-fold cross-validation for supervised methods (`"rf"`, `"knn"`, `"nb"`, `"mlp"`) on `samples` and `labels`, returning a `CrossValidation` with confusion matrix, per-class, per-core (`n_eff`), and event/boundary metrics. |
+| `interpolate_grid(points, bbox, nx, ny, *, method="idw", power=2.0, radius=0.0, neighbours=0, rbf="multiquadric", shape=200.0, smooth=0.0, variogram="spherical", auto_vario=True, nugget=0.0, sill=1.0, range=500.0, hull=True)` | `maps.py` | Projects `(lat, lon, value)` points (`DataFrame` or sequence) into LAEA coordinates over `bbox = (x0, y0, x1, y1)` and interpolates onto an `(ny, nx)` grid (`nx, ny` in `1..1000`, `nx * ny <= 500_000`; `method` in `("idw", "nearest", "tin", "mincurv", "rbf", "kriging", "movavg")`; `rbf` in `("multiquadric", "gaussian", "tps")`; `variogram` in `("spherical", "exponential", "gaussian", "linear")`). Returns `(grid_2d, info)` where `grid_2d` is a `float64` `(ny, nx)` array with `NaN` outside the valid domain or convex hull. |
+| `fit_curve(x, y, kind, *, degree=2, window=5)` | `fits.py` | Fits a regression or smoothing curve (`kind` in `("none", "linear", "poly", "exp", "power", "log", "movavg")`; `degree` in `1..6`, `window >= 2`) to 1-D real sequences `(x, y)`. Returns `None` when `kind == "none"` or data cannot support the fit; otherwise returns a dict with `kind`, `n`, `r2`, `coef`, `scaled_coef`, `domain`, `window`, `pts` (`(k, 2)` `float64` array for `"movavg"`, else `None`), and `predict` callable (or `None` for `"movavg"`). |
+| `series_statistics(y, x=None)` | `fits.py` | Computes univariate summary statistics (`n`, `mean`, `sd`, `min`, `median`, `max`) on finite `y` and optional Pearson `r` against `x` (`None` when `x` is omitted or fewer than 3 finite varying pairs exist). |
+
+Example:
+
+```python
+import pandas as pd
+from sedcoretool.multiproxy import (
+    Classifier, SampleSettings, build_samples, cross_validate, fit, label_samples, predict,
+)
+from sedcoretool.maps import interpolate_grid
+from sedcoretool.fits import fit_curve, series_statistics
+
+cores = {
+    "C1": pd.DataFrame({"depth": [0.0, 1.0, 2.0, 3.0], "age": [0.0, 1.0, 2.0, 3.0], "TOC": [0.5, 1.2, 1.8, 0.7]}),
+    "C2": pd.DataFrame({"depth": [0.0, 1.0, 2.0, 3.0], "age": [0.0, 1.0, 2.0, 3.0], "TOC": [0.6, 1.4, 2.0, 0.8]}),
+}
+intervals = [
+    {"core": "C1", "layer": "event", "cat": "bg", "start": 0.0, "end": 1.2},
+    {"core": "C1", "layer": "event", "cat": "anoxic", "start": 1.2, "end": 2.5},
+    {"core": "C2", "layer": "event", "cat": "bg", "start": 0.0, "end": 1.1},
+    {"core": "C2", "layer": "event", "cat": "anoxic", "start": 1.1, "end": 2.6},
+]
+settings = SampleSettings(axis="age", step=0.5, features=("TOC",))
+samples = build_samples(cores, settings)
+labels = label_samples(samples, intervals=intervals, layer="event")
+clf = Classifier(method="rf", params={"trees": 50}, seed=42)
+cv = cross_validate(clf, samples, labels, feature_columns=("TOC",), intervals=intervals, layer="event")
+labeled = labels["label"].notna()
+model = fit(clf, samples.loc[labeled, ["f:TOC"]], labels.loc[labeled, "label"])
+preds = predict(model, samples[["f:TOC"]])
+
+grid, info = interpolate_grid([(36.0, -5.0, 1.2), (37.0, -4.0, 1.8), (36.5, -6.0, 0.9)], (-7.0, 35.5, -3.5, 37.5), 40, 30)
+curve = fit_curve(cores["C1"]["age"], cores["C1"]["TOC"], "poly", degree=2)
+stats = series_statistics(cores["C1"]["TOC"], cores["C1"]["age"])
+```
 
 #### Palette colour inputs
 
