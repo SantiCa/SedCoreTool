@@ -1189,3 +1189,51 @@ format. The parser's token-text quirks are ported as they are (same decision).
 | Kind 2 (JS quirk not copied) | W21 `GaussianNB` constant-feature variance floor (`var_ = smoothing`) | Prevents `NaN` probabilities when all features are constant. |
 | Kind 2 (JS quirk not copied) | W22 population SD (`ddof = 0`) inside CV/test folds | Matches `fitSampleTransform` (`ddof = 0`) instead of JS `crossValidateSteps`'s sample SD (`ddof = 1`). |
 | Kind 3 (diagnostic metrics) | W24 skipped-fold counters (`folds_used`, `folds_skipped_few_classes`, `folds_skipped_no_scored`) and Y6 metrics (`n_eff`, event recall, boundary error median/p90) | Python/engine-only; not computed in JS when the engine experiment is off. |
+
+### 9.15 Method `multiproxy.map_grid/1`
+
+**State: specified and implemented on 19 December 2026 (card M8.5.12, `kernels/maps.py`, `methods/multiproxy_map_grid.py`, `app/js/enginemaps.js`); used when the engine experiment is enabled.** It projects scattered map coordinates to Lambert azimuthal equal-area kilometres, merges co-located points, and grids the values onto an `nx × ny` extent (decisions W2, W25).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `multiproxy.map_grid/1`; scope `project` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| Inputs (`settings`, `points`) | `settings` (`utf8json`) and one §4 table `points` (`points`, `points_values`, `points_valid`; `1 ≤ rows ≤ MAX_POINTS = 50,000`, `3 × rows × 9 ≤ 8 MiB`) with required columns `lat`, `lon`, `value` (exact column set). Rows with missing/non-finite entries or `lat ∉ [−90, 90]` or `lon ∉ [−180, 180]` are ignored after decoding. |
+| `settings` | `utf8json`, closed object with 17 fields: `version` (`1`), `bbox` (4 finite numbers `[x0, y0, x1, y1]` with `−360 ≤ x0 < x1 ≤ 360` and `−90 ≤ y0 < y1 ≤ 90`), `nx` (`1..MAX_NX`), `ny` (`1..MAX_NY`, with `nx × ny ≤ MAX_CELLS`), `method` (`"idw"`, `"nearest"`, `"tin"`, `"mincurv"`, `"rbf"`, `"kriging"`, `"movavg"`), `power` (`> 0`), `radius` (`≥ 0`), `neighbours` (`≥ 0`), `rbf` (`"multiquadric"`, `"gaussian"`, `"tps"`), `shape` (`> 0`), `smooth` (`≥ 0`), `variogram` (`"spherical"`, `"exponential"`, `"gaussian"`, `"linear"`), `auto_vario` (boolean), `nugget` (`≥ 0`), `sill` (`≥ 0`), `range` (`> 0`), `hull` (boolean). |
+| Limits | `MAX_NX = 1000`, `MAX_NY = 1000`, `MAX_CELLS = 500,000`, `MAX_POINTS = 50,000`, `MAX_GLOBAL_SOLVE_POINTS = 2000` (applied to the post-merge point count for `"rbf"`, `"mincurv"`, and `"kriging"`). |
+| Output table `grid` | 1 column `value` (`unit: ""`), `nx × ny` rows in north-to-south, west-to-east row-major cell-centre order (`lat_c = y1 − ((iy + 0.5) / ny) · (y1 − y0)`, `lon_c = x0 + ((ix + 0.5) / nx) · (x1 − x0)`). Missing/masked cells hold `valid = 0` (`0.0` in `grid_values`). |
+| `dimensions` | `{"cells": nx * ny, "points": n_merged}` (`n_merged` is the point count after the 10 m merge, `0` when no valid points). |
+| `summary` | `{"nx": nx, "ny": ny, "merged": merged_count, "fallback": "idw" \| null, "few": bool, "variogram": {"model", "nugget", "sill", "range"} \| null}`. `few` is `true` for `kriging` when `n_merged < 15` (`false` otherwise); `variogram` is populated for `kriging` when `n_merged > 0`. |
+| Algorithms | Projects valid coordinates to km via Lambert azimuthal equal-area centred on `bbox` (`R = 6371.0 km`, returning `NaN` where `1 + sin φ₀ sin φ + cos φ₀ cos φ cos Δλ ≤ 1e-12`), then runs a greedy 10 m (`< 0.01 km`) insertion-order merge. Evaluates: `idw` (`1 / d^power`, exact match `< 1e-9 km`, via `scipy.spatial.cKDTree` when `neighbours > 0` or chunked `cdist`); `nearest` (`cKDTree.query`, masked beyond `radius > 0`); `tin` (`scipy.spatial.Delaunay` + `scipy.interpolate.LinearNDInterpolator`, **no fallback** on `n < 3`, `QhullError`, or exterior cells); `mincurv` / `rbf` (`scipy.interpolate.RBFInterpolator(..., degree=1, smoothing=smooth)` with `thin_plate_spline` or `epsilon = 1 / shape`, falling back to `idw` when `n < 3` or on `LinAlgError` / `ValueError` / non-finite output); `kriging` (8-class empirical variogram up to `max_dist / 2` weighted by `n_h / h²`, 30 × 6 grid search refined by `scipy.optimize.minimize(..., method="L-BFGS-B")` when `auto_vario` is `true`, solved via `scipy.linalg.solve(..., assume_a="sym")` if `cond(A) ≤ 1e12`, falling back to `idw` on ill-conditioning/singularity/non-finite output); `movavg` (mean within `radius`, defaulting to `500.0 km` when `radius == 0`, via `cKDTree.query_ball_point`). When `hull` is `true` and `n ≥ 3`, masks cells outside `scipy.spatial.ConvexHull` half-spaces (`x · n + d ≤ 1e-9`; `QhullError` masks all cells). |
+| Refusals | `INVALID_REQUEST` (missing/extra fields, bad `bbox`/enums/bounds, wrong priority/scope, malformed `points`), `UNSUPPORTED_INPUT` (`settings.version != 1` or `points.version != 1`), `INVALID_BUFFER` (bad dtype/rank/shape/validity/non-finite value), `LIMIT_EXCEEDED` (`nx > 1000`, `ny > 1000`, `nx × ny > 500,000`, `points` rows `> 50,000`, `points > 8 MiB`, or post-merge `n > 2000` for `rbf`/`mincurv`/`kriging`). |
+
+**Differences from the JavaScript (decision W2 / W25):**
+
+| Kind | Decision / Change | Notes |
+|---|---|---|
+| Kind 3 (established library) | W25 `scipy.spatial` (`ConvexHull`, `Delaunay`, `cKDTree`, `pdist`, `cdist`), `scipy.interpolate` (`LinearNDInterpolator`, `RBFInterpolator`), `scipy.linalg.solve`, `scipy.optimize.minimize` | Replaces hand-rolled JS Bowyer–Watson, Gaussian elimination, and monotone-chain hull; `tin` retains no fallback. |
+| Kind 2 (JS quirk not copied) | W25 `L-BFGS-B` variogram refinement and `cond(A) ≤ 1e12` condition-number guard | Refines the 30 × 6 variogram grid search and guards `kriging` against ill-conditioned matrices by falling back to `idw`. |
+
+### 9.16 Method `plot.fits/1`
+
+**State: specified and implemented on 19 December 2026 (card M8.5.12, `kernels/fits.py`, `methods/plot_fits.py`, `app/js/enginefits.js`); used when the engine experiment is enabled.** It computes summary statistics, Pearson's `r`, and least-squares or moving-average curve fits for Data-tab XY and stratigraphic plots (decisions W2, W26).
+
+| Item | Rule |
+|---|---|
+| Name, scope, priority | `plot.fits/1`; scope `project` (§9.1); priority `interactive` only (`batch` is refused, §9.2). |
+| Inputs (`settings`, `series0..series<K-1>`) | `settings` (`utf8json`) and contiguous §4 table family `series0..series<K−1>` (`0 ≤ K ≤ MAX_SERIES = 128`), each with required columns `x` and `y` (`1 ≤ rows ≤ 1,048,576`, `2 × rows × 9 ≤ 8 MiB`). |
+| `settings` | `utf8json`, closed object `{version: 1, series: [...]}` where `series` is a list of `≤ MAX_SERIES` closed objects `{table, fit, deg, window, compute_r}`: `table` (`null` or integer `0..K−1`), `fit` (`"none"`, `"linear"`, `"poly"`, `"exp"`, `"power"`, `"log"`, `"movavg"`), `deg` (`1..6`), `window` (`2..9999`), `compute_r` (boolean). |
+| Limits | `MAX_SERIES = 128`, `MAX_MOVAVG_ROWS = 300,000` (and `3 × movavg_points × 9 ≤ 8 MiB`). |
+| Output table `stats` | `len(settings.series)` rows, 7 columns `n, mean, sd, min, median, max, r`. `n` is always valid; `mean..max` are valid when `n > 0`; `r` is valid when `compute_r` is `true`, finite `(x, y)` pairs `≥ 3`, `ptp(x) > 0`, `ptp(y) > 0`, and `pearsonr` is finite. |
+| Output table `fits` | `len(settings.series)` rows, 21 columns `ok, kind_code, n, r2, n_coef, domain0, domain1, c0, c1, c2, c3, c4, c5, c6, s0, s1, s2, s3, s4, s5, s6` (`kind_code` `0..6` maps `"none"`, `"linear"`, `"poly"`, `"exp"`, `"power"`, `"log"`, `"movavg"`). When `ok = 1` and `movavg`: `n_coef = 0`, `c0` holds the odd window `2 · floor(max(2, window) / 2) + 1`, and `r2` is missing. For parametric fits (`ok = 1`): `n_coef = len(coef)` (`≤ 7`), `c0..c6` hold unscaled coefficients (equation formatting), `domain0, domain1` hold the fit domain, and `s0..s6` hold scaled `[-1, 1]` coefficients for `linear` / `poly` Horner evaluation (`u = (2t − (d0 + d1)) / (d1 − d0)`). |
+| Output table `movavg` | `total_movavg` rows, 3 columns `series_idx, x, y` holding sorted moving-average points concatenated across all `movavg` series. |
+| `dimensions` & `summary` | `dimensions`: `{"series": n_series, "movavg_points": total_movavg}`. `summary`: `{"series": n_series, "fits": count_ok, "movavg_points": total_movavg}`. |
+| Algorithms | Univariate `stats` over finite `y` (`ddof = 1` for `sd`, `0.0` when `n = 1`) and `scipy.stats.pearsonr` over finite `(x, y)` pairs. Fits filter finite `(x, y)` pairs (`≥ 3`), sort stably by `x`, and compute `r2 = 1 − SS_res / SS_tot` on the fitted subset in the original `y` scale: `linear` (`d = 1`) / `poly` (`d = clip(deg, 2, 6)`) via `numpy.polynomial.Polynomial.fit` (`unique(x) ≥ d + 1`); `exp` (`y > 0`, `≥ 2`, `ptp(x) > 0`) via shifted log-linear initial guess + `scipy.optimize.curve_fit(..., maxfev=4000)` keeping lower SSR; `power` (`x > 0, y > 0`, `≥ 2`, `ptp(x) > 0`) via log-log initial guess + `scipy.optimize.curve_fit(..., maxfev=4000)` keeping lower SSR; `log` (`x > 0`, `≥ 2`, `ptp(x) > 0`) via `Polynomial.fit(np.log(x), y, 1)`; `movavg` via O(n) prefix sums (`np.cumsum`). |
+| Refusals | `INVALID_REQUEST` (non-contiguous/extra `series<k>`, invalid `settings` fields/bounds, wrong priority/scope, malformed `series<k>`), `UNSUPPORTED_INPUT` (`settings.version != 1` or `series<k>.version != 1`), `INVALID_BUFFER` (bad dtype/rank/shape/validity/non-finite value), `LIMIT_EXCEEDED` (`> 128` series, `movavg_points > 300,000`, or table `> 8 MiB` / `> 1,048,576` rows). |
+
+**Differences from the JavaScript (decision W2 / W26):**
+
+| Kind | Decision / Change | Notes |
+|---|---|---|
+| Kind 3 (established libraries) | W26 `numpy.polynomial.Polynomial.fit`, `scipy.optimize.curve_fit`, `scipy.stats.pearsonr` | Replaces hand-rolled JS `polyfit`, `pearson`, and O(n·w) moving-average slicing. |
+| Kind 2 (JS quirk fixed) | W26 scaled `[-1, 1]` domain polynomial fitting and Horner evaluation (`s0..s6`, `domain0..domain1`) | Fixes ill-conditioned raw-power normal equations in JS `plot.js::polyfit` on large `x` values (such as calendar years `1950..2020`). |
+| Kind 3 (better algorithm) | W26 nonlinear least squares (`curve_fit`) for `exp` and `power` on the original `y` scale | Refines the log-linear / log-log initial guess on the original scale rather than fitting only in `ln y` space. |

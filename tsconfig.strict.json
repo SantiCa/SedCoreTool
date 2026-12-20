@@ -25,6 +25,8 @@
     "app/js/enginecolumns.js",
     "app/js/enginesamples.js",
     "app/js/engineclassifiers.js",
+    "app/js/enginemaps.js",
+    "app/js/enginefits.js",
     "app/js/unetmodel.js",
     "app/js/state.js",
     "app/js/imageproc.js",

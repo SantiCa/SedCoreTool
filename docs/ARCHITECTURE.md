@@ -102,7 +102,7 @@ matching tier and the Python API the **last**; the kernel takes `precedence="fir
 
 | Kind | Rule | Examples |
 |---|---|---|
-| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `enginecolumns.js`, `enginesamples.js`, `engineclassifiers.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
+| Pure modules | No `document`, `window` or DOM types; state arrives as arguments. Tested with Node in `tests/app/` | `core.js`, `sectiondepth.js`, `sectionanalysis.js`, `maskchanges.js`, `pixelbudget.js`, `tiledsection.js`, `tiledrecord.js`, `tiledsplit.js`, `tilecache.js`, `tiledmasks.js`, `tiledit.js`, `tiledcounts.js`, `tiledcache.js`, `tiledbackup.js`, `tiledsync.js`, `tiledundo.js`, `singleflight.js`, `taxa.js`, `coremerge.js`, `coredata.js`, `computedcolumns.js`, `agemodel.js`, `residentstore.js`, `sectionpixels.js`, `tablesnapshot.js`, `engineclient.js`, `engineanalysis.js`, `corejobs.js`, `engineages.js`, `enginedepths.js`, `engineagemodel.js`, `enginecolumns.js`, `enginesamples.js`, `engineclassifiers.js`, `enginemaps.js`, `enginefits.js`, `edit.js`, `imageproc.js`, `learn.js`, `mlsettings.js`, `log.js`, `geo.js`, `interp.js`, `locmap.js`, `plot.js`, `sheet.js`, `dataedit.js`, `exportio.js`, `zip.js`, `figsize.js`, `pngmeta.js`, `unet.js`, `unetmodel.js`, `navpreview.js`, `figview.js` |
 | State | The shared project state `S` and small helpers | `state.js` |
 | Controllers and views | Read and change `S`, call pure modules, build DOM/SVG, wire events | `app.js`, `columns.js`, `datatab.js`, `figures.js`, `multiproxy.js`, `panels.js`, `diagnostics.js`, `folderversion.js`, `tiledproject.js`, `tiledsplitui.js`, `tiledstate.js`, `tiledtools.js`, `tiledview.js`, `tableview.js` |
 | Storage | IndexedDB project library | `storage.js` |
@@ -165,6 +165,13 @@ Pure modules for M8.3:
   metrics), sample prediction, and single-core testing from `multiproxy.train/1`, `multiproxy.predict/1`, and `multiproxy.core_test/1`
   (M8.5.11): shares `multiproxy_core` tables with `enginesamples.js`, keeps trained `model` and `transform` tables resident per
   `(clfId, targetLayerId)`, supports cancellation and progress reporting, and never falls back to JavaScript classifiers.
+- `enginemaps.js` — with the engine experiment on, project-scope Multiproxy and All-projects value-map gridding from `multiproxy.map_grid/1`
+  (M8.5.12, contract §9.15): supports independent `'geo'` and `'all'` slots, keeps `points` tables resident, excludes map styling options
+  from the cache key so presentation changes hit cache immediately, and never falls back to JavaScript interpolation.
+- `enginefits.js` — with the engine experiment on, Data-tab XY and stratigraphic plot statistics, Pearson `r`, and curve fits from `plot.fits/1`
+  (M8.5.12, contract §9.16): keeps `series<k>` tables resident, excludes presentation options from the cache key, evaluates `linear`/`poly`
+  fits via Horner's method in the scaled `[−1, 1]` domain while formatting equation strings in JavaScript, and never falls back to
+  JavaScript fitting.
 
 ### 3.3 Electron main process (`desktop/`)
 

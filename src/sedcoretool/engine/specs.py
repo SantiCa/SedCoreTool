@@ -17,6 +17,8 @@ MULTIPROXY_LABELS = 'multiproxy.labels/1'
 MULTIPROXY_TRAIN = 'multiproxy.train/1'
 MULTIPROXY_CORE_TEST = 'multiproxy.core_test/1'
 MULTIPROXY_PREDICT = 'multiproxy.predict/1'
+MULTIPROXY_MAP_GRID = 'multiproxy.map_grid/1'
+PLOT_FITS = 'plot.fits/1'
 
 # name -> (dtype, rank, required). utf8json buffers are decoded tables; the numeric ones are C-order little-endian arrays.
 METHOD_INPUTS = {
@@ -99,6 +101,15 @@ METHOD_INPUTS = {
         'intervals_values': ('f64le', 2, False),
         'intervals_valid': ('u8', 2, False),
     },
+    MULTIPROXY_MAP_GRID: {
+        'settings': ('utf8json', 1, True),
+        'points': ('utf8json', 1, True),
+        'points_values': ('f64le', 2, True),
+        'points_valid': ('u8', 2, True),
+    },
+    PLOT_FITS: {
+        'settings': ('utf8json', 1, True),
+    },
 }
 SETTINGS_INPUT = 'settings'     # its buffer hash is the request's settings_hash
 
@@ -177,4 +188,13 @@ METHOD_SPECS = {
                                    priorities=('interactive',),
                                    dimensions=('samples', 'classes'),
                                    tables=('preds',)),
+    MULTIPROXY_MAP_GRID: MethodSpec(MULTIPROXY_MAP_GRID, 'project', METHOD_INPUTS[MULTIPROXY_MAP_GRID],
+                                    priorities=('interactive',),
+                                    dimensions=('cells', 'points'),
+                                    tables=('grid',)),
+    PLOT_FITS: MethodSpec(PLOT_FITS, 'project', METHOD_INPUTS[PLOT_FITS],
+                          families=(Family('series', 'table', MAX_FAMILY_MEMBERS),),
+                          priorities=('interactive',),
+                          dimensions=('series', 'movavg_points'),
+                          tables=('stats', 'fits', 'movavg')),
 }

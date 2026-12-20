@@ -5,7 +5,7 @@ import { planCoreImport } from './geo.js';
 import { GEO_PARAMS, sanitizeGeoClassifier } from './mlsettings.js';
 import { MAP_PROJECTIONS, MAP_STYLE, MAP_SYMBOLS, MAX_SAMPLE_GRID_POINTS, METHODS, applyCatalogue, buildMapSVG, buildSamples, coreAges, coreFromRows, coresFromLongTable, crossValidateSteps, featureSeries, fitBBoxAspect, fitModelSteps, fitSampleTransform, intervalsFromTable, intervalsOnAxis, labelSamples, layerFeatureNames, mapBBox, mapFrame, mapGeometry, mapSummary, orphanIntervals, predictLabel, sampleSettingsOnLoad, segmentsOnAxis, testCoreClassification, tidyIntervals, transformSample, zoomBBox } from './geo.js';
 import { $, S, fetchAsset, fmt, sec, uid } from './state.js';
-import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, engineClassifiers, engineSamples, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, syncCoreAgeBox, toast, updateTip, view, withProv, zoomAt } from './app.js';
+import { DELIVERY, armed, busy, compositeMarks, engineAgeModel, engineClassifiers, engineMaps, engineSamples, compositeTaxonPoints, cropState, endCrop, esc, finalTestsHTML, holdoutHTML, holdoutIds, loadLib, makeCore, markDirty, openCoreDlg, readCoreAgeModel, refreshAllCores, refreshCoreData, renderCoreBar, runFinalGeo, safe, saveFile, scheduleFloat, settleCoreAges, syncCoreAgeBox, toast, updateTip, view, withProv, zoomAt } from './app.js';
 import { axesFormHTML, colOrderHTML, colorsFormHTML, columnImages, compositeData, logStyleOf, mode, scheduleLog, syncColOrder } from './columns.js';
 import { interpAge, toCSV } from './core.js';
 import { coreAgeRelation } from './coredata.js';
@@ -1285,13 +1285,25 @@ export async function loadLand() { if (geoLand.length) return; try { geoLand = (
 
 /* ───────────── map interpolation (Surfer-like), colour scale and list of cores (V20) ───────────── */
 /** Grid, colour function, contours and colour bar of a value map. pts = map points with .value; ip = interpolation options. */
-export function valueLayer(pts, bbox, ip, label) {
+export function valueLayer(pts, bbox, ip, label, engineSlot = 'geo') {
   const o = { ...INTERP_DEFAULT, ...ip }, g = mapGeometry(bbox), nx = Math.max(10, Math.min(400, Math.round(o.res)));
   const ny = Math.max(6, Math.round((nx * g.H) / g.W));
   let grid = null, info = {};
   if (o.on !== false && pts.filter((p) => p.value != null).length >= 3) {
-    const r = interpolate(pts, bbox, nx, ny, o); info = r.info;
-    grid = o.mask && o.mask !== 'both' && geoLand.length ? maskLand(r.grid, nx, ny, bbox, geoLand, o.mask) : r.grid;
+    if (engineMaps) {
+      const r = engineMaps.request(engineSlot, pts, bbox, nx, ny, o);
+      if (r.status === 'ready') {
+        info = { ...(r.info || {}) };
+        grid = o.mask && o.mask !== 'both' && geoLand.length ? maskLand(r.grid, nx, ny, bbox, geoLand, o.mask) : r.grid;
+      } else if (r.status === 'error') {
+        info = { engineError: r.error };
+      } else {
+        info = { pending: true };
+      }
+    } else {
+      const r = interpolate(pts, bbox, nx, ny, o); info = r.info;
+      grid = o.mask && o.mask !== 'both' && geoLand.length ? maskLand(r.grid, nx, ny, bbox, geoLand, o.mask) : r.grid;
+    }
   }
   const [lo, hi] = colorRange((grid || []).concat(pts.map((p) => p.value)), o);
   const colorFn = (v) => rampColor(o.ramp, v, lo, hi, o.steps, o.reverse);
@@ -1308,7 +1320,18 @@ export function interpUI(boxId, get, save, redraw, info) {
   const fill = () => {
     for (const el of box.querySelectorAll('[data-ip]')) if (el !== document.activeElement) { const k = el.dataset.ip; if (el.type === 'checkbox') el.checked = !!o[k]; else el.value = o[k]; }
     const inf = box.querySelector('.ipinfo');
-    if (inf) inf.textContent = info?.variogram ? t('ip.vario', { m: t('ip.v.' + info.variogram.model), n: +info.variogram.nugget.toFixed(3), s: +info.variogram.sill.toFixed(3), r: Math.round(info.variogram.range) }) + (info.variogram && info.few ? ' ' + t('ip.few') : '') : info?.fallback ? t('ip.fallback') : '';
+    if (inf) {
+      inf.classList.toggle('warn', !!info?.engineError);
+      if (info?.engineError) {
+        const code = typeof info.engineError?.code === 'string' ? info.engineError.code : 'INTERNAL';
+        const msg = t(`engine.error.${code}`) === `engine.error.${code}` ? t('engine.error.INTERNAL') : t(`engine.error.${code}`);
+        inf.textContent = t('ip.engineError', { msg: info.engineError?.field ? `${msg} (${info.engineError.field})` : msg });
+      } else if (info?.pending) {
+        inf.textContent = t('ip.pending');
+      } else {
+        inf.textContent = info?.variogram ? t('ip.vario', { m: t('ip.v.' + info.variogram.model), n: +info.variogram.nugget.toFixed(3), s: +info.variogram.sill.toFixed(3), r: Math.round(info.variogram.range) }) + (info.variogram && info.few ? ' ' + t('ip.few') : '') : info?.fallback ? t('ip.fallback') : '';
+      }
+    }
   };
   if (box.dataset.key === key) { fill(); return; }
   const open = box.querySelector('details')?.open;
@@ -1488,8 +1511,9 @@ export async function exportMapPNG(build, name, width) {
   const prev = bgWidth;
   try {
     bgWidth = Math.min(4096, width);
-    let svg = build(); await Promise.all([...bgPromises.values()].map((p) => p.catch(() => {})));
-    svg = build(); // second pass uses the high-resolution images now in the cache
+    let svg = build();
+    await Promise.all([...bgPromises.values()].map((p) => p.catch(() => {})).concat(engineMaps ? [engineMaps.settle()] : []));
+    svg = build(); // second pass uses the high-resolution images and settled engine grid now in the cache
     const blob = await withSvgImage(svg, async (img) => {
       const k = width / img.width, c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
@@ -1508,7 +1532,7 @@ const geoMapStyle = () => {
   return st;
 };
 let geoAutoBBox = null;
-function refreshProjectMaps() { renderGeoMap(); scheduleFloat(); if (mode === 'fig') renderFigure(); }
+export function refreshProjectMaps() { renderGeoMap(); scheduleFloat(); if (mode === 'fig') renderFigure(); }
 const geoMapGet = () => ({ style: geoMapStyle(), view: S.geo.map.view || null, auto: geoAutoBBox });
 
 function renderGeoModel() {

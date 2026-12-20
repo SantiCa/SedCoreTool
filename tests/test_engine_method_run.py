@@ -232,7 +232,8 @@ def test_each_method_module_agrees_with_its_method_table_entry():
                                                                  specs.CORE_AGE_MODEL, specs.CORE_BACON, specs.CORE_COLUMNS,
                                                                  specs.MULTIPROXY_SAMPLES, specs.MULTIPROXY_LABELS,
                                                                  specs.MULTIPROXY_TRAIN, specs.MULTIPROXY_CORE_TEST,
-                                                                 specs.MULTIPROXY_PREDICT}
+                                                                 specs.MULTIPROXY_PREDICT, specs.MULTIPROXY_MAP_GRID,
+                                                                 specs.PLOT_FITS}
     for name, spec in specs.METHOD_SPECS.items():
         method = registry.METHODS[name]
         assert spec.name == name == method.NAME
@@ -260,11 +261,11 @@ def test_hello_advertises_the_methods_of_the_method_table_only(probes):
     production, other = new_coordinator()
     try:
         hello = [value for value in frames(production)[0].values() if value["op"] == "hello"][0]
-        assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1"]
+        assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1", "multiproxy.map_grid/1", "plot.fits/1"]
     finally:
         production.close()
     hello = [value for value in frames(coordinator)[0].values() if value["op"] == "hello"][0]
-    assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1", *PROBES]
+    assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1", "multiproxy.map_grid/1", "plot.fits/1", *PROBES]
 
 
 # ---- one probe per scope, through the real coordinator and worker --------------------------------------------------------------

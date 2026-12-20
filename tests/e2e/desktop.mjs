@@ -201,7 +201,7 @@ try {
     const engine = await p.evaluate(() => window.corantoolDesktop.engine.status());
     assert.equal(engine.state, 'ready', 'experimental engine must start from the selected runtime');
     assert.equal(engine.protocol, 1);
-    assert.deepEqual(engine.methods, ['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1', 'multiproxy.train/1', 'multiproxy.core_test/1', 'multiproxy.predict/1'], 'the engine advertises its diagnostic and scientific methods');
+    assert.deepEqual(engine.methods, ['buffer.digest/1', 'section.intervals/1', 'core.ages/1', 'core.depths/1', 'core.age_model/1', 'core.bacon/1', 'core.columns/1', 'multiproxy.samples/1', 'multiproxy.labels/1', 'multiproxy.train/1', 'multiproxy.core_test/1', 'multiproxy.predict/1', 'multiproxy.map_grid/1', 'plot.fits/1'], 'the engine advertises its diagnostic and scientific methods');
     assert.equal(engine.runtime, process.env.SEDCORETOOL_ENGINE_PYTHON ? 'unverified-development' : 'bundled-verified');
     const outcome = await p.evaluate(bridgeRoundTrip, fixture);
     assert.deepEqual(outcome.operations, BRIDGE_OPERATIONS, 'the page sees exactly the documented engine bridge');
@@ -641,6 +641,110 @@ try {
   assert.equal(clfParity.testHeld?.n, 0, 'M8.5.11: holdout core labels are never leaked or scored');
   assert.ok(clfParity.cancelClicked && clfParity.modelKeptAfterCancel && !clfParity.trainBtnDisabledAfterCancel && clfParity.progHiddenAfterCancel,
     'M8.5.11: Cancel stops training cleanly and preserves previous model');
+
+  // Card M8.5.12: Multiproxy value-map gridding (`multiproxy.map_grid/1`) and Data tab fits/stats (`plot.fits/1`).
+  const mapsAndFits = await p.evaluate(async (isEngineOn) => {
+    const I = window.ichantool;
+    const keepMode = document.querySelector('.mode button.active')?.dataset.mode || 'section';
+    const keepCur = I.S.curCore;
+    const keepGeoTab = I.S.geo.view.tab;
+    const keepMap = JSON.parse(JSON.stringify(I.S.geo.map));
+    const keepDView = document.getElementById('dView').value;
+    const keepPlotsLen = I.S.plots.length;
+    const keepPlotCur = I.S.plotCur;
+    try {
+      // 1. Multiproxy value map with geochem_demo (hull on/off, IDW and kriging)
+      I.setMode('geo');
+      I.S.geo.view.tab = 'map';
+      I.S.geo.map.mode = 'value';
+      I.S.geo.map.feature = I.geoRT.featNames[0] || 'Ti/Al';
+      I.S.geo.map.idw = true;
+      I.S.geo.map.interp = { ...(I.S.geo.map.interp || {}), on: true, method: 'idw', hull: true };
+      I.renderGeo();
+      if (isEngineOn) await I.settleEngineMaps('geo');
+      const mapState = () => ({
+        gridCells: document.querySelectorAll('#geoMapSvg svg g.grid rect, #geoMapSvg svg g.grid path').length,
+        info: document.querySelector('#gmInterp .ipinfo')?.textContent || '',
+        warn: document.querySelector('#gmInterp .ipinfo')?.classList.contains('warn') || false,
+        engineStatus: I.engineMaps?.stateOf('geo')?.status ?? null,
+      });
+      const idwHullOn = mapState();
+
+      I.S.geo.map.interp.hull = false;
+      I.renderGeo();
+      if (isEngineOn) await I.settleEngineMaps('geo');
+      const idwHullOff = mapState();
+
+      I.S.geo.map.interp.method = 'kriging';
+      I.S.geo.map.interp.hull = true;
+      I.renderGeo();
+      if (isEngineOn) await I.settleEngineMaps('geo');
+      const kriging = mapState();
+
+      // 2. Data tab XY plot with polynomial (deg 3) and linear fit
+      I.setMode('data');
+      document.getElementById('dView').value = 'plot';
+      const demoCore = I.S.cores.find((c) => c.id === 'demo-DEMO-01') || I.S.cores[0];
+      const varName = Object.keys(demoCore.proxies || {})[0] || 'Ti/Al';
+      const xAxis = demoCore.age ? 'age' : 'depth';
+      I.S.plots.push({
+        name: 'M8.5.12 XY Check',
+        layout: 'xy',
+        cores: [demoCore.id],
+        v: xAxis,
+        ys: [
+          { col: varName, type: 'linesym', y2: false, fit: 'poly', deg: 3, window: 5, log: false, inv: false, color: '#1f6fb2' },
+          { col: varName, type: 'scatter', y2: false, fit: 'linear', deg: 2, window: 5, log: false, inv: false, color: '#c0392b' },
+        ],
+        title: 'M8.5.12',
+        width: 700,
+        height: 440,
+        panelWidth: 150,
+        legend: true,
+        grid: true,
+        xmin: null, xmax: null, ymin: null, ymax: null, xlog: false, ylog: false, xinv: false, yinv: false, y2label: '',
+      });
+      I.S.plotCur = I.S.plots.length - 1;
+      document.getElementById('dView').dispatchEvent(new Event('change'));
+      if (isEngineOn) await I.settleEngineFits();
+      const plOut = document.getElementById('plOut');
+      const plotText = plOut?.innerText || '';
+      const fitCurves = plOut ? plOut.querySelectorAll('svg path[stroke-dasharray="6 3"]').length : 0;
+      const statsRows = plOut ? plOut.querySelectorAll('table.mtab')[1]?.querySelectorAll('tbody tr').length || 0 : 0;
+      const plotWarn = !!plOut?.querySelector('.warn');
+      const fitStatus = I.engineFits?.stateOf()?.status ?? null;
+
+      return { idwHullOn, idwHullOff, kriging, fitCurves, statsRows, plotText, plotWarn, fitStatus };
+    } finally {
+      document.getElementById('dView').value = keepDView;
+      I.S.geo.map = keepMap;
+      I.S.plots.length = keepPlotsLen;
+      I.S.plotCur = keepPlotCur;
+      I.S.geo.view.tab = keepGeoTab;
+      I.S.curCore = keepCur;
+      I.setMode(keepMode);
+    }
+  }, engineOn);
+  console.log('M8.5.12: maps and fits:', JSON.stringify({
+    idwHullOn: mapsAndFits.idwHullOn,
+    idwHullOff: mapsAndFits.idwHullOff,
+    kriging: mapsAndFits.kriging,
+    fitCurves: mapsAndFits.fitCurves,
+    statsRows: mapsAndFits.statsRows,
+    plotWarn: mapsAndFits.plotWarn,
+    fitStatus: mapsAndFits.fitStatus,
+  }));
+  assert.ok(mapsAndFits.idwHullOn.gridCells > 0 && !mapsAndFits.idwHullOn.warn, 'M8.5.12: IDW hull-on renders grid cells without error');
+  assert.ok(mapsAndFits.idwHullOff.gridCells > mapsAndFits.idwHullOn.gridCells && !mapsAndFits.idwHullOff.warn, 'M8.5.12: IDW hull-off covers more cells than hull-on');
+  assert.ok(mapsAndFits.kriging.gridCells > 0 && !mapsAndFits.kriging.warn && mapsAndFits.kriging.info.length > 0, 'M8.5.12: kriging renders grid cells and variogram info');
+  assert.equal(mapsAndFits.fitCurves, 2, 'M8.5.12: XY plot renders both polynomial and linear fit curves');
+  assert.equal(mapsAndFits.statsRows, 2, 'M8.5.12: XY plot renders stats rows for both series');
+  assert.ok(mapsAndFits.plotText.includes('R²') && mapsAndFits.plotText.includes('r (X, Y)'), 'M8.5.12: XY plot shows R² and r columns');
+  assert.equal(mapsAndFits.plotWarn, false, 'M8.5.12: XY plot shows no engine error');
+  if (engineOn) {
+    assert.equal(mapsAndFits.kriging.engineStatus, 'ready', 'M8.5.12: engineMaps settled cleanly');
+    assert.equal(mapsAndFits.fitStatus, 'ready', 'M8.5.12: engineFits settled cleanly');
+  }
 
   // An edit immediately followed by close exercises the desktop's deferred beforeunload save.
   const deleted = await p.evaluate(() => {

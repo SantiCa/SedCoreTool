@@ -1,7 +1,7 @@
 /* Data tab: all data of the project, Grapher-like plots and the spreadsheet view. */
 import { t, fxText } from './i18n.js';
 import { $, S, fmt } from './state.js';
-import { armed, busy, cellEdit, curCore, editCount, esc, markDirty, refreshAllCores, refreshCoreData, retryCoreAges, safe, saveFile, settleCoreAges, toast, view, withProv } from './app.js';
+import { armed, busy, cellEdit, curCore, editCount, engineFits, esc, markDirty, refreshAllCores, refreshCoreData, retryCoreAges, safe, saveFile, settleCoreAges, toast, view, withProv } from './app.js';
 import { geoCat, geoRT } from './multiproxy.js';
 import { mode } from './columns.js';
 import { coreEngineNotice, coreEnginePending } from './enginedepths.js';
@@ -78,14 +78,24 @@ function renderDataPlot() {
   </div><div class="pout" id="plOut"></div></div>`;
   drawDataPlot();
 }
+export function redrawDataPlot() {
+  if (mode === 'data' && $('plOut')) drawDataPlot();
+}
 function drawDataPlot() {
   const p = curPlot(), out = $('plOut'); if (!out) return;
   if (!p.cores.length || !p.ys.length) { out.innerHTML = `<p class="note">${t('pl.empty')}</p>`; plotLast = null; return; }
   // Card Q5: the screen draws long lines thinned per pixel column; the SVG and PNG exports build the plot again with every point.
-  const { kind, spec } = plotSpec(p), build = kind === 'strat' ? buildStratPlot : buildXYPlot, r = build({ ...spec, decimate: true });
-  plotLast = { ...r, spec, kind, full: () => build(spec).svg };
+  const { kind, spec } = plotSpec(p), build = kind === 'strat' ? buildStratPlot : buildXYPlot;
+  const ef = engineFits ? engineFits.request(kind === 'strat' ? 'strat' : 'xy', spec) : null;
+  const r = build({ ...spec, decimate: true, ...(ef ? { engineResults: ef } : {}) });
+  plotLast = { ...r, spec, kind, full: () => build({ ...spec, ...(engineFits ? { engineResults: engineFits.stateOf() || ef } : {}) }).svg };
   const f3 = (v) => (v == null || !Number.isFinite(v) ? '—' : +v.toPrecision(4));
-  out.innerHTML = `<div class="psvg">${r.svg}</div>
+  const efErr = ef?.status === 'error' ? ef.error : null;
+  const efCode = typeof efErr?.code === 'string' ? efErr.code : 'INTERNAL';
+  const efMsg = efErr ? (t(`engine.error.${efCode}`) === `engine.error.${efCode}` ? t('engine.error.INTERNAL') : t(`engine.error.${efCode}`)) + (efErr.field ? ` (${efErr.field})` : '') : '';
+  const efNote = ef?.status === 'pending' ? `<p class="note">${esc(t('pl.enginePending'))}</p>`
+    : efErr ? `<p class="note warn" role="alert">${esc(t('pl.engineError', { msg: efMsg }))}</p>` : '';
+  out.innerHTML = `${efNote}<div class="psvg">${r.svg}</div>
     ${r.fits.length ? `<h4>${t('pl.fits')}</h4><table class="dtable mtab"><thead><tr><th>${t('pl.series')}</th><th>${t('pl.eq')}</th><th>R²</th><th>n</th></tr></thead><tbody>${r.fits.map((f) => `<tr><td class="txt">${esc(f.name)}</td><td class="txt">${esc(f.eq)}</td><td>${f3(f.r2)}</td><td>${f.n}</td></tr>`).join('')}</tbody></table>` : ''}
     <h4>${t('pl.stats')}</h4><table class="dtable mtab"><thead><tr><th>${t('pl.series')}</th><th>n</th><th>${t('pl.mean')}</th><th>${t('pl.sd')}</th><th>${t('pl.min')}</th><th>${t('pl.median')}</th><th>${t('pl.max')}</th>${kind === 'xy' ? '<th>r (X, Y)</th>' : ''}</tr></thead><tbody>${r.stats.map((q) => `<tr><td class="txt">${esc(q.name)}</td><td>${q.n}</td><td>${f3(q.mean)}</td><td>${f3(q.sd)}</td><td>${f3(q.min)}</td><td>${f3(q.median)}</td><td>${f3(q.max)}</td>${kind === 'xy' ? `<td>${f3(q.r)}</td>` : ''}</tr>`).join('')}</tbody></table>`;
 }
@@ -109,8 +119,8 @@ $('dBody').addEventListener('click', (e) => {
   else if (a === 'new') { S.plots.push(defaultPlot(S.plots.length + 1)); S.plotCur = S.plots.length - 1; }
   else if (a === 'dup') { S.plots.push({ ...JSON.parse(JSON.stringify(p)), name: p.name + ' (2)' }); S.plotCur = S.plots.length - 1; }
   else if (a === 'del') { S.plots.splice(S.plotCur, 1); S.plotCur = 0; }
-  else if (a === 'svg') { if (plotLast) saveFile(`${safe(p.name)}.svg`, plotLast.full(), 'image/svg+xml'); return; }
-  else if (a === 'png') { if (plotLast) busy(() => withSvgImage(plotLast.full(), async (img) => { const c = document.createElement('canvas'); c.width = img.width * 3; c.height = img.height * 3; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); const b = await new Promise((r) => c.toBlob(r, 'image/png')); if (b) await saveFile(`${safe(p.name)}.png`, b, 'image/png'); })); return; }
+  else if (a === 'svg') { if (plotLast) { if (engineFits) void busy(async () => { await engineFits.settle(); redrawDataPlot(); if (plotLast) saveFile(`${safe(p.name)}.svg`, plotLast.full(), 'image/svg+xml'); }); else saveFile(`${safe(p.name)}.svg`, plotLast.full(), 'image/svg+xml'); } return; }
+  else if (a === 'png') { if (plotLast) busy(async () => { if (engineFits) { await engineFits.settle(); redrawDataPlot(); } if (!plotLast) return; await withSvgImage(plotLast.full(), async (img) => { const c = document.createElement('canvas'); c.width = img.width * 3; c.height = img.height * 3; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); const b = await new Promise((r) => c.toBlob(r, 'image/png')); if (b) await saveFile(`${safe(p.name)}.png`, b, 'image/png'); }); }); return; }
   else if (a === 'csv') {
     const targetCores = S.cores.filter((q) => p.cores.includes(q.id));
     const writePlotCsv = () => {

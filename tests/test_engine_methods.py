@@ -191,7 +191,7 @@ def test_hello_advertises_the_diagnostic_and_the_scientific_methods():
     coordinator, session = new_coordinator()
     try:
         hello = next(iter(frames(coordinator)[0].values()))
-        assert hello["result"]["methods"] == ["buffer.digest/1", METHOD, "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1"]
+        assert hello["result"]["methods"] == ["buffer.digest/1", METHOD, "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1", "multiproxy.map_grid/1", "plot.fits/1"]
     finally:
         coordinator.close()
 
