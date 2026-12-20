@@ -19,7 +19,10 @@ spec.loader.exec_module(builder)
 def test_lock_pins_complete_minimal_dependency_sets_for_each_supported_architecture():
     lock = json.loads(builder.LOCK.read_bytes())
     assert set(lock['targets']) == {'win32-x64', 'linux-x64', 'darwin-x64', 'darwin-arm64'}
-    assert set(lock['packages']) == {'numpy', 'pandas', 'Pillow', 'python-dateutil', 'pytz', 'tzdata', 'six', 'pyvips', 'pyvips-binary', 'cffi'}
+    assert set(lock['packages']) == {
+        'numpy', 'scipy', 'scikit-learn', 'joblib', 'threadpoolctl', 'narwhals', 'cloudpickle',
+        'pandas', 'Pillow', 'python-dateutil', 'pytz', 'tzdata', 'six', 'pyvips', 'pyvips-binary', 'cffi',
+    }
     sources = {source['name']: source['version'] for source in lock['sources']}
     assert sources == {'pyvips': lock['packages']['pyvips']}             # pure Python, published only as a source archive
     for target in lock['targets'].values():
@@ -35,11 +38,13 @@ def test_prune_removes_only_unused_content_in_both_layouts(tmp_path):
         staging = tmp_path / layout
         keep = [f'{site_packages}/numpy/__init__.py', f'{site_packages}/numpy/testing/__init__.py',
                 f'{site_packages}/numpy/_core/tests/_natype.py',   # imported by numpy.testing
+                f'{site_packages}/scipy/__init__.py', f'{site_packages}/sklearn/__init__.py',
                 f'{site_packages}/pandas/__init__.py', f'{site_packages}/pandas/_testing/__init__.py',
                 f'{site_packages}/PIL/__init__.py', f'{site_packages}/pip-notes.txt',   # not pip itself
                 'python/python.exe', 'python/Lib/os.py', 'python/lib/python3.12/os.py']
         drop = [f'{site_packages}/pip/__init__.py', f'{site_packages}/pip-26.3.dist-info/RECORD',
                 f'{site_packages}/pandas/tests/test_x.py', f'{site_packages}/pandas/tests/nested/tests/t.py',
+                f'{site_packages}/scipy/tests/test_x.py', f'{site_packages}/sklearn/tests/test_x.py',
                 'python/include/Python.h', 'python/tcl/tcl8.6/init.tcl', 'python/Lib/idlelib/idle.py',
                 'python/lib/tcl8.6/init.tcl', 'python/lib/python3.12/lib2to3/main.py']
         for relative in [*keep, *drop]:

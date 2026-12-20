@@ -229,6 +229,12 @@ if (process.versions.electron) {
     for (const name of bridge.OPERATIONS) {
       ipcMain.handle(`engine:${name}`, (event, ...args) => {
         if (!fromTopAppFrame(event)) throw new Error('forbidden');
+        if (name === 'runMethod') {
+          const sender = event.sender, request = args[0], key = request?.requestKey;
+          return bridge.call(sender.id, name, request, (progress) => {
+            if (!sender.isDestroyed()) sender.send('engine:progress', key, progress);
+          });
+        }
         return bridge.call(event.sender.id, name, ...args);
       });
     }

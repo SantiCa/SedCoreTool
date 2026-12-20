@@ -74,6 +74,7 @@ export function sanitizeGeoClassifier(c, fallbackMethod = 'rf') {
   if (typeof value.method !== 'string' || !Object.hasOwn(GEO_PARAMS, value.method)) { value.method = fallbackMethod; reset.push('method'); }
   if (!isPlainObject(value.params)) { value.params = {}; reset.push('params'); }
   else {
+    /** @type {Record<string, any>} */
     const params = {};
     for (const [m, p] of Object.entries(value.params)) {
       if (!Object.hasOwn(GEO_PARAMS, m)) { params[m] = p; continue; }

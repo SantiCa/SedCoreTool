@@ -45,6 +45,93 @@ export function mergeMixedImports(a, b, model) {
   return { depth: rows.map((r) => r.d), age: rows.map((r) => r.age), proxies: Object.fromEntries(names.map((n) => [n, rows.map((r) => r.s.proxies[n]?.[r.i] ?? null)])) };
 }
 
+/** Same depths, in the same order. @param {readonly any[]} a @param {readonly any[]} b */
+const sameDepths = (a, b) => a.length === b.length && a.every((d, i) => d === b[i]);
+
+/**
+ * Whether merging the imported table `imp` into the existing core `core` places age-only rows by an age model: an age-only import
+ * meeting depth rows (imported, or the core's merged depths when it has no imported table yet), or the other way round.
+ * @param {{imp?: any, depth?: any[] | null}} core @param {{depth: any[] | null, age: any[] | null}} imp
+ */
+export function importNeedsAgeModel(core, imp) {
+  if (core.imp) return !!core.imp.depth !== !!imp.depth;
+  return !imp.depth && !!imp.age && !!core.depth?.length;
+}
+
+/**
+ * The imported data of the existing core `core` after importing `imp`, merged with the age model `model` where rows must be placed by
+ * age (`importNeedsAgeModel`), or null when they cannot be (no invertible depth–age relation covering them). Writes nothing: the caller
+ * stores the result in `core.imp` (multiproxy.js::addImported).
+ * @param {{imp?: any, depth?: any[] | null}} core @param {{depth: any[] | null, age: any[] | null, proxies: Record<string, any[]>}} imp
+ * @param {{depth: number[], age: number[]} | null | undefined} model
+ */
+export function mergeCoreImport(core, imp, model) {
+  const old = core.imp;
+  if (!old) return !imp.depth && imp.age && core.depth?.length ? mergeMixedImports({ depth: [], age: null, proxies: {} }, imp, model) : imp;
+  if (!!old.depth !== !!imp.depth) return mergeMixedImports(old, imp, model);
+  if (!old.depth && !imp.depth && old.age && imp.age) return mergeAgeImports(old, imp);
+  if (old.depth && imp.depth && sameDepths(old.depth, imp.depth)) return { ...old, proxies: { ...old.proxies, ...imp.proxies } };
+  // different depths: keep both as one table on the union of rows
+  const rows = [...(old.depth || []).map((d, i) => ({ d, a: old.age?.[i], v: old.proxies, i })), ...(imp.depth || []).map((d, i) => ({ d, a: imp.age?.[i], v: imp.proxies, i }))].sort((x, y) => x.d - y.d);
+  const names = [...new Set([...Object.keys(old.proxies), ...Object.keys(imp.proxies)])], P = {};
+  for (const n of names) P[n] = rows.map((r) => r.v[n]?.[r.i] ?? null);
+  return { depth: rows.map((r) => r.d), age: rows.some((r) => r.a != null) ? rows.map((r) => r.a ?? null) : null, proxies: P };
+}
+
+/**
+ * Decision P23: the age model that importing `imp` into the existing core `core` merges with. When the import brings an age text
+ * (`ageText`) and its rows must be placed by age, that text's model: parsed here in JavaScript (`parseAgeModel`), or with `engine` (the
+ * engine experiment) from `core.age_model/1` (`engineImportAgeModel`); otherwise the core's current model, as before. Writes nothing.
+ * @param {any} core @param {{depth: any[] | null, age: any[] | null}} imp @param {string | null | undefined} ageText
+ * @param {{engine?: Parameters<typeof engineImportAgeModel>[0] | null, alive?: () => boolean}} [options]
+ * @returns {Promise<{model: any} | {failure: {code: string, field: string | null}} | {interrupted: true}>}
+ */
+export async function importAgeModel(core, imp, ageText, { engine = null, alive = () => true } = {}) {
+  if (!ageText || !importNeedsAgeModel(core, imp)) return { model: core.ageModel?.model ?? null };
+  return engine ? engineImportAgeModel(engine, core, ageText, alive) : { model: parseAgeModel(ageText) };
+}
+
+/**
+ * What importing `imp` (with the age text `ageText` it brings, if any) into the existing core `core` makes of the core's imported data,
+ * without writing to the core: `{imp}` the merged table to store in `core.imp`, `{imp: null}` when the rows cannot be merged, or the
+ * `{failure}` / `{interrupted}` of `importAgeModel`. When the merge is impossible after the engine published the imported text's model,
+ * the core's own text is sent again, so that its model is the one it had (contract §9.4: a later publication replaces it).
+ * @param {any} core @param {{depth: any[] | null, age: any[] | null, proxies: Record<string, any[]>}} imp @param {string | null | undefined} ageText
+ * @param {{engine?: Parameters<typeof engineImportAgeModel>[0] | null, alive?: () => boolean}} [options]
+ * @returns {Promise<{imp: any} | {failure: {code: string, field: string | null}} | {interrupted: true}>}
+ */
+export async function planCoreImport(core, imp, ageText, options = {}) {
+  const got = await importAgeModel(core, imp, ageText, options);
+  if (!('model' in got)) return got;
+  const merged = mergeCoreImport(core, imp, got.model);
+  if (!merged && options.engine && ageText) options.engine.request(core, core.ageModel?.text ?? '');
+  return { imp: merged };
+}
+
+/**
+ * Decision P23, with the engine experiment on: the model of the age text `text` that an import brings for the existing core `core`, from
+ * `core.age_model/1` (`engineagemodel.js`: `request`, then `all` until the job for this text has settled). `{model}` once it is ready;
+ * `{failure: {code, field}}` when the engine refused or failed (the core's own text is then sent again, so that its engine state is the
+ * one it had); `{interrupted: true}` when `alive()` turns false while waiting (project closed or replaced, core deleted) or the parse
+ * never settles. The core's text is not changed; its model is the new one only when `{model}` is returned.
+ * @param {{request: (core: any, text: string) => {model: any}, all: (cores: any[]) => Promise<void>, stateOf: (core: any) => any}} engine
+ * @param {any} core @param {string} text @param {() => boolean} [alive]
+ * @returns {Promise<{model: any} | {failure: {code: string, field: string | null}} | {interrupted: true}>}
+ */
+export async function engineImportAgeModel(engine, core, text, alive = () => true) {
+  for (let round = 0; round < 5; round++) {
+    if (!alive()) return { interrupted: true };
+    const parsed = engine.request(core, text), state = engine.stateOf(core);
+    if (state?.state === 'ready') return { model: parsed.model };
+    if (state?.state === 'error') {
+      engine.request(core, core.ageModel?.text ?? '');
+      return { failure: { code: String(state.code || 'INTERNAL'), field: state.field ?? null } };
+    }
+    await engine.all([core]);
+  }
+  return { interrupted: true };
+}
+
 /**
  * Cores from a long table. roles = {core, lat, lon, depth, age, proxies:[col]} (column indices; -1 = none).
  * tab = parseTable output, but with the core column kept as text (rowsText).
@@ -147,20 +234,93 @@ export function resample(xs, ys, grid, maxGap = Infinity) {
   });
 }
 
+/** Maximum total grid points across all cores accepted in one `buildSamples` call (decision W6 / W13). */
+export const MAX_SAMPLE_GRID_POINTS = 1_000_000;
+export const SAMPLE_SETTINGS_DEFAULTS = Object.freeze({ axis: 'age', step: 1, scaling: 'global', maxGap: null, missing: 'drop' });
+const SAMPLE_AXES = new Set(['age', 'depth']);
+const SAMPLE_SCALINGS = new Set(['global', 'core', 'none']);
+const SAMPLE_MISSING = new Set(['drop', 'mean']);
+
+/**
+ * Sample settings (`geo.settings`) read from a project file (decision W8 / W13).
+ * Absent settings in older files open unchanged with no reset; malformed fields become their defaults and are listed in `reset`.
+ */
+export function sampleSettingsOnLoad(raw) {
+  if (raw == null) return { value: { ...SAMPLE_SETTINGS_DEFAULTS }, reset: [] };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { value: { ...SAMPLE_SETTINGS_DEFAULTS }, reset: ['settings'] };
+  const value = { ...SAMPLE_SETTINGS_DEFAULTS, ...raw }, reset = [];
+  if (Object.hasOwn(raw, 'step') && raw.step !== undefined) {
+    if (!(typeof raw.step === 'number' && Number.isFinite(raw.step) && raw.step > 0)) { value.step = 1; reset.push('step'); }
+  } else value.step = 1;
+  if (Object.hasOwn(raw, 'maxGap') && raw.maxGap !== undefined) {
+    if (raw.maxGap !== null && !(typeof raw.maxGap === 'number' && Number.isFinite(raw.maxGap) && raw.maxGap >= 0)) { value.maxGap = null; reset.push('maxGap'); }
+  } else value.maxGap = null;
+  if (Object.hasOwn(raw, 'axis') && raw.axis !== undefined) {
+    if (typeof raw.axis !== 'string' || !SAMPLE_AXES.has(raw.axis)) { value.axis = 'age'; reset.push('axis'); }
+  } else value.axis = 'age';
+  if (Object.hasOwn(raw, 'scaling') && raw.scaling !== undefined) {
+    if (typeof raw.scaling !== 'string' || !SAMPLE_SCALINGS.has(raw.scaling)) { value.scaling = 'global'; reset.push('scaling'); }
+  } else value.scaling = 'global';
+  if (Object.hasOwn(raw, 'missing') && raw.missing !== undefined) {
+    if (typeof raw.missing !== 'string' || !SAMPLE_MISSING.has(raw.missing)) { value.missing = 'drop'; reset.push('missing'); }
+  } else value.missing = 'drop';
+  return { value, reset };
+}
+
+/** Count the total sample grid points across every core in `cores` without allocating any grid or sample arrays. */
+export function countSampleGridPoints(cores, cfg) {
+  const step = cfg?.step;
+  if (!(typeof step === 'number' && Number.isFinite(step) && step > 0)) return 0;
+  let total = 0;
+  for (const core of cores) {
+    const xs = cfg.axis === 'age' ? coreAges(core) : core.depth;
+    if (!xs) continue;
+    const valid = xs.filter((v) => v != null);
+    if (valid.length < 2) continue;
+    const lo = Math.ceil(minOf(valid) / step) * step, hi = maxOf(valid);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+      if (lo <= hi + 1e-9) return Infinity;
+      continue;
+    }
+    if (lo > hi + 1e-9) continue;
+    let count;
+    if (lo + step <= lo) count = hi > lo ? Infinity : 1;
+    else {
+      count = Math.floor(((hi + 1e-9) - lo) / step) + 1;
+      while (count <= MAX_SAMPLE_GRID_POINTS + 1 && lo + count * step <= hi + 1e-9) count++;
+      while (Number.isFinite(count) && count > 0 && lo + (count - 1) * step > hi + 1e-9) count--;
+    }
+    total += count;
+    if (!Number.isFinite(total)) return Infinity;
+  }
+  return total;
+}
+
 /**
  * Build samples on a regular grid of the chosen axis.
  * cfg = {axis, step, features, ratios, logs (array of names), scaling: 'global'|'core'|'none', maxGap}
  * Each sample: {core, x, depth, age, raw[], zc[] (per-core z), f[] (model features)}.
+ * Returns an empty array with `.reason` (`'invalidStep'` or `'tooManySamples'`) when `cfg.step` is invalid or total grid points exceed `MAX_SAMPLE_GRID_POINTS`.
+ * @param {any[]} cores
+ * @param {any} cfg
+ * @returns {any[] & {reason?: string, gridPoints?: number}}
  */
 export function buildSamples(cores, cfg) {
   const F = cfg.features, LF = cfg.layers || [], out = [];
+  if (!(typeof cfg?.step === 'number' && Number.isFinite(cfg.step) && cfg.step > 0)) {
+    return Object.assign(out, { reason: 'invalidStep', gridPoints: 0 });
+  }
+  const gridPoints = countSampleGridPoints(cores, cfg);
+  if (gridPoints > MAX_SAMPLE_GRID_POINTS) {
+    return Object.assign(out, { reason: 'tooManySamples', gridPoints });
+  }
   for (const core of cores) {
     const ages = coreAges(core);
     const xs = cfg.axis === 'age' ? ages : core.depth;
     if (!xs) continue;
     const valid = xs.filter((v) => v != null); if (valid.length < 2) continue;
     const lo = Math.ceil(minOf(valid) / cfg.step) * cfg.step, hi = maxOf(valid);
-    const grid = []; for (let g = lo; g <= hi + 1e-9; g += cfg.step) grid.push(+g.toFixed(10));
+    const grid = []; for (let g = lo; g <= hi + 1e-9; g += cfg.step) { grid.push(+g.toFixed(10)); if (g + cfg.step <= g) break; }
     const toDepth = coreConverter(core, 'age', 'depth'), toAge = coreConverter(core, 'depth', 'age');   // once per core, not once per sample
     const cols = F.map((name) => {
       const s = featureSeries(core, name, cfg.ratios); if (!s) return grid.map(() => null);
@@ -618,6 +778,44 @@ export function* crossValidateSteps(samples, labels, method, params, seed = 42, 
     accuracy: total ? correct / total : null, balancedAccuracy: rec.length ? mean(rec.map((q) => q.recall)) : null, perClass,
     foldBalanced: { mean: perFold.length ? mean(perFold) : null, sd: sdF, n: perFold.length },
     coverage: opt.minProb != null && nScored ? { minProb: opt.minProb, share: nCovered / nScored, accuracy: nCovered ? nCovOk / nCovered : null } : null };
+}
+
+/**
+ * Test automatic classification on one core without using its own labels (decision W23):
+ * fits the numeric transform on each training split only and hides reserved cores' labels regardless of training state.
+ * Trained on other non-reserved cores when their visible labels cover >= 2 classes; otherwise 5 contiguous blocks of the core.
+ */
+export function testCoreClassification(samples, labels, { coreId, cols, nNum, scaling, method, params, seed = 42, minProb = 0, held = new Set(), fit = fitModel, predict = predictLabel }) {
+  const heldSet = held instanceof Set ? held : new Set(held);
+  const visible = labels.map((l, i) => (heldSet.has(samples[i]?.core) ? { label: null, source: null } : l));
+  const mine = samples.map((s, i) => (s.core === coreId ? i : -1)).filter((i) => i >= 0);
+  if (!mine.length) return null;
+  const fitOn = (trainIdx) => {
+    const transform = fitSampleTransform(trainIdx.map((i) => samples[i]), nNum, scaling);
+    const X = trainIdx.map((i) => transformSample(samples[i], cols, nNum, transform));
+    const y = trainIdx.map((i) => visible[i].label);
+    return { model: fit(method, X, y, params, seed), transform };
+  };
+  const out = new Array(samples.length).fill(null);
+  const others = samples.map((s, i) => (s.core !== coreId && visible[i]?.label ? i : -1)).filter((i) => i >= 0);
+  let scheme;
+  if (new Set(others.map((i) => visible[i].label)).size >= 2) {
+    scheme = 'others';
+    const { model, transform } = fitOn(others);
+    for (const i of mine) out[i] = predict(model, transformSample(samples[i], cols, nNum, transform), minProb);
+  } else {
+    scheme = 'blocks';
+    const sorted = [...mine].sort((a, b) => samples[a].x - samples[b].x), k = Math.min(5, sorted.length);
+    for (let f = 0; f < k; f++) {
+      const test = sorted.slice(Math.floor((f * sorted.length) / k), Math.floor(((f + 1) * sorted.length) / k)), ts = new Set(test);
+      const train = samples.map((s, i) => (visible[i]?.label && !ts.has(i) ? i : -1)).filter((i) => i >= 0);
+      if (new Set(train.map((i) => visible[i].label)).size < 2) continue;
+      const { model, transform } = fitOn(train);
+      for (const i of test) out[i] = predict(model, transformSample(samples[i], cols, nNum, transform), minProb);
+    }
+  }
+  const scored = mine.filter((i) => visible[i]?.label && out[i]?.label != null);
+  return { core: coreId, preds: out, scheme, n: scored.length, ok: scored.filter((i) => out[i].label === visible[i].label).length };
 }
 
 /* ───────── maps ───────── */

@@ -167,10 +167,22 @@ export function buildXYPlot(spec) {
   const xt = ticksOf(xr[0], xr[1], spec.x?.log), yt = ticksOf(yr[0], yr[1], spec.y?.log);
   if (spec.grid !== false) { for (const v of xt) s.push(`<line x1="${sx(v).toFixed(1)}" y1="${T}" x2="${sx(v).toFixed(1)}" y2="${T + ph}" stroke="#e3e7e6"/>`); for (const v of yt) s.push(`<line x1="${L}" y1="${sy(v).toFixed(1)}" x2="${L + pw}" y2="${sy(v).toFixed(1)}" stroke="#e3e7e6"/>`); }
   s.push(`<defs><clipPath id="pc"><rect x="${L}" y="${T}" width="${pw}" height="${ph}"/></clipPath></defs><g clip-path="url(#pc)">`);
+  const er = spec.engineResults;
   const fits = [], st = [];
   spec.series.forEach((se, i) => {
     const color = seriesColor(se.color, i), ser = { ...se, color, symbol: se.symbol || SYMS[i % SYMS.length] }, ys = se.y2 ? sy2 : sy;
     s.push(drawSeries(ser, sx, ys, false, !!spec.decimate));
+    if (er) {
+      if (er.status === 'ready') {
+        const f = er.fits?.[i];
+        if (f && se.fit && se.fit !== 'none') { s.push(drawFit(ser, f, sx, ys, xr[0], xr[1])); fits.push({ name: se.name, eq: f.eq, r2: f.r2, n: f.n }); }
+        const q = er.stats?.[i];
+        st.push({ name: se.name, n: q?.n ?? 0, ...(q?.n ? { mean: q.mean, sd: q.sd, min: q.min, median: q.median, max: q.max } : {}), r: q?.r ?? null });
+      } else {
+        st.push({ name: se.name, n: 0, r: null });
+      }
+      return;
+    }
     if (se.fit && se.fit !== 'none') { const f = fitCurve(se.x, se.y, se.fit, { deg: se.deg, window: se.window }); if (f) { s.push(drawFit(ser, f, sx, ys, xr[0], xr[1])); fits.push({ name: se.name, eq: f.eq, r2: f.r2, n: f.n }); } }
     st.push({ name: se.name, ...plotStats(se.y), r: pearson(se.x, se.y) });
   });
@@ -205,6 +217,8 @@ export function buildStratPlot(spec) {
   const vt = ticksOf(vr[0], vr[1], false, 10);
   for (const v of vt) s.push(`<line x1="${L - 4}" y1="${sv(v).toFixed(1)}" x2="${L}" y2="${sv(v).toFixed(1)}" stroke="#1c2422"/><text x="${L - 6}" y="${(sv(v) + 3.5).toFixed(1)}" text-anchor="end">${fmtT(v)}</text>`);
   s.push(`<text transform="translate(16 ${T + ph / 2}) rotate(-90)" text-anchor="middle" font-weight="600">${esc3(spec.v?.label)}</text>`);
+  const er = spec.engineResults;
+  let sIdx = 0;
   const fits = [], st = [], names = new Map();
   spec.panels.forEach((p, k) => {
     const x0 = L + k * (pw + gap), xr = axisRange(p.series.flatMap((se) => se.y), p), sx = scaler(xr[0], xr[1], x0, x0 + pw, p.log, p.invert);
@@ -214,6 +228,18 @@ export function buildStratPlot(spec) {
       const color = seriesColor(se.color, i); names.set(se.core || se.name, color);
       const ser = { ...se, color, symbol: se.symbol || SYMS[i % SYMS.length] };
       s.push(drawSeries(ser, sx, sv, true, !!spec.decimate));
+      const idx = sIdx++;
+      if (er) {
+        if (er.status === 'ready') {
+          const f = er.fits?.[idx];
+          if (f && p.fit && p.fit !== 'none') { s.push(drawFit(ser, f, sx, sv, vr[0], vr[1], true)); fits.push({ name: `${p.label} · ${se.name}`, eq: f.eq, r2: f.r2, n: f.n }); }
+          const q = er.stats?.[idx];
+          st.push({ name: `${p.label} · ${se.name}`, n: q?.n ?? 0, ...(q?.n ? { mean: q.mean, sd: q.sd, min: q.min, median: q.median, max: q.max } : {}) });
+        } else {
+          st.push({ name: `${p.label} · ${se.name}`, n: 0 });
+        }
+        return;
+      }
       if (p.fit && p.fit !== 'none') { const f = fitCurve(se.x, se.y, p.fit === 'movavg' ? 'movavg' : p.fit, { deg: p.deg, window: p.window }); if (f) { s.push(drawFit(ser, f, sx, sv, vr[0], vr[1], true)); fits.push({ name: `${p.label} · ${se.name}`, eq: f.eq, r2: f.r2, n: f.n }); } }
       st.push({ name: `${p.label} · ${se.name}`, ...plotStats(se.y) });
     });

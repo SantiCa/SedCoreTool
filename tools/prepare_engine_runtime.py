@@ -235,9 +235,9 @@ UNUSED_INTERPRETER_PATHS = (
     'python/lib/python3.12/idlelib', 'python/lib/python3.12/lib2to3',
     'python/lib/python3.12/turtledemo', 'python/lib/python3.12/test',
 )
-# pandas' `tests` folders are a test suite that is never imported. numpy's are NOT pruned: `numpy.testing`, which the
+# `tests` folders of these packages are test suites that are never imported. numpy's are NOT pruned: `numpy.testing`, which the
 # runtime smoke check uses, imports `numpy._core.tests._natype` (found by the smoke check when pruning was tried).
-TEST_SUITE_PACKAGES = ('pandas',)
+TEST_SUITE_PACKAGES = ('pandas', 'scipy', 'sklearn')
 
 
 def prune_runtime(staging, specification):

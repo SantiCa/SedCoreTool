@@ -69,14 +69,16 @@ pip install "sedcoretool @ git+https://github.com/SantiCa/SedCoreTool.git"
 pip install "sedcoretool[excel,plot] @ git+https://github.com/SantiCa/SedCoreTool.git"
 ```
 
-Requires Python 3.10 or later. The package is not on PyPI yet.
+Requires Python 3.10 or later. The package is not on PyPI yet. In addition to core-mask analysis and U-Net
+workflows, the package provides `sedcoretool.records`, `sedcoretool.formulas`, `sedcoretool.multiproxy`,
+`sedcoretool.maps`, and `sedcoretool.fits` (see the [technical documentation §25](docs/TECHNICAL_DOCUMENTATION.md#25-the-sedcoretool-python-package)).
 
 ## Which part do I need?
 
 | | **The program** | **The Python package `sedcoretool`** |
 |---|---|---|
-| Starts from | Your core photographs | A **mask**: an image in which bioturbation is already marked (painted, colour-coded per ichnotaxon, exported from the program, or predicted by a U-Net) |
-| Does | Everything listed under *Features* | Turns masks into depth or age series of bioturbation %, % per ichnotaxon, BI and ii; trains and evaluates U-Net models |
+| Starts from | Your core photographs | A **mask**: an image in which bioturbation is already marked (painted, colour-coded per ichnotaxon, exported from the program, or predicted by a U-Net), or down-core tables/records |
+| Does | Everything listed under *Features* | Turns masks into depth or age series of bioturbation %, % per ichnotaxon, BI and ii; trains and evaluates U-Net models; scripts age models, computed columns, multiproxy resampling/classifiers, spatial map gridding and curve fits |
 | For | Anyone analysing cores | Scripted and batch processing |
 
 Most users only need the program. The desktop program uses the Python package behind the scenes when it trains a
@@ -199,6 +201,20 @@ mask, names = mask_from_palette(load_image("core_mask.png", "RGB"), {"Zoophycos"
 section = analyze_mask(mask, top=0, bottom=500, units="cm", bin_cm=1, class_names=names)
 section.add_age(model_depth=[0, 500], model_age=[0, 40_000])     # optional age model
 section.data.to_csv("core.csv", index=False)                     # depth, bioturbation_pct, <class>_pct, BI, ii, age
+```
+
+Age models and computed columns can be scripted with the program's rules (see the
+[technical documentation](docs/TECHNICAL_DOCUMENTATION.md#age-models-and-computed-columns-in-python)):
+
+```python
+import pandas as pd
+from sedcoretool.records import ages_at, bacon_age_model, parse_age_model
+from sedcoretool.formulas import Formula, computed_columns
+
+model = parse_age_model(open("core_age_model.txt", encoding="utf-8").read())   # or bacon_age_model(text, age_unit="ka")
+data = pd.read_csv("core_records.csv")                                          # columns depth, TOC, CaCO3, ...
+data["age"] = ages_at(model, data["depth"])["age"]                              # NaN outside the model
+columns, errors = computed_columns(data, [Formula("ratio", "[TOC] / [CaCO3]")])  # errors: {column: error key}
 ```
 
 Python palettes and `--palette` JSON files accept short colours such as `#f00`, full colours such as `#ff0000`,

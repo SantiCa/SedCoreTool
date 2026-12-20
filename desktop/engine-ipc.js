@@ -7,6 +7,8 @@ const { randomUUID } = require('node:crypto');
 const MAX_CHUNK = 1048576, MAX_BUFFER = 256 * 1024 * 1024, MAX_TOKENS_PER_PAGE = 1024, MAX_RELEASE = 64, MAX_ANALYSES_PER_PAGE = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+// A chunk waits for one of the engine's two binary slots, shared with the tile store's writes, instead of failing with BUSY.
+const BINARY_TURN = Object.freeze({ waitForSlot: true });
 const DTYPES = new Set(['u8', 'u16le', 'i32le', 'u32le', 'u64le', 'f64le', 'utf8json']);   // mirrors ITEM_BYTES in src/sedcoretool/engine/buffers.py
 // Mirrors METHOD_INPUTS in src/sedcoretool/engine/specs.py; tests/app/engine-ipc.test.mjs compares the two files.
 const ANALYSES = {
@@ -26,6 +28,56 @@ const METHODS = deepFreeze({
   'core.ages/1': {
     scope: 'core', required: ['settings', 'age_model', 'age_model_values', 'age_model_valid', 'query', 'query_values', 'query_valid'], optional: [], families: [],
     priorities: ['interactive'], dimensions: ['rows'], tables: ['ages'],
+  },
+  'core.depths/1': {
+    scope: 'core', required: ['settings', 'age_model', 'age_model_values', 'age_model_valid', 'query', 'query_values', 'query_valid'], optional: [], families: [],
+    priorities: ['interactive'], dimensions: ['rows'], tables: ['depths'],
+  },
+  'core.age_model/1': {
+    scope: 'core', required: ['settings', 'text'], optional: [], families: [], priorities: ['interactive'], dimensions: ['rows'], tables: ['model'],
+  },
+  'core.bacon/1': {
+    scope: 'core', required: ['settings', 'table_text'], optional: [], families: [], priorities: ['interactive'], dimensions: ['rows'], tables: ['rows'],
+  },
+  'core.columns/1': {
+    scope: 'core', required: ['settings', 'data', 'data_values', 'data_valid'], optional: [], families: [], priorities: ['interactive'], dimensions: ['rows'],
+    tables: ['columns'],
+  },
+  'multiproxy.samples/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['samples', 'cores', 'features', 'categories'], tables: ['samples', 'stats'],
+  },
+  'multiproxy.labels/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['samples', 'layers', 'rules'], tables: ['labels'],
+  },
+  'multiproxy.train/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['batch'],
+    dimensions: ['samples', 'classes', 'features', 'folds'], tables: ['model', 'transform', 'preds', 'metrics', 'confusion', 'core_metrics'],
+  },
+  'multiproxy.core_test/1': {
+    scope: 'project', required: ['settings'], optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['batch'],
+    dimensions: ['samples', 'classes'], tables: ['preds'],
+  },
+  'multiproxy.predict/1': {
+    scope: 'project', required: ['settings', 'model', 'model_values', 'model_valid', 'transform', 'transform_values', 'transform_valid'],
+    optional: ['intervals', 'intervals_values', 'intervals_valid'],
+    families: [{ prefix: 'core', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['samples', 'classes'], tables: ['preds'],
+  },
+  'multiproxy.map_grid/1': {
+    scope: 'project', required: ['settings', 'points', 'points_values', 'points_valid'], optional: [],
+    families: [], priorities: ['interactive'],
+    dimensions: ['cells', 'points'], tables: ['grid'],
+  },
+  'plot.fits/1': {
+    scope: 'project', required: ['settings'], optional: [],
+    families: [{ prefix: 'series', kind: 'table', maximum: 128 }], priorities: ['interactive'],
+    dimensions: ['series', 'movavg_points'], tables: ['stats', 'fits', 'movavg'],
   },
 });
 // Mirrors FAMILY_KINDS, MAX_FAMILY_MEMBERS and MAX_REQUEST_INPUTS of specs.py: a member `<prefix><k>` of kind `table` brings three buffers.
@@ -209,7 +261,7 @@ function createEngineIpc({ engine, methods = METHODS }) {
       const inOrder = entry.derived ? isCount(offset) && offset >= entry.next : offset === entry.next;
       if (!isCount(offset) || !inOrder || offset + bytes.length > entry.length) reject('INVALID_REQUEST', 'offset');
       entry.next = offset + bytes.length;   // reserved before the first await, so two appends cannot take the same offset
-      try { return await engine.request('buffer.chunk', { handle: entry.handle, offset, byte_length: bytes.length }, Buffer.from(bytes)); }
+      try { return await engine.request('buffer.chunk', { handle: entry.handle, offset, byte_length: bytes.length }, Buffer.from(bytes), BINARY_TURN); }
       catch (error) { tokens.delete(token); throw error; }   // a rejected chunk leaves the engine buffer unusable
     },
     async commitBuffer(owner, token) {
@@ -276,7 +328,7 @@ function createEngineIpc({ engine, methods = METHODS }) {
      * the engine sees the request. The answer carries a token for the packed result (none when every column is empty), its layout, the
      * table descriptions, dimensions, summary, `inputs_key` and provenance; `{cancelled: true}` when the job was cancelled or superseded.
      */
-    async runMethod(owner, request) {
+    async runMethod(owner, request, onProgress = null) {
       if (!isPlain(request)) reject('INVALID_REQUEST', 'request');
       if (!Object.keys(request).every((key) => RUN_FIELDS.includes(key))) reject('INVALID_REQUEST', 'request');
       const { requestKey, method, scope, target, revision, priority, settings_hash: settingsHash, inputs } = request;
@@ -297,8 +349,16 @@ function createEngineIpc({ engine, methods = METHODS }) {
       for (const name of names) handles[name] = own(owner, inputs[name], { committed: true }).handle;
       const session = engine.session();
       const payload = { method, scope, target, revision, priority, settings_hash: settingsHash, inputs: handles };
-      const call = engine.request('method.run', payload);
-      const running = { owner, engineRequest: call.requestId, abandoned: false };
+      let running;
+      const call = typeof onProgress === 'function'
+        ? engine.request('method.run', payload, null, {
+          onEvent: (progress) => {
+            if (running?.abandoned) return;
+            try { onProgress(progress); } catch { /* a listener error is not the engine's */ }
+          },
+        })
+        : engine.request('method.run', payload);
+      running = { owner, engineRequest: call.requestId, abandoned: false };
       runs.set(key, running);
       let result;
       try { result = await call; }

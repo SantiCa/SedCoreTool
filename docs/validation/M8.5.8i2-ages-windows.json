@@ -1,0 +1,2544 @@
+{
+ "schema": 1,
+ "tool": "tools/measure_engine_analysis.mjs",
+ "started": "2026-11-28T20:49:52.620Z",
+ "commit": "0fc0d9bec2258fdf6b652d666fbb469d5c64abf1",
+ "host": {
+  "os": "Windows_NT 10.0.26300",
+  "cpu": "AMD Ryzen 7 7700X 8-Core Processor             ",
+  "logical_cpus": 16,
+  "memory_gib": 31.1,
+  "node": "v22.23.4",
+  "electron": "45.2.2",
+  "runtime": "3.12.16"
+ },
+ "fixtures": {},
+ "parameters": {
+  "pairs": 6,
+  "cycles": 10,
+  "bin_sizes_cm": [
+   2,
+   1.37
+  ]
+ },
+ "results": {
+  "ages": {
+   "warmup": {
+    "off": {
+     "public": {
+      "rows": 2174,
+      "model_knots": 2,
+      "has_range": false,
+      "description": "Public example core U1385I-1H",
+      "first": {
+       "total_ms": 0.19999998807907104,
+       "rows": 2174,
+       "outside": 30
+      },
+      "unchanged": {
+       "total_ms": 0,
+       "rows": 2174,
+       "outside": 30
+      },
+      "one_changed": {
+       "total_ms": 0,
+       "rows": 2174,
+       "outside": 30
+      }
+     },
+     "gen_1000": {
+      "rows": 1000,
+      "model_knots": 200,
+      "has_range": true,
+      "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+      "first": {
+       "total_ms": 0.5,
+       "rows": 1000,
+       "outside": 36
+      },
+      "unchanged": {
+       "total_ms": 0.19999998807907104,
+       "rows": 1000,
+       "outside": 36
+      },
+      "one_changed": {
+       "total_ms": 0.10000002384185791,
+       "rows": 1000,
+       "outside": 36
+      }
+     },
+     "gen_10000": {
+      "rows": 10000,
+      "model_knots": 200,
+      "has_range": true,
+      "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+      "first": {
+       "total_ms": 1.100000023841858,
+       "rows": 10000,
+       "outside": 387
+      },
+      "unchanged": {
+       "total_ms": 1.300000011920929,
+       "rows": 10000,
+       "outside": 387
+      },
+      "one_changed": {
+       "total_ms": 2.599999964237213,
+       "rows": 10000,
+       "outside": 387
+      }
+     },
+     "gen_100000": {
+      "rows": 100000,
+      "model_knots": 200,
+      "has_range": true,
+      "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+      "first": {
+       "total_ms": 6.599999964237213,
+       "rows": 100000,
+       "outside": 3889
+      },
+      "unchanged": {
+       "total_ms": 11.5,
+       "rows": 100000,
+       "outside": 3889
+      },
+      "one_changed": {
+       "total_ms": 9,
+       "rows": 100000,
+       "outside": 3889
+      }
+     }
+    },
+    "on": {
+     "public": {
+      "rows": 1734,
+      "model_knots": 2,
+      "has_range": false,
+      "description": "Public example core U1385I-1H",
+      "first": {
+       "snapshot_ms": 0.19999998807907104,
+       "ensure_ms": 13.5,
+       "run_ms": 21.899999976158142,
+       "total_ms": 35.59999996423721,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 15,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 1.4210854715202004e-14,
+       "summary_match": true,
+       "rows": 1734,
+       "outside": 30
+      },
+      "unchanged": {
+       "snapshot_ms": 0.19999998807907104,
+       "ensure_ms": 0.10000002384185791,
+       "run_ms": 20.5,
+       "total_ms": 20.80000001192093,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 1.4210854715202004e-14,
+       "summary_match": true,
+       "rows": 1734,
+       "outside": 30
+      },
+      "one_changed": {
+       "snapshot_ms": 0.19999998807907104,
+       "ensure_ms": 10.300000011920929,
+       "run_ms": 19.80000001192093,
+       "total_ms": 30.30000001192093,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 1.4210854715202004e-14,
+       "summary_match": true,
+       "rows": 1734,
+       "outside": 30
+      }
+     },
+     "gen_1000": {
+      "rows": 1000,
+      "model_knots": 200,
+      "has_range": true,
+      "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+      "first": {
+       "snapshot_ms": 0.30000001192092896,
+       "ensure_ms": 25.299999952316284,
+       "run_ms": 19.600000023841858,
+       "total_ms": 45.19999998807907,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "summary_match": true,
+       "rows": 1000,
+       "outside": 36
+      },
+      "unchanged": {
+       "snapshot_ms": 0.30000001192092896,
+       "ensure_ms": 0,
+       "run_ms": 20.5,
+       "total_ms": 20.80000001192093,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 15,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "summary_match": true,
+       "rows": 1000,
+       "outside": 36
+      },
+      "one_changed": {
+       "snapshot_ms": 0.09999996423721313,
+       "ensure_ms": 9.600000023841858,
+       "run_ms": 21.600000023841858,
+       "total_ms": 31.30000001192093,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "summary_match": true,
+       "rows": 1000,
+       "outside": 36
+      }
+     },
+     "gen_10000": {
+      "rows": 10000,
+      "model_knots": 200,
+      "has_range": true,
+      "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+      "first": {
+       "snapshot_ms": 0.6000000238418579,
+       "ensure_ms": 27.5,
+       "run_ms": 29.399999976158142,
+       "total_ms": 57.5,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 30,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "summary_match": true,
+       "rows": 10000,
+       "outside": 387
+      },
+      "unchanged": {
+       "snapshot_ms": 0.40000003576278687,
+       "ensure_ms": 0,
+       "run_ms": 34,
+       "total_ms": 34.40000003576279,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 31,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "summary_match": true,
+       "rows": 10000,
+       "outside": 387
+      },
+      "one_changed": {
+       "snapshot_ms": 0.2999999523162842,
+       "ensure_ms": 17.5,
+       "run_ms": 31.5,
+       "total_ms": 49.299999952316284,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 15,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "summary_match": true,
+       "rows": 10000,
+       "outside": 387
+      }
+     },
+     "gen_100000": {
+      "rows": 100000,
+      "model_knots": 200,
+      "has_range": true,
+      "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+      "first": {
+       "snapshot_ms": 1.899999976158142,
+       "ensure_ms": 42.30000001192093,
+       "run_ms": 46.69999998807907,
+       "total_ms": 90.89999997615814,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 32,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 5.684341886080802e-14,
+       "summary_match": true,
+       "rows": 100000,
+       "outside": 3889
+      },
+      "unchanged": {
+       "snapshot_ms": 1.899999976158142,
+       "ensure_ms": 0,
+       "run_ms": 43.200000047683716,
+       "total_ms": 45.10000002384186,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 30,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 5.684341886080802e-14,
+       "summary_match": true,
+       "rows": 100000,
+       "outside": 3889
+      },
+      "one_changed": {
+       "snapshot_ms": 2,
+       "ensure_ms": 22,
+       "run_ms": 45,
+       "total_ms": 69,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 31,
+       "mismatches": 0,
+       "missing_mismatches": 0,
+       "max_abs_error": 5.684341886080802e-14,
+       "summary_match": true,
+       "rows": 100000,
+       "outside": 3889
+      }
+     }
+    }
+   },
+   "pairs": [
+    {
+     "order": [
+      "off",
+      "on"
+     ],
+     "off": {
+      "public": {
+       "rows": 2174,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "total_ms": 0.19999998807907104,
+        "rows": 2174,
+        "outside": 30
+       },
+       "unchanged": {
+        "total_ms": 0,
+        "rows": 2174,
+        "outside": 30
+       },
+       "one_changed": {
+        "total_ms": 0.19999998807907104,
+        "rows": 2174,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 0.40000003576278687,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "total_ms": 0.2999999523162842,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "total_ms": 0.10000002384185791,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 1.100000023841858,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "total_ms": 1.0999999642372131,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "total_ms": 2.300000011920929,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 8.399999976158142,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "total_ms": 16.100000023841858,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "total_ms": 12.399999976158142,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     },
+     "on": {
+      "public": {
+       "rows": 1734,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 17.099999964237213,
+        "run_ms": 30.900000035762787,
+        "total_ms": 48.30000001192093,
+        "engine_queued_ms": 14,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0,
+        "run_ms": 23.899999976158142,
+        "total_ms": 24.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 9.299999952316284,
+        "run_ms": 22,
+        "total_ms": 31.399999976158142,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.2999999523162842,
+        "ensure_ms": 14.5,
+        "run_ms": 23.100000023841858,
+        "total_ms": 37.89999997615814,
+        "engine_queued_ms": 15,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0,
+        "run_ms": 22.399999976158142,
+        "total_ms": 22.69999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 14,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 5.899999976158142,
+        "run_ms": 22.69999998807907,
+        "total_ms": 28.69999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.7000000476837158,
+        "ensure_ms": 20.799999952316284,
+        "run_ms": 28.400000035762787,
+        "total_ms": 49.90000003576279,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0,
+        "run_ms": 26.69999998807907,
+        "total_ms": 27,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 18.599999964237213,
+        "run_ms": 28,
+        "total_ms": 46.89999997615814,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 2,
+        "ensure_ms": 26.80000001192093,
+        "run_ms": 49.19999998807907,
+        "total_ms": 78,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "snapshot_ms": 2.100000023841858,
+        "ensure_ms": 0,
+        "run_ms": 50.89999997615814,
+        "total_ms": 53,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "snapshot_ms": 1.800000011920929,
+        "ensure_ms": 23.100000023841858,
+        "run_ms": 52.19999998807907,
+        "total_ms": 77.10000002384186,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     }
+    },
+    {
+     "order": [
+      "on",
+      "off"
+     ],
+     "on": {
+      "public": {
+       "rows": 1734,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 14.299999952316284,
+        "run_ms": 22.200000047683716,
+        "total_ms": 36.80000001192093,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "unchanged": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 0.09999996423721313,
+        "run_ms": 21.100000023841858,
+        "total_ms": 21.399999976158142,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "one_changed": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 8.699999988079071,
+        "run_ms": 21.30000001192093,
+        "total_ms": 30.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.20000004768371582,
+        "ensure_ms": 14.299999952316284,
+        "run_ms": 20,
+        "total_ms": 34.5,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 14,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "snapshot_ms": 0.20000004768371582,
+        "ensure_ms": 0,
+        "run_ms": 20.899999976158142,
+        "total_ms": 21.100000023841858,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 6.599999964237213,
+        "run_ms": 22.19999998807907,
+        "total_ms": 28.899999976158142,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.699999988079071,
+        "ensure_ms": 18.19999998807907,
+        "run_ms": 25,
+        "total_ms": 43.89999997615814,
+        "engine_queued_ms": 16,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0.10000002384185791,
+        "run_ms": 24.69999998807907,
+        "total_ms": 25.100000023841858,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 14.5,
+        "run_ms": 25.19999998807907,
+        "total_ms": 40,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 2.199999988079071,
+        "ensure_ms": 32.19999998807907,
+        "run_ms": 47.30000001192093,
+        "total_ms": 81.69999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "snapshot_ms": 2,
+        "ensure_ms": 0,
+        "run_ms": 44.30000001192093,
+        "total_ms": 46.30000001192093,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "snapshot_ms": 1.699999988079071,
+        "ensure_ms": 22.399999976158142,
+        "run_ms": 45,
+        "total_ms": 69.09999996423721,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     },
+     "off": {
+      "public": {
+       "rows": 2174,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "total_ms": 0.30000001192092896,
+        "rows": 2174,
+        "outside": 30
+       },
+       "unchanged": {
+        "total_ms": 0.09999996423721313,
+        "rows": 2174,
+        "outside": 30
+       },
+       "one_changed": {
+        "total_ms": 0.10000002384185791,
+        "rows": 2174,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 0.3999999761581421,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "total_ms": 0.19999998807907104,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "total_ms": 0.30000001192092896,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 1.300000011920929,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "total_ms": 1.300000011920929,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "total_ms": 2,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 7.899999976158142,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "total_ms": 13.300000011920929,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "total_ms": 10.300000011920929,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     }
+    },
+    {
+     "order": [
+      "off",
+      "on"
+     ],
+     "off": {
+      "public": {
+       "rows": 2174,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "total_ms": 0.30000001192092896,
+        "rows": 2174,
+        "outside": 30
+       },
+       "unchanged": {
+        "total_ms": 0,
+        "rows": 2174,
+        "outside": 30
+       },
+       "one_changed": {
+        "total_ms": 0.09999996423721313,
+        "rows": 2174,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 0.5,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "total_ms": 0.20000004768371582,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "total_ms": 0.09999996423721313,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 1.199999988079071,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "total_ms": 1,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "total_ms": 2.100000023841858,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 8.199999988079071,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "total_ms": 13.600000023841858,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "total_ms": 11.399999976158142,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     },
+     "on": {
+      "public": {
+       "rows": 1734,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "snapshot_ms": 0.2999999523162842,
+        "ensure_ms": 13.700000047683716,
+        "run_ms": 28.299999952316284,
+        "total_ms": 42.299999952316284,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0.10000002384185791,
+        "run_ms": 22.5,
+        "total_ms": 22.900000035762787,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "one_changed": {
+        "snapshot_ms": 0.09999996423721313,
+        "ensure_ms": 9.300000011920929,
+        "run_ms": 23.5,
+        "total_ms": 32.89999997615814,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 14.699999988079071,
+        "run_ms": 21.600000023841858,
+        "total_ms": 36.60000002384186,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 14,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0,
+        "run_ms": 20.599999964237213,
+        "total_ms": 20.899999976158142,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 9.800000011920929,
+        "run_ms": 21.30000001192093,
+        "total_ms": 31.200000047683716,
+        "engine_queued_ms": 15,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.699999988079071,
+        "ensure_ms": 19,
+        "run_ms": 26.099999964237213,
+        "total_ms": 45.799999952316284,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "snapshot_ms": 0.40000003576278687,
+        "ensure_ms": 0,
+        "run_ms": 25.19999998807907,
+        "total_ms": 25.600000023841858,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 14,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 13.800000011920929,
+        "run_ms": 25.599999964237213,
+        "total_ms": 39.69999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 1.9000000357627869,
+        "ensure_ms": 37.30000001192093,
+        "run_ms": 46,
+        "total_ms": 85.20000004768372,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "snapshot_ms": 1.899999976158142,
+        "ensure_ms": 0,
+        "run_ms": 44.10000002384186,
+        "total_ms": 46,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "snapshot_ms": 1.7999999523162842,
+        "ensure_ms": 21.30000001192093,
+        "run_ms": 46.10000002384186,
+        "total_ms": 69.19999998807907,
+        "engine_queued_ms": 16,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     }
+    },
+    {
+     "order": [
+      "on",
+      "off"
+     ],
+     "on": {
+      "public": {
+       "rows": 1734,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 14,
+        "run_ms": 20.900000035762787,
+        "total_ms": 35.10000002384186,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0.09999996423721313,
+        "run_ms": 20.600000023841858,
+        "total_ms": 21,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "one_changed": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 8.800000011920929,
+        "run_ms": 20.5,
+        "total_ms": 29.5,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.20000004768371582,
+        "ensure_ms": 15.5,
+        "run_ms": 20.19999998807907,
+        "total_ms": 35.90000003576279,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0,
+        "run_ms": 20.299999952316284,
+        "total_ms": 20.599999964237213,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 5.699999988079071,
+        "run_ms": 21.19999998807907,
+        "total_ms": 27,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.5999999642372131,
+        "ensure_ms": 21.19999998807907,
+        "run_ms": 27.600000023841858,
+        "total_ms": 49.39999997615814,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "snapshot_ms": 0.5,
+        "ensure_ms": 0,
+        "run_ms": 27.5,
+        "total_ms": 28,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 18,
+        "run_ms": 27.100000023841858,
+        "total_ms": 45.30000001192093,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 1.800000011920929,
+        "ensure_ms": 29.599999964237213,
+        "run_ms": 46,
+        "total_ms": 77.39999997615814,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "snapshot_ms": 1.9000000357627869,
+        "ensure_ms": 0.09999996423721313,
+        "run_ms": 51.700000047683716,
+        "total_ms": 53.700000047683716,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 45,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "snapshot_ms": 1.699999988079071,
+        "ensure_ms": 21.899999976158142,
+        "run_ms": 46.5,
+        "total_ms": 70.09999996423721,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     },
+     "off": {
+      "public": {
+       "rows": 2174,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "total_ms": 0.30000001192092896,
+        "rows": 2174,
+        "outside": 30
+       },
+       "unchanged": {
+        "total_ms": 0.09999996423721313,
+        "rows": 2174,
+        "outside": 30
+       },
+       "one_changed": {
+        "total_ms": 0.20000004768371582,
+        "rows": 2174,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 0.3999999761581421,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "total_ms": 0.10000002384185791,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "total_ms": 0.09999996423721313,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 1.399999976158142,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "total_ms": 1.199999988079071,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "total_ms": 2.100000023841858,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 7.699999988079071,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "total_ms": 11.399999976158142,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "total_ms": 11.600000023841858,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     }
+    },
+    {
+     "order": [
+      "off",
+      "on"
+     ],
+     "off": {
+      "public": {
+       "rows": 2174,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "total_ms": 0.30000001192092896,
+        "rows": 2174,
+        "outside": 30
+       },
+       "unchanged": {
+        "total_ms": 0.10000002384185791,
+        "rows": 2174,
+        "outside": 30
+       },
+       "one_changed": {
+        "total_ms": 0.09999996423721313,
+        "rows": 2174,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 0.5,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "total_ms": 0.10000002384185791,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "total_ms": 0.19999998807907104,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 1.300000011920929,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "total_ms": 1.199999988079071,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "total_ms": 2.699999988079071,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 7.900000035762787,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "total_ms": 13.5,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "total_ms": 9,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     },
+     "on": {
+      "public": {
+       "rows": 1734,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 14.5,
+        "run_ms": 27.5,
+        "total_ms": 42.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0.09999996423721313,
+        "run_ms": 20.600000023841858,
+        "total_ms": 21,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "one_changed": {
+        "snapshot_ms": 0.09999996423721313,
+        "ensure_ms": 10.5,
+        "run_ms": 21,
+        "total_ms": 31.599999964237213,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 16.5,
+        "run_ms": 22.19999998807907,
+        "total_ms": 39,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 0,
+        "run_ms": 22.399999976158142,
+        "total_ms": 22.599999964237213,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 5.699999988079071,
+        "run_ms": 21.600000023841858,
+        "total_ms": 27.400000035762787,
+        "engine_queued_ms": 15,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.699999988079071,
+        "ensure_ms": 18.900000035762787,
+        "run_ms": 26.80000001192093,
+        "total_ms": 46.40000003576279,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 32,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "snapshot_ms": 0.3999999761581421,
+        "ensure_ms": 0,
+        "run_ms": 25.899999976158142,
+        "total_ms": 26.299999952316284,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 13.100000023841858,
+        "run_ms": 26.099999964237213,
+        "total_ms": 39.5,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 2.099999964237213,
+        "ensure_ms": 31.200000047683716,
+        "run_ms": 46,
+        "total_ms": 79.30000001192093,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "snapshot_ms": 1.899999976158142,
+        "ensure_ms": 0,
+        "run_ms": 45.30000001192093,
+        "total_ms": 47.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "snapshot_ms": 2,
+        "ensure_ms": 20.69999998807907,
+        "run_ms": 47.5,
+        "total_ms": 70.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 47,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     }
+    },
+    {
+     "order": [
+      "on",
+      "off"
+     ],
+     "on": {
+      "public": {
+       "rows": 1734,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "snapshot_ms": 0.2999999523162842,
+        "ensure_ms": 20.5,
+        "run_ms": 24.400000035762787,
+        "total_ms": 45.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 16,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "unchanged": {
+        "snapshot_ms": 0.09999996423721313,
+        "ensure_ms": 0.10000002384185791,
+        "run_ms": 23.899999976158142,
+        "total_ms": 24.099999964237213,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       },
+       "one_changed": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 9.5,
+        "run_ms": 22.5,
+        "total_ms": 32.30000001192093,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 1.4210854715202004e-14,
+        "summary_match": true,
+        "rows": 1734,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 14.300000011920929,
+        "run_ms": 22.5,
+        "total_ms": 37,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 14,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "snapshot_ms": 0.30000001192092896,
+        "ensure_ms": 0,
+        "run_ms": 22.299999952316284,
+        "total_ms": 22.599999964237213,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 32,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "snapshot_ms": 0.10000002384185791,
+        "ensure_ms": 7.100000023841858,
+        "run_ms": 23.399999976158142,
+        "total_ms": 30.600000023841858,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 0.6000000238418579,
+        "ensure_ms": 19.19999998807907,
+        "run_ms": 26.30000001192093,
+        "total_ms": 46.10000002384186,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "snapshot_ms": 0.3999999761581421,
+        "ensure_ms": 0,
+        "run_ms": 26.30000001192093,
+        "total_ms": 26.69999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 14,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "snapshot_ms": 0.19999998807907104,
+        "ensure_ms": 13.800000011920929,
+        "run_ms": 26,
+        "total_ms": 40,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 15,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 2.842170943040401e-14,
+        "summary_match": true,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "snapshot_ms": 2.199999988079071,
+        "ensure_ms": 28.400000035762787,
+        "run_ms": 47.5,
+        "total_ms": 78.10000002384186,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "snapshot_ms": 2,
+        "ensure_ms": 0,
+        "run_ms": 45,
+        "total_ms": 47,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 31,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "snapshot_ms": 1.800000011920929,
+        "ensure_ms": 21.19999998807907,
+        "run_ms": 47.19999998807907,
+        "total_ms": 70.19999998807907,
+        "engine_queued_ms": 0,
+        "engine_reported_ms": 30,
+        "mismatches": 0,
+        "missing_mismatches": 0,
+        "max_abs_error": 5.684341886080802e-14,
+        "summary_match": true,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     },
+     "off": {
+      "public": {
+       "rows": 2174,
+       "model_knots": 2,
+       "has_range": false,
+       "description": "Public example core U1385I-1H",
+       "first": {
+        "total_ms": 0.19999998807907104,
+        "rows": 2174,
+        "outside": 30
+       },
+       "unchanged": {
+        "total_ms": 0.10000002384185791,
+        "rows": 2174,
+        "outside": 30
+       },
+       "one_changed": {
+        "total_ms": 0.19999998807907104,
+        "rows": 2174,
+        "outside": 30
+       }
+      },
+      "gen_1000": {
+       "rows": 1000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "1000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 0.5,
+        "rows": 1000,
+        "outside": 36
+       },
+       "unchanged": {
+        "total_ms": 0.19999998807907104,
+        "rows": 1000,
+        "outside": 36
+       },
+       "one_changed": {
+        "total_ms": 0.19999998807907104,
+        "rows": 1000,
+        "outside": 36
+       }
+      },
+      "gen_10000": {
+       "rows": 10000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "10000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 1,
+        "rows": 10000,
+        "outside": 387
+       },
+       "unchanged": {
+        "total_ms": 1.199999988079071,
+        "rows": 10000,
+        "outside": 387
+       },
+       "one_changed": {
+        "total_ms": 2.400000035762787,
+        "rows": 10000,
+        "outside": 387
+       }
+      },
+      "gen_100000": {
+       "rows": 100000,
+       "model_knots": 200,
+       "has_range": true,
+       "description": "100000 rows, 200-knot model with reversals and age_min/age_max",
+       "first": {
+        "total_ms": 7.200000047683716,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "unchanged": {
+        "total_ms": 12.399999976158142,
+        "rows": 100000,
+        "outside": 3889
+       },
+       "one_changed": {
+        "total_ms": 9.5,
+        "rows": 100000,
+        "outside": 3889
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "verdicts": {
+  "ages": {
+   "pass": true,
+   "n_pairs": 6,
+   "cases": {
+    "public": {
+     "first": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 48.3,
+       "median_on_ms": 42.2,
+       "max_on_ms": 48.3,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 0.30000001192092896,
+        "on": 42.19999998807907,
+        "limit": 50.30000001192093,
+        "pass": true
+       },
+       "p95": {
+        "off": 0.30000001192092896,
+        "on": 48.30000001192093,
+        "limit": 100.30000001192093,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.3,
+       "ensure_ms": 14.3,
+       "run_ms": 24.4,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "total_ms": 42.2
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 1.4210854715202004e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "unchanged": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 24.2,
+       "median_on_ms": 21.4,
+       "max_on_ms": 24.2,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 0.09999996423721313,
+        "on": 21.399999976158142,
+        "limit": 50.09999996423721,
+        "pass": true
+       },
+       "p95": {
+        "off": 0.10000002384185791,
+        "on": 24.19999998807907,
+        "limit": 100.10000002384186,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.3,
+       "ensure_ms": 0.1,
+       "run_ms": 21.1,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "total_ms": 21.4
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 1.4210854715202004e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "one_changed": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 32.9,
+       "median_on_ms": 31.4,
+       "max_on_ms": 32.9,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 0.10000002384185791,
+        "on": 31.399999976158142,
+        "limit": 50.10000002384186,
+        "pass": true
+       },
+       "p95": {
+        "off": 0.20000004768371582,
+        "on": 32.89999997615814,
+        "limit": 100.20000004768372,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.1,
+       "ensure_ms": 9.3,
+       "run_ms": 21.3,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "total_ms": 31.4
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 1.4210854715202004e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     }
+    },
+    "gen_1000": {
+     "first": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 39,
+       "median_on_ms": 36.6,
+       "max_on_ms": 39,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 0.40000003576278687,
+        "on": 36.60000002384186,
+        "limit": 50.40000003576279,
+        "pass": true
+       },
+       "p95": {
+        "off": 0.5,
+        "on": 39,
+        "limit": 100.5,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.2,
+       "ensure_ms": 14.5,
+       "run_ms": 21.6,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 14,
+       "total_ms": 36.6
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "unchanged": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 22.7,
+       "median_on_ms": 21.1,
+       "max_on_ms": 22.7,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 0.19999998807907104,
+        "on": 21.100000023841858,
+        "limit": 50.19999998807907,
+        "pass": true
+       },
+       "p95": {
+        "off": 0.2999999523162842,
+        "on": 22.69999998807907,
+        "limit": 100.29999995231628,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.3,
+       "ensure_ms": 0,
+       "run_ms": 20.9,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "total_ms": 21.1
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "one_changed": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 31.2,
+       "median_on_ms": 28.7,
+       "max_on_ms": 31.2,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 0.10000002384185791,
+        "on": 28.69999998807907,
+        "limit": 50.10000002384186,
+        "pass": true
+       },
+       "p95": {
+        "off": 0.30000001192092896,
+        "on": 31.200000047683716,
+        "limit": 100.30000001192093,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.1,
+       "ensure_ms": 5.9,
+       "run_ms": 21.6,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "total_ms": 28.7
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     }
+    },
+    "gen_10000": {
+     "first": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 49.9,
+       "median_on_ms": 46.1,
+       "max_on_ms": 49.9,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 1.199999988079071,
+        "on": 46.10000002384186,
+        "limit": 51.19999998807907,
+        "pass": true
+       },
+       "p95": {
+        "off": 1.399999976158142,
+        "on": 49.90000003576279,
+        "limit": 101.39999997615814,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.7,
+       "ensure_ms": 19,
+       "run_ms": 26.3,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 16,
+       "total_ms": 46.1
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "unchanged": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 28,
+       "median_on_ms": 26.3,
+       "max_on_ms": 28,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 1.199999988079071,
+        "on": 26.299999952316284,
+        "limit": 51.19999998807907,
+        "pass": true
+       },
+       "p95": {
+        "off": 1.300000011920929,
+        "on": 28,
+        "limit": 101.30000001192093,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.4,
+       "ensure_ms": 0,
+       "run_ms": 25.9,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 15,
+       "total_ms": 26.3
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "one_changed": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 46.9,
+       "median_on_ms": 40,
+       "max_on_ms": 46.9,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 2.100000023841858,
+        "on": 40,
+        "limit": 52.10000002384186,
+        "pass": true
+       },
+       "p95": {
+        "off": 2.699999988079071,
+        "on": 46.89999997615814,
+        "limit": 102.69999998807907,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 0.3,
+       "ensure_ms": 13.8,
+       "run_ms": 26,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 15,
+       "total_ms": 40
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 2.842170943040401e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     }
+    },
+    "gen_100000": {
+     "first": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 85.2,
+       "median_on_ms": 78.1,
+       "max_on_ms": 85.2,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": false,
+       "samples": 6,
+       "median": {
+        "off": 7.899999976158142,
+        "on": 78.10000002384186,
+        "limit": 57.89999997615814,
+        "pass": false
+       },
+       "p95": {
+        "off": 8.399999976158142,
+        "on": 85.20000004768372,
+        "limit": 108.39999997615814,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 2,
+       "ensure_ms": 29.6,
+       "run_ms": 46,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 30,
+       "total_ms": 78.1
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 5.684341886080802e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "unchanged": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 53.7,
+       "median_on_ms": 47,
+       "max_on_ms": 53.7,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": true,
+       "samples": 6,
+       "median": {
+        "off": 13.300000011920929,
+        "on": 47,
+        "limit": 63.30000001192093,
+        "pass": true
+       },
+       "p95": {
+        "off": 16.100000023841858,
+        "on": 53.700000047683716,
+        "limit": 116.10000002384186,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 1.9,
+       "ensure_ms": 0,
+       "run_ms": 45,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 31,
+       "total_ms": 47
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 5.684341886080802e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     },
+     "one_changed": {
+      "y9_target": {
+       "pass": true,
+       "p95_on_ms": 77.1,
+       "median_on_ms": 70.1,
+       "max_on_ms": 77.1,
+       "limit_ms": 150,
+       "note": "nearest-rank p95 of 6 samples is the maximum"
+      },
+      "matched_timing": {
+       "pass": false,
+       "samples": 6,
+       "median": {
+        "off": 10.300000011920929,
+        "on": 70.09999996423721,
+        "limit": 60.30000001192093,
+        "pass": false
+       },
+       "p95": {
+        "off": 12.399999976158142,
+        "on": 77.10000002384186,
+        "limit": 112.39999997615814,
+        "pass": true
+       }
+      },
+      "stages_median_ms": {
+       "snapshot_ms": 1.8,
+       "ensure_ms": 21.3,
+       "run_ms": 46.5,
+       "engine_queued_ms": 0,
+       "engine_reported_ms": 30,
+       "total_ms": 70.1
+      },
+      "parity": {
+       "pass": true,
+       "mismatches": 0,
+       "max_abs_error": 5.684341886080802e-14,
+       "missing_mismatches": 0,
+       "summary_mismatches": 0
+      }
+     }
+    }
+   }
+  },
+  "not_measured": [
+   "macOS and Linux",
+   "a clean Windows machine",
+   "cold cache after a reboot",
+   "saturated CPU",
+   "save interrupted during a job (covered separately by tests/e2e/interrupted-saves.mjs)"
+  ]
+ },
+ "finished": "2026-11-28T20:50:46.677Z"
+}

@@ -89,6 +89,8 @@ COLUMN_NAME = re.compile(r'[A-Za-z][A-Za-z_]{0,63}')
 HEX64 = re.compile('[0-9a-f]{64}')
 RUNNER_IDLE_SECONDS = 30         # an idle method worker holds memory (NumPy, the last job's arrays); it is started again when needed
 PROGRESS_EVENT_SECONDS = 0.1     # at most ten progress events per second (§3)
+BATCH_STALL_SECONDS = 60         # batch jobs have no fixed deadline; stopped after this long without progress (§9.4)
+BATCH_STAGE = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 PYRAMID_NAME = re.compile(r'[^/\\:\x00-\x1f]{1,255}')   # a file name for display: no folder separators or control characters
 MAX_PATH = 4096
 MASK_OPERATIONS = ('mask.begin', 'mask.put', 'mask.commit', 'mask.discard', 'mask.read', 'mask.retain', 'mask.info', 'mask.copy', 'mask.slice', 'mask.forget', 'mask.derived.put', 'mask.derived.get',
@@ -180,6 +182,10 @@ class WaitingJobs:
             if waiting:
                 return waiting.popleft()
         raise IndexError('no waiting job')
+
+    def pop_priority(self, priority):
+        """``(request, arrival time)`` of the oldest waiting job of ``priority``."""
+        return self.queues[priority].popleft()
 
     def remove(self, request):
         for waiting in self.queues.values():
@@ -302,6 +308,9 @@ class Coordinator:
         self.jobs = WaitingJobs()
         self.active = None
         self.runner = None
+        self.batch_active = None
+        self.batch_runner = None
+        self.batch_stall_seconds = BATCH_STALL_SECONDS
         self.runner_idle_seconds = RUNNER_IDLE_SECONDS
         self.closing = False
         self.attachments = []
@@ -454,16 +463,21 @@ class Coordinator:
                 self.jobs.remove(job)
                 self.finish(job, 'cancelled')
                 return {'state': 'requested'}
-        if self.active and self.active['request']['id'] == payload['request_id']:
-            self.cancel_active()
-            return {'state': 'requested'}
+        for active in (self.active, self.batch_active):
+            if active and active['request']['id'] == payload['request_id']:
+                self.cancel_lane(active)
+                return {'state': 'requested'}
         return {'state': 'already_terminal'}
 
+    def cancel_lane(self, active):
+        """Ask a running job to stop; it is answered `cancelled` when it ends (killed after 1.5 s if it does not, see `poll`)."""
+        if active['cancel_at'] is None:
+            active['cancel_at'] = time.monotonic()
+            active['worker'].cancel()
+
     def cancel_active(self):
-        """Ask the running job to stop; it is answered `cancelled` when it ends (killed after 1.5 s if it does not, see `poll`)."""
-        if self.active['cancel_at'] is None:
-            self.active['cancel_at'] = time.monotonic()
-            self.active['worker'].cancel()
+        """Ask the running interactive job to stop."""
+        self.cancel_lane(self.active)
 
     def shutdown(self, request, data):
         require_fields(request['payload'], ())
@@ -800,7 +814,18 @@ class Coordinator:
         worker.event_at = 0.0
         return worker
 
-    def pyramid_progress(self, active):
+    @staticmethod
+    def valid_progress_event(op, value) -> bool:
+        if not (isinstance(value, dict) and set(value) == {'stage', 'completed', 'total'}
+                and all(type(value[key]) is int and value[key] >= 0 for key in ('completed', 'total'))):
+            return False
+        if op == 'pyramid.build':
+            return value['stage'] in ('hash', 'level0', 'levels')
+        if op == 'method.run':
+            return isinstance(value['stage'], str) and BATCH_STAGE.fullmatch(value['stage']) is not None
+        return False
+
+    def job_progress(self, active):
         """Send a progress event when the worker's progress file changed (at most ten per second); return False when it has stalled."""
         worker, now = active['worker'], time.monotonic()
         try:
@@ -808,14 +833,15 @@ class Coordinator:
         except OSError:
             stamp = None
         if stamp is not None and stamp != worker.progress_seen:
-            worker.progress_at = now
-            if now - worker.event_at >= PROGRESS_EVENT_SECONDS:
+            if now - worker.event_at < PROGRESS_EVENT_SECONDS:
+                worker.progress_at = now
+            else:
                 try:
                     value = json.loads(worker.progress_path.read_text(encoding='utf-8'))
                 except (OSError, ValueError):
                     value = None                                       # being replaced: read it on the next poll
-                if (isinstance(value, dict) and set(value) == {'stage', 'completed', 'total'} and value['stage'] in ('hash', 'level0', 'levels')
-                        and all(type(value[key]) is int and value[key] >= 0 for key in ('completed', 'total'))):
+                if self.valid_progress_event(active['request']['op'], value):
+                    worker.progress_at = now
                     worker.progress_seen, worker.event_at = stamp, now
                     request = active['request']
                     write_json(self.output, {'v': 1, 'kind': 'event', 'session': request['session'], 'id': request['id'], 'op': request['op'],
@@ -946,13 +972,16 @@ class Coordinator:
         pair = target_of(request)
         superseded = [job for job in self.jobs if pair is not None and target_of(job) == pair]
         waiting = self.jobs.count(priority) - sum(1 for job in superseded if priority_of(job) == priority)
-        if self.active is not None and waiting >= MAX_WAITING_JOBS:
+        lane_active = self.batch_active if priority == 'batch' else self.active
+        if lane_active is not None and waiting >= MAX_WAITING_JOBS:
             raise RequestError('BUSY')
         for job in superseded:
             self.jobs.remove(job)
             self.finish(job, 'cancelled')
-        if pair is not None and self.active is not None and target_of(self.active['request']) == pair:
-            self.cancel_active()
+        if pair is not None:
+            for active in (self.active, self.batch_active):
+                if active is not None and target_of(active['request']) == pair:
+                    self.cancel_lane(active)
         for value in buffers:
             value.pins += 1
         self.jobs.append(request, priority)
@@ -974,9 +1003,18 @@ class Coordinator:
                                 **({'derived_from': {'sha256': value.base_hash, 'ranges': [list(item) for item in value.changes]}} if value.derived else {})}
                          for name, value in buffers.items()}
         job_file = directory / 'job.json'
-        job_file.write_text(json.dumps({'method': payload['method'], 'cancel_path': str(directory / 'cancel'),
-                                        'output_dir': str(directory / 'out'), 'inputs': specification}), encoding='utf-8')
-        worker = MethodJob(self.method_runner(), job_file, directory / 'cancel', deadline=self.method_specs[payload['method']].deadline)
+        batch = request['op'] == 'method.run' and priority_of(request) == 'batch'
+        job_payload = {'method': payload['method'], 'cancel_path': str(directory / 'cancel'),
+                       'output_dir': str(directory / 'out'), 'inputs': specification}
+        if batch:
+            progress_path = directory / 'progress'
+            job_payload['progress_path'] = str(progress_path)
+            job_file.write_text(json.dumps(job_payload), encoding='utf-8')
+            worker = MethodJob(self.batch_method_runner(), job_file, directory / 'cancel', deadline=float('inf'),
+                               stall_seconds=self.batch_stall_seconds, progress_path=progress_path)
+        else:
+            job_file.write_text(json.dumps(job_payload), encoding='utf-8')
+            worker = MethodJob(self.method_runner(), job_file, directory / 'cancel', deadline=self.method_specs[payload['method']].deadline)
         worker.directory = directory
         return worker
 
@@ -993,6 +1031,19 @@ class Coordinator:
         if runner is not None:
             runner.close()
 
+    def batch_method_runner(self):
+        """The low-priority long-lived worker for batch methods; a new one when there is none yet or the last one ended."""
+        if self.batch_runner is not None and not self.batch_runner.alive():
+            self.stop_batch_runner()
+        if self.batch_runner is None:
+            self.batch_runner = MethodRunner(self.method_script, on_done=self.wake, low_priority=True)
+        return self.batch_runner
+
+    def stop_batch_runner(self):
+        runner, self.batch_runner = self.batch_runner, None
+        if runner is not None:
+            runner.close()
+
     @staticmethod
     def discard(worker):
         directory = getattr(worker, 'directory', None)
@@ -1000,17 +1051,20 @@ class Coordinator:
             shutil.rmtree(directory, ignore_errors=True)
 
     def start_next(self):
-        if self.active is not None or not self.jobs or self.closing:
+        if self.closing:
             return
-        request, arrived = self.jobs.pop()
-        # Queued jobs already pinned an immutable snapshot; release only revokes new access.
-        try:
-            worker = self.start_worker(request)
-        except OSError:
-            self.finish(request, 'error', error=RequestError('INTERNAL'))
-            return
-        started = time.monotonic()
-        self.active = {'request': request, 'worker': worker, 'cancel_at': None, 'started_at': started, 'queued_ms': int((started - arrived) * 1000)}
+        for lane_name, priority in (('active', 'interactive'), ('batch_active', 'batch')):
+            if getattr(self, lane_name) is not None or not self.jobs.count(priority):
+                continue
+            request, arrived = self.jobs.pop_priority(priority)
+            # Queued jobs already pinned an immutable snapshot; release only revokes new access.
+            try:
+                worker = self.start_worker(request)
+            except OSError:
+                self.finish(request, 'error', error=RequestError('INTERNAL'))
+                continue
+            started = time.monotonic()
+            setattr(self, lane_name, {'request': request, 'worker': worker, 'cancel_at': None, 'started_at': started, 'queued_ms': int((started - arrived) * 1000)})
 
     def finish(self, request, status, *, result=None, error=None):
         self.unpin(request)
@@ -1018,22 +1072,28 @@ class Coordinator:
 
     def poll(self):
         self.answer_masks()
-        active = self.active
+        self._poll_lane('active', 'runner', self.stop_runner)
+        self._poll_lane('batch_active', 'batch_runner', self.stop_batch_runner)
+
+    def _poll_lane(self, lane_name, runner_name, stop_runner):
+        active = getattr(self, lane_name)
         if active is None:
             self.start_next()
-            if self.active is None and self.runner is not None and time.monotonic() - self.runner.idle_since >= self.runner_idle_seconds:
-                self.stop_runner()
+            active = getattr(self, lane_name)
+            runner = getattr(self, runner_name)
+            if active is None and runner is not None and time.monotonic() - runner.idle_since >= self.runner_idle_seconds:
+                stop_runner()
             return
         worker = active['worker']
         if active['cancel_at'] is not None and time.monotonic() - active['cancel_at'] >= 1.5:
             worker.kill()
         if time.monotonic() - active['started_at'] >= worker.deadline:
             worker.kill()
-        if active['request']['op'] == 'pyramid.build' and not self.pyramid_progress(active):
-            worker.kill()                                              # no progress for stall_seconds (contract §8.4)
+        if worker.stall_seconds is not None and worker.progress_path is not None and not self.job_progress(active):
+            worker.kill()                                              # no progress for stall_seconds (contract §8.4, §9.4)
         if not worker.finished():
             return
-        self.active = None
+        setattr(self, lane_name, None)
         result = worker.result
         worker.close()
         request = active['request']
@@ -1170,14 +1230,15 @@ class Coordinator:
             self.unpin(request)
             if notify:
                 self.response(request, 'cancelled')
-        if self.active:
-            active = self.active
-            active['worker'].close()
-            self.discard(active['worker'])
-            self.active = None
-            self.unpin(active['request'])
-            if notify:
-                self.response(active['request'], 'cancelled')
+        for lane_name in ('active', 'batch_active'):
+            active = getattr(self, lane_name)
+            if active:
+                active['worker'].close()
+                self.discard(active['worker'])
+                setattr(self, lane_name, None)
+                self.unpin(active['request'])
+                if notify:
+                    self.response(active['request'], 'cancelled')
 
     def close(self):
         try:
@@ -1189,7 +1250,10 @@ class Coordinator:
             try:
                 self.stop_runner()
             finally:
-                self.store.close()
+                try:
+                    self.stop_batch_runner()
+                finally:
+                    self.store.close()
 
 
 class Operation(NamedTuple):
@@ -1296,7 +1360,7 @@ def serve(input_stream, output_stream, *, version, runtime_id, scratch_directory
     try:
         while not coordinator.closing:
             # A finished worker or mask request calls inbox.wake(), so poll() runs at once without waiting for the timeout.
-            has_item, item = inbox.get(timeout=0.002 if coordinator.active or coordinator.mask_pending else 0.02)
+            has_item, item = inbox.get(timeout=0.002 if coordinator.active or coordinator.batch_active or coordinator.mask_pending else 0.02)
             if has_item:
                 if item is None:
                     break

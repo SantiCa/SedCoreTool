@@ -11,6 +11,7 @@ return a malformed table output, for the queue, superseding and adoption tests.
 import hashlib
 import io
 import json
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -73,10 +74,29 @@ def module(name, input_names, parse, run):
     registry.METHODS[name] = probe
 
 
-def section_run(inputs, *, cancelled, memo=None):
+def section_run(inputs, *, cancelled, memo=None, report=None):
+    import os
     settings, mask = options(inputs), np.asarray(inputs["mask"])
+    if report is not None and settings.get("bad_progress"):
+        report("BAD STAGE!", 1, 2)
+    if report is not None and settings.get("stall_after_progress"):
+        report("fit", 1, 10)
+    if report is not None and "progress" in settings:
+        spec = settings["progress"]
+        for step in range(spec["steps"]):
+            if cancelled():
+                raise Cancelled()
+            report(spec["stage"], step, spec["steps"])
+            time.sleep(spec["step_delay"])
+        report(spec["stage"], spec["steps"], spec["steps"])
     wait(settings, cancelled)
-    summary = {"padding": "x" * settings["summary_bytes"]} if "summary_bytes" in settings else {"nonzero": int(np.count_nonzero(mask))}
+    if "summary_bytes" in settings:
+        summary = {"padding": "x" * settings["summary_bytes"]}
+    else:
+        summary = {"nonzero": int(np.count_nonzero(mask))}
+        if settings.get("include_threads"):
+            summary["omp"] = os.environ.get("OMP_NUM_THREADS")
+            summary["loky"] = os.environ.get("LOKY_MAX_CPU_COUNT")
     return Result({"rows": int(mask.shape[0]), "cols": int(mask.shape[1])}, {"total": np.array([mask.sum(dtype=np.uint64)], dtype=np.uint64)},
                   summary=summary)
 
@@ -177,6 +197,17 @@ def answered(coordinator):
     return out
 
 
+def events(coordinator, request_id=None):
+    """Progress events in the order they were written, optionally filtered by request id."""
+    stream, out = io.BytesIO(coordinator.output.getvalue()), []
+    while frame := read_frame(stream):
+        if frame[0] == JSON_FRAME:
+            value = strict_json(frame[1])
+            if value.get("kind") == "event" and (request_id is None or value["id"] == request_id):
+                out.append(value)
+    return out
+
+
 def download(coordinator, session, result):
     """The result's columns, read with `buffer.read` and cut up by the layout; {} for an empty result."""
     if not result["outputs"]:
@@ -197,7 +228,12 @@ def unpinned(coordinator):
 # ---- the method table ---------------------------------------------------------------------------------------------------------
 
 def test_each_method_module_agrees_with_its_method_table_entry():
-    assert set(specs.METHOD_SPECS) == set(registry.METHODS) == {specs.SECTION_INTERVALS, specs.CORE_AGES}
+    assert set(specs.METHOD_SPECS) == set(registry.METHODS) == {specs.SECTION_INTERVALS, specs.CORE_AGES, specs.CORE_DEPTHS,
+                                                                 specs.CORE_AGE_MODEL, specs.CORE_BACON, specs.CORE_COLUMNS,
+                                                                 specs.MULTIPROXY_SAMPLES, specs.MULTIPROXY_LABELS,
+                                                                 specs.MULTIPROXY_TRAIN, specs.MULTIPROXY_CORE_TEST,
+                                                                 specs.MULTIPROXY_PREDICT, specs.MULTIPROXY_MAP_GRID,
+                                                                 specs.PLOT_FITS}
     for name, spec in specs.METHOD_SPECS.items():
         method = registry.METHODS[name]
         assert spec.name == name == method.NAME
@@ -225,11 +261,11 @@ def test_hello_advertises_the_methods_of_the_method_table_only(probes):
     production, other = new_coordinator()
     try:
         hello = [value for value in frames(production)[0].values() if value["op"] == "hello"][0]
-        assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1"]
+        assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1", "multiproxy.map_grid/1", "plot.fits/1"]
     finally:
         production.close()
     hello = [value for value in frames(coordinator)[0].values() if value["op"] == "hello"][0]
-    assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", *PROBES]
+    assert hello["result"]["methods"] == ["buffer.digest/1", "section.intervals/1", "core.ages/1", "core.depths/1", "core.age_model/1", "core.bacon/1", "core.columns/1", "multiproxy.samples/1", "multiproxy.labels/1", "multiproxy.train/1", "multiproxy.core_test/1", "multiproxy.predict/1", "multiproxy.map_grid/1", "plot.fits/1", *PROBES]
 
 
 # ---- one probe per scope, through the real coordinator and worker --------------------------------------------------------------
@@ -436,19 +472,31 @@ def test_a_waiting_interactive_job_starts_before_an_earlier_waiting_batch_job(pr
     interactive = run(session, "probe.core/1", "core", {**put_table(coordinator, "record", {"a": [1.0]}), "settings": handle}, digest)
     for job in (blocker, batch, interactive):
         coordinator.receive(job)
-    assert coordinator.active["request"] is blocker and len(coordinator.jobs) == 2
+    assert coordinator.active["request"] is blocker
+    assert coordinator.batch_active["request"] is batch
+    assert coordinator.jobs.count("interactive") == 1 and coordinator.jobs.count("batch") == 0
+    assert coordinator.runner is not coordinator.batch_runner
+    assert coordinator.runner.process.pid != coordinator.batch_runner.process.pid
+    deadline = time.monotonic() + 15
+    while coordinator.batch_active is not None and time.monotonic() < deadline:
+        coordinator.poll()
+        time.sleep(0.005)
+    assert coordinator.batch_active is None and coordinator.active["request"] is blocker
+    assert answered(coordinator) == [(batch["id"], "ok")]
     coordinator.receive(request(session, "job.cancel", {"request_id": blocker["id"]}))
     run_until_idle(coordinator)
-    assert answered(coordinator) == [(blocker["id"], "cancelled"), (interactive["id"], "ok"), (batch["id"], "ok")]
-    responses = frames(coordinator)[0]
-    assert responses[batch["id"]]["result"]["provenance"]["queued_ms"] >= responses[interactive["id"]]["result"]["provenance"]["queued_ms"]
+    assert answered(coordinator) == [(batch["id"], "ok"), (blocker["id"], "cancelled"), (interactive["id"], "ok")]
     assert unpinned(coordinator)
 
 
 def test_busy_at_the_fifth_waiting_job_of_one_priority(probes):
     coordinator, session = probes
-    blocker = section_job(coordinator, session, delay=60)
-    coordinator.receive(blocker)
+    interactive_blocker = section_job(coordinator, session, delay=60, priority="interactive")
+    batch_blocker = section_job(coordinator, session, delay=60, priority="batch")
+    coordinator.receive(batch_blocker)
+    coordinator.receive(interactive_blocker)
+    assert coordinator.batch_active["request"] is batch_blocker
+    assert coordinator.active["request"] is interactive_blocker
     admitted = {}
     for priority in ("batch", "interactive"):
         jobs = [section_job(coordinator, session, priority=priority) for _ in range(MAX_WAITING_JOBS + 1)]
@@ -461,13 +509,16 @@ def test_busy_at_the_fifth_waiting_job_of_one_priority(probes):
         admitted[priority] = jobs[:-1]
         refused = jobs[-1]["payload"]["inputs"]["mask"]
         assert coordinator.store.buffers[refused].pins == 0, "a refused request pins nothing"
-    coordinator.receive(request(session, "job.cancel", {"request_id": blocker["id"]}))
+    coordinator.receive(request(session, "job.cancel", {"request_id": interactive_blocker["id"]}))
+    coordinator.receive(request(session, "job.cancel", {"request_id": batch_blocker["id"]}))
     run_until_idle(coordinator)
-    order = [identifier for identifier, _ in answered(coordinator) if identifier != blocker["id"]]
-    expected = [job["id"] for job in admitted["interactive"] + admitted["batch"]]
-    assert [identifier for identifier in order if identifier in expected] == expected
+    order = [identifier for identifier, _ in answered(coordinator) if identifier not in (interactive_blocker["id"], batch_blocker["id"])]
+    for priority in ("interactive", "batch"):
+        expected = [job["id"] for job in admitted[priority]]
+        assert [identifier for identifier in order if identifier in expected] == expected
     responses = frames(coordinator)[0]
-    assert all(responses[identifier]["status"] == "ok" for identifier in expected) and unpinned(coordinator)
+    assert all(responses[identifier]["status"] == "ok" for priority in admitted for identifier in [j["id"] for j in admitted[priority]])
+    assert unpinned(coordinator)
 
 
 def test_a_newer_request_supersedes_the_older_ones_of_its_method_and_target_only(probes):
@@ -496,15 +547,135 @@ def test_a_newer_request_supersedes_the_older_ones_of_its_method_and_target_only
 
 def test_job_cancel_ends_a_waiting_batch_job(probes):
     coordinator, session = probes
-    blocker, batch = section_job(coordinator, session, delay=60), section_job(coordinator, session, priority="batch")
+    blocker = section_job(coordinator, session, delay=60, priority="batch")
+    batch = section_job(coordinator, session, priority="batch")
     coordinator.receive(blocker)
     coordinator.receive(batch)
+    assert coordinator.batch_active["request"] is blocker and coordinator.jobs.count("batch") == 1
     cancel = request(session, "job.cancel", {"request_id": batch["id"]})
     coordinator.receive(cancel)
     assert frames(coordinator)[0][cancel["id"]]["result"] == {"state": "requested"}
     assert frames(coordinator)[0][batch["id"]]["status"] == "cancelled" and not coordinator.jobs
     coordinator.receive(request(session, "job.cancel", {"request_id": blocker["id"]}))
     run_until_idle(coordinator)
+    assert unpinned(coordinator)
+
+
+def test_concurrent_batch_and_interactive_lanes_run_in_separate_workers(probes):
+    coordinator, session = probes
+    batch = section_job(coordinator, session, priority="batch", delay=1.0, include_threads=True)
+    interactive = section_job(coordinator, session, priority="interactive", include_threads=True)
+    coordinator.receive(batch)
+    coordinator.receive(interactive)
+    assert coordinator.batch_active["request"] is batch and coordinator.active["request"] is interactive
+    assert coordinator.runner.process.pid != coordinator.batch_runner.process.pid
+    deadline = time.monotonic() + 15
+    while coordinator.active is not None and time.monotonic() < deadline:
+        coordinator.poll()
+        time.sleep(0.005)
+    assert coordinator.active is None and coordinator.batch_active is not None
+    assert answered(coordinator) == [(interactive["id"], "ok")]
+    run_until_idle(coordinator)
+    responses = frames(coordinator)[0]
+    assert responses[batch["id"]]["status"] == "ok"
+    assert responses[batch["id"]]["result"]["summary"]["omp"] == "1"
+    assert responses[batch["id"]]["result"]["summary"]["loky"] == "1"
+    assert unpinned(coordinator)
+
+
+def test_batch_progress_events_are_validated_and_throttled(probes):
+    coordinator, session = probes
+    job = section_job(coordinator, session, priority="batch", progress={"stage": "fit_1", "steps": 45, "step_delay": 0.01})
+    coordinator.receive(job)
+    emitted_at = {}
+    deadline = time.monotonic() + 15
+    while (coordinator.batch_active or coordinator.jobs) and time.monotonic() < deadline:
+        coordinator.poll()
+        now = time.monotonic()
+        for event in events(coordinator, job["id"]):
+            key = (event["payload"]["stage"], event["payload"]["completed"], event["payload"]["total"])
+            emitted_at.setdefault(key, now)
+        time.sleep(0.005)
+    assert not coordinator.batch_active
+    recorded = events(coordinator, job["id"])
+    assert len(recorded) >= 2
+    for event in recorded:
+        assert set(event) == {"v", "kind", "session", "id", "op", "payload"}
+        assert (event["v"], event["kind"], event["op"]) == (1, "event", "method.run")
+        assert set(event["payload"]) == {"stage", "completed", "total"}
+        assert event["payload"]["stage"] == "fit_1"
+        assert 0 <= event["payload"]["completed"] <= 45 and event["payload"]["total"] == 45
+    times = sorted(emitted_at.values())
+    assert all(b - a >= 0.085 for a, b in zip(times, times[1:])), f"events exceeded throttle rate: {times}"
+    bad = section_job(coordinator, session, priority="batch", bad_progress=True, delay=0.25)
+    coordinator.receive(bad)
+    run_until_idle(coordinator)
+    assert events(coordinator, bad["id"]) == []
+    assert frames(coordinator)[0][bad["id"]]["status"] == "ok"
+
+
+def test_batch_stall_timeout_kills_batch_worker_and_keeps_interactive_worker_alive(probes):
+    coordinator, session = probes
+    coordinator.batch_stall_seconds = 0.3
+    warm = section_job(coordinator, session, priority="interactive")
+    coordinator.receive(warm)
+    run_until_idle(coordinator)
+    interactive_pid = coordinator.runner.process.pid
+    stalled = section_job(coordinator, session, priority="batch", stall_after_progress=True, delay=60)
+    coordinator.receive(stalled)
+    run_until_idle(coordinator, timeout=10)
+    assert frames(coordinator)[0][stalled["id"]]["error"]["code"] == "INTERNAL"
+    assert coordinator.batch_active is None
+    assert not [p for p in Path(coordinator.store.directory.name).iterdir() if p.name.startswith("job-")]
+    assert coordinator.runner.alive() and coordinator.runner.process.pid == interactive_pid
+    after = section_job(coordinator, session, priority="interactive")
+    coordinator.receive(after)
+    run_until_idle(coordinator)
+    assert frames(coordinator)[0][after["id"]]["status"] == "ok" and coordinator.runner.process.pid == interactive_pid
+    assert unpinned(coordinator)
+
+
+def test_cancelling_a_running_batch_job_acknowledges_promptly_without_disturbing_interactive(probes):
+    coordinator, session = probes
+    warm = section_job(coordinator, session, priority="interactive")
+    coordinator.receive(warm)
+    run_until_idle(coordinator)
+    interactive_pid = coordinator.runner.process.pid
+    batch = section_job(coordinator, session, priority="batch", delay=60)
+    interactive = section_job(coordinator, session, priority="interactive", delay=0.2)
+    coordinator.receive(batch)
+    coordinator.receive(interactive)
+    cancel = request(session, "job.cancel", {"request_id": batch["id"]})
+    started = time.monotonic()
+    coordinator.receive(cancel)
+    elapsed_ack = time.monotonic() - started
+    assert elapsed_ack <= 0.25, f"cancel ack took {elapsed_ack:.3f}s"
+    assert frames(coordinator)[0][cancel["id"]]["result"] == {"state": "requested"}
+    run_until_idle(coordinator, timeout=5)
+    responses = frames(coordinator)[0]
+    assert responses[batch["id"]]["status"] == "cancelled"
+    assert responses[interactive["id"]]["status"] == "ok"
+    assert coordinator.runner.alive() and coordinator.runner.process.pid == interactive_pid
+    assert unpinned(coordinator)
+
+
+def test_an_idle_batch_worker_is_stopped_and_started_again_when_needed(probes):
+    coordinator, session = probes
+    coordinator.runner_idle_seconds = 0.2
+    first = section_job(coordinator, session, priority="batch")
+    coordinator.receive(first)
+    run_until_idle(coordinator)
+    runner = coordinator.batch_runner
+    assert runner is not None
+    deadline = time.monotonic() + 10
+    while coordinator.batch_runner is not None and time.monotonic() < deadline:
+        coordinator.poll()
+        time.sleep(0.02)
+    assert coordinator.batch_runner is None and runner.process.poll() is not None
+    second = section_job(coordinator, session, priority="batch")
+    coordinator.receive(second)
+    run_until_idle(coordinator)
+    assert frames(coordinator)[0][second["id"]]["status"] == "ok"
     assert unpinned(coordinator)
 
 

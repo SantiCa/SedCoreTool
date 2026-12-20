@@ -1,9 +1,10 @@
 /* Data tab: all data of the project, Grapher-like plots and the spreadsheet view. */
 import { t, fxText } from './i18n.js';
 import { $, S, fmt } from './state.js';
-import { armed, busy, cellEdit, curCore, editCount, esc, markDirty, refreshAllCores, refreshCoreData, retryCoreAges, safe, saveFile, settleCoreAges, toast, view, withProv } from './app.js';
+import { armed, busy, cellEdit, curCore, editCount, engineFits, esc, markDirty, refreshAllCores, refreshCoreData, retryCoreAges, safe, saveFile, settleCoreAges, toast, view, withProv } from './app.js';
 import { geoCat, geoRT } from './multiproxy.js';
 import { mode } from './columns.js';
+import { coreEngineNotice, coreEnginePending } from './enginedepths.js';
 
 import { FIT_KINDS, PLOT_COLORS, PLOT_TYPES, buildStratPlot, buildXYPlot } from './plot.js';
 
@@ -15,6 +16,7 @@ import { deleteManualColumn, originalCellValue } from './dataedit.js';
 import { createIntervalLookup, intervalsOnAxis } from './geo.js';
 import { validHexColor } from './log.js';
 import { FUNCTIONS, cellName, evalCells, parseFormula } from './sheet.js';
+import { formulaErrorCores, freeCellColumn } from './computedcolumns.js';
 
 /* ───────────── data tab: all data of the project, computed and manual columns, free cells ───────────── */
 
@@ -76,14 +78,24 @@ function renderDataPlot() {
   </div><div class="pout" id="plOut"></div></div>`;
   drawDataPlot();
 }
+export function redrawDataPlot() {
+  if (mode === 'data' && $('plOut')) drawDataPlot();
+}
 function drawDataPlot() {
   const p = curPlot(), out = $('plOut'); if (!out) return;
   if (!p.cores.length || !p.ys.length) { out.innerHTML = `<p class="note">${t('pl.empty')}</p>`; plotLast = null; return; }
   // Card Q5: the screen draws long lines thinned per pixel column; the SVG and PNG exports build the plot again with every point.
-  const { kind, spec } = plotSpec(p), build = kind === 'strat' ? buildStratPlot : buildXYPlot, r = build({ ...spec, decimate: true });
-  plotLast = { ...r, spec, kind, full: () => build(spec).svg };
+  const { kind, spec } = plotSpec(p), build = kind === 'strat' ? buildStratPlot : buildXYPlot;
+  const ef = engineFits ? engineFits.request(kind === 'strat' ? 'strat' : 'xy', spec) : null;
+  const r = build({ ...spec, decimate: true, ...(ef ? { engineResults: ef } : {}) });
+  plotLast = { ...r, spec, kind, full: () => build({ ...spec, ...(engineFits ? { engineResults: engineFits.stateOf() || ef } : {}) }).svg };
   const f3 = (v) => (v == null || !Number.isFinite(v) ? '—' : +v.toPrecision(4));
-  out.innerHTML = `<div class="psvg">${r.svg}</div>
+  const efErr = ef?.status === 'error' ? ef.error : null;
+  const efCode = typeof efErr?.code === 'string' ? efErr.code : 'INTERNAL';
+  const efMsg = efErr ? (t(`engine.error.${efCode}`) === `engine.error.${efCode}` ? t('engine.error.INTERNAL') : t(`engine.error.${efCode}`)) + (efErr.field ? ` (${efErr.field})` : '') : '';
+  const efNote = ef?.status === 'pending' ? `<p class="note">${esc(t('pl.enginePending'))}</p>`
+    : efErr ? `<p class="note warn" role="alert">${esc(t('pl.engineError', { msg: efMsg }))}</p>` : '';
+  out.innerHTML = `${efNote}<div class="psvg">${r.svg}</div>
     ${r.fits.length ? `<h4>${t('pl.fits')}</h4><table class="dtable mtab"><thead><tr><th>${t('pl.series')}</th><th>${t('pl.eq')}</th><th>R²</th><th>n</th></tr></thead><tbody>${r.fits.map((f) => `<tr><td class="txt">${esc(f.name)}</td><td class="txt">${esc(f.eq)}</td><td>${f3(f.r2)}</td><td>${f.n}</td></tr>`).join('')}</tbody></table>` : ''}
     <h4>${t('pl.stats')}</h4><table class="dtable mtab"><thead><tr><th>${t('pl.series')}</th><th>n</th><th>${t('pl.mean')}</th><th>${t('pl.sd')}</th><th>${t('pl.min')}</th><th>${t('pl.median')}</th><th>${t('pl.max')}</th>${kind === 'xy' ? '<th>r (X, Y)</th>' : ''}</tr></thead><tbody>${r.stats.map((q) => `<tr><td class="txt">${esc(q.name)}</td><td>${q.n}</td><td>${f3(q.mean)}</td><td>${f3(q.sd)}</td><td>${f3(q.min)}</td><td>${f3(q.median)}</td><td>${f3(q.max)}</td>${kind === 'xy' ? `<td>${f3(q.r)}</td>` : ''}</tr>`).join('')}</tbody></table>`;
 }
@@ -107,8 +119,8 @@ $('dBody').addEventListener('click', (e) => {
   else if (a === 'new') { S.plots.push(defaultPlot(S.plots.length + 1)); S.plotCur = S.plots.length - 1; }
   else if (a === 'dup') { S.plots.push({ ...JSON.parse(JSON.stringify(p)), name: p.name + ' (2)' }); S.plotCur = S.plots.length - 1; }
   else if (a === 'del') { S.plots.splice(S.plotCur, 1); S.plotCur = 0; }
-  else if (a === 'svg') { if (plotLast) saveFile(`${safe(p.name)}.svg`, plotLast.full(), 'image/svg+xml'); return; }
-  else if (a === 'png') { if (plotLast) busy(() => withSvgImage(plotLast.full(), async (img) => { const c = document.createElement('canvas'); c.width = img.width * 3; c.height = img.height * 3; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); const b = await new Promise((r) => c.toBlob(r, 'image/png')); if (b) await saveFile(`${safe(p.name)}.png`, b, 'image/png'); })); return; }
+  else if (a === 'svg') { if (plotLast) { if (engineFits) void busy(async () => { await engineFits.settle(); redrawDataPlot(); if (plotLast) saveFile(`${safe(p.name)}.svg`, plotLast.full(), 'image/svg+xml'); }); else saveFile(`${safe(p.name)}.svg`, plotLast.full(), 'image/svg+xml'); } return; }
+  else if (a === 'png') { if (plotLast) busy(async () => { if (engineFits) { await engineFits.settle(); redrawDataPlot(); } if (!plotLast) return; await withSvgImage(plotLast.full(), async (img) => { const c = document.createElement('canvas'); c.width = img.width * 3; c.height = img.height * 3; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); const b = await new Promise((r) => c.toBlob(r, 'image/png')); if (b) await saveFile(`${safe(p.name)}.png`, b, 'image/png'); }); }); return; }
   else if (a === 'csv') {
     const targetCores = S.cores.filter((q) => p.cores.includes(q.id));
     const writePlotCsv = () => {
@@ -116,7 +128,7 @@ $('dBody').addEventListener('click', (e) => {
       for (const c of targetCores) for (const y of p.ys) { const X = plotCol(c, p.v), Y = plotCol(c, y.col); for (let i = 0; i < X.length; i++) if (X[i] != null && Y[i] != null) rows.push([c.name, X[i], y.col, Y[i]]); }
       saveFile(`${safe(p.name)}.csv`, withProv(toCSV(rows)), 'text/csv');
     };
-    if (targetCores.some((c) => c?.ageAnalysis?.state === 'pending')) void settleCoreAges(targetCores).then(writePlotCsv);
+    if (coreEnginePending(targetCores)) void settleCoreAges(targetCores).then(writePlotCsv);
     else writePlotCsv();
     return;
   }
@@ -193,6 +205,12 @@ function tableRowsHTML(M, offset = 0) {
     }).join('')}${r.lay.map((v) => `<td class="txt">${esc(v)}</td>`).join('')}</tr>`;
   }).join('');
 }
+/** Decision P22: the cores where a computed column fails, each with its error (the first five, then how many more). @param {any} fcol */
+function fcolErrors(fcol) {
+  if (!fcol) return '';
+  const { shown, more } = formulaErrorCores(S.cores, fcol);
+  return shown.length ? `<div class="note err" role="alert">${shown.map((x) => `<p>${esc(t('ds.fxErrCore', { c: x.name, e: x.error }))}</p>`).join('')}${more ? `<p>${esc(t('ds.fxErrMore', { n: more }))}</p>` : ''}</div>` : '';
+}
 function renderDataTable() {
   const previous = /** @type {HTMLElement | null} */ ($('dBody').querySelector('.dsgrid'));
   const context = JSON.stringify([S.id, /** @type {HTMLSelectElement} */ ($('dCore')).value,
@@ -219,12 +237,13 @@ function renderDataTable() {
       <p class="note">${t('ds.formulaHelp', { f: FUNCTIONS.join(', ') })}</p>
       <div class="dsnames">${names.map((n) => `<button type="button" class="btn small ghost" data-ins="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : `<p class="note">${t('ds.manHelp')}</p>`}
       ${f.type !== 'man' ? `<label class="chk"><input type="checkbox" id="dsInterp" ${fcol?.interp === false ? '' : 'checked'}><span>${t('ds.interp')}</span></label>` : ''}
-      ${fcol?.error ? `<p class="note err">${esc(fcol.error)}</p>` : ''}
+      ${fcolErrors(fcol)}
       <div class="row"><button type="button" class="btn small primary" id="dsSave">${t(fcol ? 'ds.save' : 'ds.add')}</button>${fcol ? `<button type="button" class="btn small" id="dsDel">${t('ds.del')}</button>` : ''}<button type="button" class="btn small ghost" id="dsCancel">${t('ds.cancel')}</button></div></div>` : '';
-  const ageError = M.cores.find((c) => c.ageAnalysis?.state === 'error')?.ageAnalysis;
-  const agePending = !ageError && M.cores.some((c) => c.ageAnalysis?.state === 'pending');
+  const engineNotice = coreEngineNotice(M.cores);   // row ages (card M8.5.8), record depths (card M8.5.8l) and computed columns (card M8.5.8n) from the engine
+  const ageError = engineNotice?.state === 'error' ? engineNotice : null, agePending = engineNotice?.state === 'pending';
+  const columnsError = !!ageError && M.cores.some((c) => c.columnsAnalysis === ageError);
   const ageNotice = ageError
-    ? `<p class="note" role="alert">${esc(t(`engine.error.${ageError.code}`) === `engine.error.${ageError.code}` ? t('engine.error.INTERNAL') : t(`engine.error.${ageError.code}`))}${ageError.field ? ` (${esc(ageError.field)})` : ''} <button type="button" class="btn small" id="engineAgesRetry">${t('engine.retry')}</button></p>`
+    ? `<p class="note" role="alert">${columnsError ? `${esc(t('engine.columnsFailed'))} ` : ''}${esc(t(`engine.error.${ageError.code}`) === `engine.error.${ageError.code}` ? t('engine.error.INTERNAL') : t(`engine.error.${ageError.code}`))}${ageError.field ? ` (${esc(ageError.field)})` : ''} <button type="button" class="btn small" id="engineAgesRetry">${t('engine.retry')}</button></p>`
     : agePending ? `<p class="note">${t('engine.pending')}</p>` : '';
   $('dBody').innerHTML = `<div class="dsbar">
       <label class="chk ${dataEditOn ? 'on' : ''}"><input type="checkbox" id="dsEdit" ${dataEditOn ? 'checked' : ''}><span>${t('ds.edit')}</span></label>
@@ -388,13 +407,7 @@ $('dBody').addEventListener('click', (e) => {
 });
 const CELL_COLS = 10, CELL_ROWS = 40;
 function cellResults() {
-  return evalCells(S.sheet.cells, (name, coreName) => {
-    const c = coreName ? S.cores.find((x) => x.name === coreName || x.id === coreName) : curCore();
-    if (!c) throw Object.assign(new Error('noCore'), { key: 'noCore', args: { v: coreName } });
-    if (name === 'depth' || name === 'age') return c[name] || [];
-    if (!c.proxies[name]) throw Object.assign(new Error('noCol'), { key: 'noCol', args: { v: name } });
-    return c.proxies[name];
-  });
+  return evalCells(S.sheet.cells, (name, coreName) => freeCellColumn(S.cores, curCore(), name, coreName));   // own columns only (card M8.5.8n)
 }
 function renderDataCells() {
   const R = cellResults(), show = (v) => (v && v.error ? '#ERR' : typeof v === 'number' ? fmt(v, 6) : v ?? '');
@@ -425,6 +438,6 @@ $('dCsv').addEventListener('click', () => {
     for (const c of M.cores) for (const [col, E] of Object.entries(c.edits || {})) for (const [x, ed] of Object.entries(E)) notes.push(`# edited by hand: ${csvCommentText(c.name)}; ${csvCommentText(col)}; ${c.depth ? 'depth' : 'age'} ${csvCommentText(x)}; original ${csvCommentText(ed.o ?? '')}; new ${csvCommentText(ed.v ?? '')}; ${csvCommentText(ed.at || '')}`);
     saveFile(`${safe(S.name)}_datos.csv`, notes.join('\n') + '\n' + withProv(toCSV(rows)), 'text/csv');
   };
-  if (cores.some((c) => c?.ageAnalysis?.state === 'pending')) void settleCoreAges(cores).then(writeDataCsv);
+  if (coreEnginePending(cores)) void settleCoreAges(cores).then(writeDataCsv);
   else writeDataCsv();
 });

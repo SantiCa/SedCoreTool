@@ -30,10 +30,11 @@ repository (code, comments, documents, commit messages) is written in English.
    the last pushed commits, next card, decisions waiting and standing reminders. Check logs, audit findings and
    progress narratives go into the cards' *As built* or `docs/roadmap-history.md`, never into the status.
 9. **Report to the maintainer in Spanish** (§7).
-10. **The session directs; a fresh sub-agent writes each card** (decided by the maintainer on 22 November 2026). The
-    main session acts as architect and director: it reads the state, chooses and briefs cards, reviews, checks,
-    commits, pushes and reports, and gives each card to a new sub-agent of the tier and effort the card's `Model:`
-    field asks for (§6 *Director mode*), so that the director's context grows only by briefs, reports and diffs. The
+10. **The session directs; a fresh sub-agent writes each card** (decided by the maintainer on 22 November 2026; reinforced
+    on 9 December 2026 as strict orchestrator mode). The main session acts as architect and director: it reads the state,
+    chooses and briefs cards, reviews, checks, commits, pushes and reports, and delegates bounded implementation, tests and
+    documentation to smaller sub-agents (`flash` / `flash_lite`, or `pro` only for critical cards) according to the card's
+    `Model:` field (§6 *Director mode*), so that the director's context grows only by briefs, reports and diffs. The
     director does a task itself only when delegating it would cost more tokens than doing it (a handful of edits it
     already understands, reading a CI result, recording the roadmap). The session continues with the next card
     without starting a new conversation; the repository must still allow a new session to pick up at any point (§7).
@@ -114,7 +115,22 @@ Never do any of these without an explicit request from the maintainer in the cur
   not what. Validate at boundaries and keep useful error context.
 - **Shared definitions.** While both implementations exist, interval limits, percentages, indices and depth
   mapping must be identical in Python and in `app/js/core.js`; U-Net tiling likewise (`unet/tiling.py`,
-  `app/js/unet.js`). The regression test against `legacy/v2.1_console/example_output.csv` must keep passing.
+  `app/js/unet.js`), except a difference accepted under "Migrating a method to Python" below. The regression test against `legacy/v2.1_console/example_output.csv` must keep passing.
+- **Migrating a method to Python** (decided by the maintainer on 28 November 2026). The JavaScript is a reference, not the
+  specification: a method may be written better or more efficiently in Python. Every difference from the JavaScript is one of three
+  kinds, stated in the method's contract: (1) *numerical noise* (summation order, platform maths libraries) within a tolerance declared
+  before comparing, accepted without asking; (2) *a quirk or bug of the JavaScript* that the Python method does not copy, listed in the
+  design block of its slice and decided there with the other decisions; (3) *a different or better algorithm*, checked against an
+  independent reference (hand-computed values, the literature or an established library) and approved by the maintainer. Until the
+  engine becomes the default, the JavaScript path keeps its behaviour; before that switch, every accepted difference is listed for the
+  maintainer and those users will see go into the changelog. Work already ported exactly (slice (a), up to card M8.5.8i2) stays as it is;
+  its JavaScript quirks are corrected later by their own card (M8.5.8p), in both implementations. Before 1.0 (nothing is published as final yet) saved formats and
+  public interfaces may change when a design block decides it, provided older project files still open (their readers stay) and the
+  compatibility identifiers of §3 item 4 are not renamed.
+  **Policy of 9 December 2026 (decided by the maintainer):**
+  1. **Use established scientific Python libraries** (`scipy`, `scikit-learn`, and other well-tested scientific packages as needed, properly cited in documentation and the software paper) instead of hand-rolling algorithms in pure NumPy. Added runtime libraries are hash-locked in `desktop/runtime-lock.json` and recorded in `THIRD_PARTY_NOTICES.md` (§3.9).
+  2. **One card per functional block:** deliver a short contract, Python kernel/method, interface wiring and `pytest`/Node tests together in one card; avoid separate `.mjs` binary fixture generators and per-method pre-UI timing cards (measure timing and cross-platform CI once per slice).
+  3. **Parallel backlog frozen until M8 closes:** non-blocking backlog cards (`S1–S6`, `U1–U6`, `P2–P5`, `F2–F4`, `Q5–Q8`, `A2–A4`, `H1–H4`, `Q27`, `Q29`) wait until M8 finishes; only critical security, data-integrity and packaging cards (`Q24`, `Q25`, `Q26`, `Q28`) run before `M8.6`.
 - **Pure JavaScript modules** (listed in ARCHITECTURE §3.2) must not use the DOM, so Node can test them. A new
   module is added to `ORDER` in `tools/build_standalone.py`; top-level names must not clash across modules.
 - **Tests with every behaviour change.** For scientific code: compare with reference results on representative

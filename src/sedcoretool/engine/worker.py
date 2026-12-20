@@ -26,6 +26,8 @@ class WorkerJob:
     ``accepts`` must approve. ``deadline`` is the longest the coordinator lets it run, in seconds."""
 
     deadline = 30
+    stall_seconds = None
+    progress_path = None
 
     def __init__(self, command, cancel_path, on_done=None):
         self.cancel_path = cancel_path
@@ -87,6 +89,16 @@ class DigestJob(WorkerJob):
                 and type(result['byte_length']) is int and result['byte_length'] >= 0)
 
 
+LOW_PRIORITY_ENV = {
+    'OMP_NUM_THREADS': '1',
+    'OPENBLAS_NUM_THREADS': '1',
+    'MKL_NUM_THREADS': '1',
+    'VECLIB_MAXIMUM_THREADS': '1',
+    'NUMEXPR_NUM_THREADS': '1',
+    'LOKY_MAX_CPU_COUNT': '1',
+}
+
+
 class MethodRunner:
     """The long-lived ``method_worker.py`` process. It runs one job at a time and answers each with exactly one JSON frame.
 
@@ -94,11 +106,24 @@ class MethodRunner:
     unexpected, unapproved or missing frame, a write failure, a kill) ends the process; the coordinator then starts a new one
     for the next job, so a damaged worker never serves a second job."""
 
-    def __init__(self, script, on_done=None):
+    def __init__(self, script, on_done=None, *, low_priority=False):
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
+        env = None
+        preexec_fn = None
+        if low_priority:
+            if sys.platform == 'win32':
+                creationflags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
+            else:
+                def preexec_fn():
+                    try:
+                        os.nice(10)
+                    except OSError:
+                        pass
+            env = {**os.environ, **LOW_PRIORITY_ENV}
         self.process = subprocess.Popen(
             [sys.executable, '-I', '-B', '-u', str(script or Path(__file__).resolve().with_name('method_worker.py'))],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0,
+            creationflags=creationflags, env=env, preexec_fn=preexec_fn,
         )
         self.lock = threading.Lock()
         self.waiting = None                    # the job whose answer is expected
@@ -168,10 +193,19 @@ class MethodJob:
     is the approved answer, or ``None`` when the worker died, sent something else, or was killed."""
 
     deadline = 120
+    stall_seconds = None
 
-    def __init__(self, runner, job_file, cancel_path, *, deadline=None):
+    def __init__(self, runner, job_file, cancel_path, *, deadline=None, stall_seconds=None, progress_path=None):
         if deadline is not None:
             self.deadline = deadline
+        elif stall_seconds is not None:
+            self.deadline = float('inf')
+        if stall_seconds is not None:
+            self.stall_seconds = stall_seconds
+        self.progress_path = progress_path
+        self.progress_seen = None
+        self.progress_at = time.monotonic()
+        self.event_at = 0.0
         self.runner = runner
         self.job_file = job_file
         self.cancel_path = cancel_path
